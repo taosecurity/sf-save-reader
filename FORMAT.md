@@ -221,7 +221,7 @@ The loader chooses the header reader by save version. 0x141863E00 (which uses 0x
 
 When the game loads a record's data, the record's references come from the reference list in order (each "read a form" step in the record's loader takes the next one), not from the data bytes `[code 0x1418650D0]`. This is the rule the quest-state decoding relies on.
 
-`[file]`: walking all 13 sample saves with exactly these rules reads slot `[9]` records and ends exactly at slot `[5]` in every save (checked on 2026-11-10 with `SaveParser\work\wave2\walk_from_code.py`, written from this file and not from any other parser). In those saves:
+`[file]`: walking all 13 sample saves with exactly these rules reads slot `[9]` records and ends exactly at slot `[5]` in every save (checked on 2026-11-10 with a small walker script that was written from this file and not from any other parser). In those saves:
 
 - flag bits 0, 2, 6 and 7 never occur;
 - about 5,350 records per save have no change-flags field (so their flags are 0x80008000). They're all save types 0, 1 and 38 (REFR, ACHR, PHZD). Every quest record (type 8) has the field.
