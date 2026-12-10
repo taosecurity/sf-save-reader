@@ -92,7 +92,7 @@ jobs:
           for f in sf-save-reader.exe sf-save-reader.dll sf-save-reader.deps.json sf-save-reader.runtimeconfig.json; do
             cp "pub/$f" "stage/$top/"
           done
-          cp README.md AGENTS.md LICENSE FORMAT.md "stage/$top/"
+          cp README.md AGENTS.md LICENSE FORMAT.md PRIVACY.md "stage/$top/"
           (cd stage && zip -r -X "../dist/$top.zip" "$top")
           (cd dist && sha256sum "$top.zip" > "$top.zip.sha256")
       - name: Check the checksums

@@ -29,4 +29,9 @@
     <None Include="..\shared\**" CopyToOutputDirectory="PreserveNewest" LinkBase="shared" />
   </ItemGroup>
 
+  <!-- The docs and the CI workflow, for ReleaseFilesTests (what the release zip and notes carry). -->
+  <ItemGroup>
+    <None Include="..\..\*.md;..\..\.github\workflows\ci.yml" CopyToOutputDirectory="PreserveNewest" Link="repo\%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

@@ -71,7 +71,7 @@ Steam saves are in `%USERPROFILE%\Documents\My Games\Starfield\Saves`. Quote eve
 - Input: one `.sfs` file (two for `compare`). Game Pass saves must be exported to `.sfs` first (README, "Where saves and plugins are").
 - `--data [DIR]`: the game's Data folder. With no folder: `STARFIELD_DATA`, then the Steam libraries, then `X:\XboxGames\Starfield\Content\Data`.
 - Output: text on stdout; with `--json`, one JSON object with `schemaVersion` 1, `tool`, `file` and the data. Warnings and the quest count line go to stderr.
-- Files written: only the ones you name (`--log <file>`, which is replaced, but never a game or mod file name such as `.sfs`, `.esm` or `.ba2`, a folder, a name with a colon or ending in a dot, a file given as input or a file that starts like a save; `extract <save> <out.bin>`, which refuses the same names and an existing file). Names from a save or a plugin are printed with control characters, line breaks and bidi marks as escapes (`\n`, `‮`).
+- Files written: only the ones you name (`--log <file>`, which is replaced, but never a game or mod file name such as `.sfs`, `.esm` or `.ba2`, a folder, a name with a colon or ending in a dot, a file given as input or a file that starts like a save; `extract <save> <out.bin>`, which refuses the same names and an existing file). Names from a save or a plugin are printed with control characters, line breaks and bidi marks as escapes (`\n`, `\u202e`).
 
 ## 7. Exit codes
 
