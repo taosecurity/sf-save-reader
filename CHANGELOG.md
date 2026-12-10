@@ -2,6 +2,19 @@
 
 ## 0.2.0 (unreleased)
 
+### What's new
+
+- `positions`: a new command that prints where a save holds each placed object and actor that moved or changed since the plugin placed it: x, y and z, the angles the save stores (in degrees), and the cell it is in. With `--data` it adds names. With `--placed` it also prints where the plugin places it and how far apart the two are, which shows whether a save kept an old position after a mod moved something. FORMAT.md, "Reference positions", has the layout.
+
+### Example
+
+A made-up test save with two position records (one object turned 90 degrees about z, one actor turned 180 degrees):
+
+    > sf-save-reader positions MadeUp.sfs
+    00000812 Starfield.esm:812                       x       1.50  y      -2.25  z      10.00  angles x - y - z 90.0  cell 00000800 Starfield.esm:800
+    00000814 Starfield.esm:814                       x       7.00  y       8.00  z       9.00  angles x 0.0 y 0.0 z 180.0  cell 00000801 Starfield.esm:801
+    2 position records: 2 decoded, 0 not decoded, 2 shown
+
 ### Fixes
 
 - `quests`: a quest whose alias list holds a "created" alias now decodes. Such an alias carries 4 more references, not 3 as FORMAT.md said. Before, the quest was reported as not decoded ("the blocks used ... of ... references") and the command ended with exit code 1. Seen in a large modded save; FORMAT.md, "Created aliases", has the evidence. A made-up record of the same shape is now a test.

@@ -1,0 +1,50 @@
+using System.Diagnostics;
+
+namespace SfsReader.Tests;
+
+/// <summary>Runs the built sf-save-reader and writes made-up saves as .sfs files, for the command-line tests.</summary>
+static class ToolRunner
+{
+    // The dotnet host that runs these tests (dotnet test sets DOTNET_HOST_PATH), else the one on PATH.
+    static string DotnetHost() =>
+        Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host && File.Exists(host) ? host : "dotnet";
+
+    public static (int Code, string Out, string Err) Run(Xunit.Abstractions.ITestOutputHelper output, params string[] args)
+    {
+        string dll = Path.Combine(AppContext.BaseDirectory, "sf-save-reader.dll");
+        Assert.True(File.Exists(dll), $"{dll} wasn't built next to the tests");
+        var psi = new ProcessStartInfo(DotnetHost()) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        psi.ArgumentList.Add(dll);
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi)!;
+        var stdout = p.StandardOutput.ReadToEndAsync();
+        var stderr = p.StandardError.ReadToEndAsync();
+        if (!p.WaitForExit(60_000))
+        {
+            if (!p.HasExited)
+            {
+                try { p.Kill(entireProcessTree: true); }   // don't leave it running with the test save open
+                catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                Assert.Fail("sf-save-reader didn't finish in 60 seconds");
+            }
+            p.WaitForExit();   // it exited just after the wait: carry on
+        }
+        output.WriteLine($"sf-save-reader {string.Join(" ", args)} -> exit {p.ExitCode}\n{stdout.Result}{stderr.Result}");
+        return (p.ExitCode, stdout.Result, stderr.Result);
+    }
+
+    /// <summary>Wraps made-up save data in one uncompressed BCPS chunk and writes it to a new temporary .sfs file.</summary>
+    public static string WriteSfs(byte[] inner)
+    {
+        var file = new Writer();
+        file.Ascii("BCPS").U32(1).U64(0x48).U64(0).U64(0x100).U64((ulong)inner.Length).U64(0).U32(0x40000).U32(0).U32(16).U32(0)
+            .U32(0).Ascii("ZIP ");
+        file.U32((uint)inner.Length);
+        file.Bytes(new byte[0x100 - file.Length]);
+        file.Bytes(inner);
+        file.Bytes(new byte[(16 - file.Length % 16) % 16]); // the game pads the last chunk to the 16-byte alignment
+        string path = Path.Combine(Path.GetTempPath(), $"sfsreader-test-{Guid.NewGuid():N}.sfs");
+        File.WriteAllBytes(path, file.ToArray());
+        return path;
+    }
+}

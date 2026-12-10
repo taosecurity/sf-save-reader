@@ -11,8 +11,13 @@ namespace SfsReader;
 /// <param name="BasePlugin">For a placed reference (a NAME subrecord: REFR, ACHR and the other placed types), the
 /// plugin of its base object; empty otherwise.</param>
 /// <param name="BaseLocalId">The base object's form number in <paramref name="BasePlugin"/>.</param>
+/// <param name="Placed">For a placed reference, where the plugin puts it (its DATA subrecord); null otherwise.</param>
 public sealed record PluginRecord(string Plugin, uint LocalId, uint FileFormId, string Signature, string EditorId, string Name,
-                                  string BasePlugin = "", uint BaseLocalId = 0);
+                                  string BasePlugin = "", uint BaseLocalId = 0, Placement? Placed = null);
+
+/// <summary>A placed reference's position and rotation in its plugin: the DATA subrecord, six little-endian floats
+/// (x, y, z, then the x, y and z angles in radians; public plugin docs: UESP, xEdit).</summary>
+public sealed record Placement(float X, float Y, float Z, float AngleX, float AngleY, float AngleZ);
 
 /// <summary>
 /// Looks forms up in the plugins of a Starfield Data folder, read-only. Only a plugin's own records are kept
@@ -152,6 +157,20 @@ public sealed class GameData(string dataDir, string language = "en")
             known.TryAdd(id, null);
             if (known[id] == null && warnMissing) Warn($"{plugin}: no record {id:X}");
         }
+    }
+
+    /// <summary>Reads these forms with one pass over each plugin, then the base objects of the placed references
+    /// among them, again one pass per plugin (so <see cref="Describe"/> doesn't scan a plugin once per base object).
+    /// Forms in plugins that aren't in the Data folder, created forms and empty refs are skipped without a warning.</summary>
+    public void LoadMany(IEnumerable<FormRef> forms)
+    {
+        var list = forms.Where(f => !f.IsNull && !f.IsCreated && HasPlugin(f.Plugin)).ToList();
+        foreach (var grp in list.GroupBy(f => f.Plugin, StringComparer.OrdinalIgnoreCase))
+            Load(grp.Key, grp.Select(f => f.LocalId).Distinct(), warnMissing: false);
+        var bases = list.Select(Get).Where(r => r != null && r.BasePlugin.Length > 0 && HasPlugin(r.BasePlugin))
+                        .Select(r => (r!.BasePlugin, r.BaseLocalId));
+        foreach (var grp in bases.GroupBy(b => b.BasePlugin, StringComparer.OrdinalIgnoreCase))
+            Load(grp.Key, grp.Select(b => b.BaseLocalId).Distinct(), warnMissing: false);
     }
 
     /// <summary>The plugin's own record for this form, or null (no plugin file, not in it, created, or no form).</summary>
@@ -334,21 +353,21 @@ public sealed class GameData(string dataDir, string language = "en")
                 var data = new byte[size];
                 fs.ReadExactly(data);
                 string sig = Encoding.ASCII.GetString(h, 0, 4);
-                var (edid, full, bp, bl) = Names(plugin, info, sig, rflags, data);
-                known[local] = new PluginRecord(plugin, local, fid, sig, edid, full, bp, bl);
+                var (edid, full, bp, bl, placed) = Names(plugin, info, sig, rflags, data);
+                known[local] = new PluginRecord(plugin, local, fid, sig, edid, full, bp, bl, placed);
                 left--;
             }
             pos = next;
         }
     }
 
-    (string EditorId, string Name, string BasePlugin, uint BaseLocal) Names(string plugin, PluginInfo info, string sig, uint rflags, byte[] data)
+    (string EditorId, string Name, string BasePlugin, uint BaseLocal, Placement? Placed) Names(string plugin, PluginInfo info, string sig, uint rflags, byte[] data)
     {
         if ((rflags & 0x40000) != 0)
         {
-            if (data.Length < 4) return ("", "", "", 0);
+            if (data.Length < 4) return ("", "", "", 0, null);
             int outSize = BitConverter.ToInt32(data, 0);
-            if (outSize < 0 || outSize > 256 << 20) return ("", "", "", 0);
+            if (outSize < 0 || outSize > 256 << 20) return ("", "", "", 0, null);
             var outBuf = new byte[outSize];
             try
             {
@@ -358,12 +377,13 @@ public sealed class GameData(string dataDir, string language = "en")
             catch (Exception e) when (e is InvalidDataException or EndOfStreamException or IOException)
             {
                 Warn($"{plugin}: a compressed {sig} record doesn't decompress ({e.Message})");
-                return ("", "", "", 0);
+                return ("", "", "", 0, null);
             }
             data = outBuf;
         }
         string edid = "", name = "";
         uint baseId = 0;
+        Placement? where = null;
         bool placed = PlacedTypes.Contains(sig);
         foreach (var (type, at, len) in Subrecords(data))
         {
@@ -371,9 +391,12 @@ public sealed class GameData(string dataDir, string language = "en")
             else if (type == "FULL" && name.Length == 0)
                 name = info.Localized ? (len >= 4 ? Lookup(plugin, BitConverter.ToUInt32(data, at)) : "") : ZString(data, at, len);
             else if (type == "NAME" && placed && baseId == 0 && len >= 4) baseId = BitConverter.ToUInt32(data, at);
+            else if (type == "DATA" && placed && where == null && len >= 24)
+                where = new Placement(BitConverter.ToSingle(data, at), BitConverter.ToSingle(data, at + 4), BitConverter.ToSingle(data, at + 8),
+                                      BitConverter.ToSingle(data, at + 12), BitConverter.ToSingle(data, at + 16), BitConverter.ToSingle(data, at + 20));
         }
         var owner = baseId == 0 ? null : Owner(plugin, info, baseId);
-        return (edid, name, owner?.Plugin ?? "", owner?.Local ?? 0);
+        return (edid, name, owner?.Plugin ?? "", owner?.Local ?? 0, where);
     }
 
     /// <summary>Placed-object record types, whose NAME subrecord is the base object's form ID.</summary>

@@ -126,6 +126,29 @@ public sealed class GameDataTests : IDisposable
         Assert.Equal("Master Quest  [MasterQuest]", gd.Describe(Ref("MadeUpMaster.esm", 0x800)));
     }
 
+    [Fact]
+    public void Placed_reference_position_comes_from_its_DATA_subrecord()
+    {
+        Masters();
+        byte[] Data(params float[] v) => v.SelectMany(BitConverter.GetBytes).ToArray();
+        Plugin("Placed.esm", 0x1, ["MadeUpMaster.esm"],
+            Group("STAT", Record("STAT", 0x01000900, Sub("EDID", Z("MadeUpRock")))),
+            Group("CELL", Record("REFR", 0x01000901, [.. Sub("EDID", Z("MadeUpRockRef")), .. Sub("NAME", U32(0x01000900)),
+                                                      .. Sub("DATA", Data(1.5f, -2f, 30f, 0f, 0f, MathF.PI))]),
+                          Record("REFR", 0x01000902, [.. Sub("NAME", U32(0x01000900)), .. Sub("DATA", Data(1f, 2f))])), // DATA too short
+            Group("MISC", Record("MISC", 0x01000903, [.. Sub("EDID", Z("NotPlaced")), .. Sub("DATA", Data(1f, 2f, 3f, 4f, 5f, 6f))])));
+        var gd = new GameData(dir);
+        int scans = 0;
+        gd.Log = line => { if (line.Contains("scanned for")) scans++; };
+        gd.LoadMany([Ref("Placed.esm", 0x901), Ref("Placed.esm", 0x902), Ref("Placed.esm", 0x903)]);
+        Assert.Equal(2, scans); // one pass for the three forms, one for their base object
+        Assert.Equal(new Placement(1.5f, -2f, 30f, 0f, 0f, MathF.PI), gd.Get(Ref("Placed.esm", 0x901))!.Placed);
+        Assert.Null(gd.Get(Ref("Placed.esm", 0x902))!.Placed);
+        Assert.Null(gd.Get(Ref("Placed.esm", 0x903))!.Placed); // a MISC's DATA isn't a placement
+        Assert.Equal("(no name)  [MadeUpRockRef -> MadeUpRock]", gd.Describe(Ref("Placed.esm", 0x901)));
+        Assert.Equal(2, scans); // the base object was already read
+    }
+
     static byte[] Strings(params (uint Id, string Text)[] items)
     {
         var data = new Writer();

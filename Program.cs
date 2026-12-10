@@ -23,6 +23,10 @@ const string Usage = """
                                         change records (index from 0), with names from the game's plugins if --data is given
       quests <file.sfs> [--data [DIR]] [--lang en] [--filter TEXT] [--details] [--json]
                                         quest state: status, current stage, stages done, objectives
+      positions <file.sfs> [--plugin NAME] [--filter TEXT] [--limit N] [--data [DIR]] [--placed] [--lang en] [--json]
+                                        where the save holds placed objects and actors that moved or changed
+                                        (x, y, z, angles in degrees, and the cell); --placed (needs --data) adds
+                                        where the plugin places each one and how far apart the two are
       compare <a.sfs> <b.sfs>           header fields, plugins and sections that differ between two saves
       extract <file.sfs> <out.bin>      write the decompressed save data to a NEW file (never overwrites)
 
@@ -35,7 +39,7 @@ const string Usage = """
                                         STARFIELD_DATA, the Steam libraries, then X:\XboxGames\Starfield\Content\Data
       --help, --version
 
-    Change records (walk, records, quests, dump --json) are read for save version 153 (Starfield 1.16.244) only.
+    Change records (walk, records, quests, positions, dump --json) are read for save version 153 (Starfield 1.16.244) only.
     """;
 
 // Help and version words count only in command position (so `--filter help` still filters).
@@ -283,6 +287,77 @@ int Run()
                 Console.Error.WriteLine($"warning: {w}");
             return failed > 0 || g.Warnings.Count + body.Warnings.Count > 0 ? 1 : 0;
         }
+        case "positions":
+        {
+            bool placedToo = args.Contains("--placed"), json = args.Contains("--json");
+            if (placedToo && !args.Contains("--data"))
+            {
+                Console.Error.WriteLine("error: --placed needs --data (the game's Data folder), for example --placed --data auto");
+                return 2;
+            }
+            string? plugin = Opt(args, "--plugin"), filter = Opt(args, "--filter");
+            int limit = Opt(args, "--limit") is string ls ? Number(ls, "--limit") : int.MaxValue;
+            var (c, g) = Load(args[1]);
+            var body = ParseBody(c, g);
+            var list = body.Records.Where(r => Positions.Applies(r)
+                                               && (plugin == null || r.Form.Plugin.Equals(plugin, StringComparison.OrdinalIgnoreCase))).ToList();
+            var game = Game(args);
+            game?.LoadMany(list.Select(r => r.Form).Concat(list.Where(r => r.References.Count > 0).Select(r => r.References[0])));
+            var rows = new List<object>();
+            int decoded = 0, failed = 0, shown = 0;
+            foreach (var r in list)
+            {
+                RefPosition p;
+                try { p = Positions.Decode(c.Inner, r); decoded++; }
+                catch (InvalidDataException e) { failed++; Console.Error.WriteLine($"not decoded: {e.Message}"); continue; }
+                if (shown >= limit) continue; // still decode the rest, so the counts below cover every record
+                string label = game?.Describe(r.Form) ?? "";
+                if (filter != null && !$"{r.Form} {label}".Contains(filter, StringComparison.OrdinalIgnoreCase)) continue;
+                string cellLabel = game?.Describe(p.Cell) ?? "";
+                shown++;
+                var placed = placedToo ? game!.Get(r.Form)?.Placed : null;
+                double? apart = placed == null ? null : Positions.Distance(p, placed);
+                if (json)
+                    rows.Add(new
+                    {
+                        index = r.Index, form = r.Form.ToString(), formId = $"{r.Form.FormId:X8}", plugin = r.Form.Plugin,
+                        localId = $"{r.Form.LocalId:X}", type = r.FormType, name = label,
+                        cell = p.Cell.ToString(), cellName = cellLabel, x = p.X, y = p.Y, z = p.Z,
+                        angles = new { x = Deg(p.AngleX), y = Deg(p.AngleY), z = Deg(p.AngleZ) },
+                        changeFlags = $"0x{r.ChangeFlags:X8}", positionFlags = $"0x{p.Flags:X2}",
+                        placed = placed == null ? null : new
+                        {
+                            x = placed.X, y = placed.Y, z = placed.Z,
+                            angles = new { x = Deg(placed.AngleX), y = Deg(placed.AngleY), z = Deg(placed.AngleZ) },
+                        },
+                        distance = apart,
+                    });
+                else
+                {
+                    Console.WriteLine($"{r.Form,-48} x {p.X,10:F2}  y {p.Y,10:F2}  z {p.Z,10:F2}  " +
+                                      $"{AnglesText(p.AngleX, p.AngleY, p.AngleZ)}  cell {p.Cell}" +
+                                      $"{(cellLabel.Length > 0 ? $" ({cellLabel})" : "")}{(label.Length > 0 ? "  " + label : "")}");
+                    if (placedToo)
+                        Console.WriteLine(placed == null
+                            ? "    placed: not found (created during play, the plugin isn't in the Data folder, or the form isn't a placed reference)"
+                            : $"    placed x {placed.X,10:F2}  y {placed.Y,10:F2}  z {placed.Z,10:F2}  " +
+                              $"{AnglesText(placed.AngleX, placed.AngleY, placed.AngleZ)}  apart {apart:F2}");
+                }
+            }
+            if (json)
+                // A float that isn't a number (NaN, infinity) is written as a string rather than stopping the output.
+                Console.WriteLine(JsonSerializer.Serialize(new { schemaVersion = SchemaVersion, tool, file = FileName(args[1]), positions = rows },
+                    new JsonSerializerOptions
+                    {
+                        WriteIndented = true,
+                        NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals,
+                    }));
+            Console.Error.WriteLine($"{list.Count} position records: {decoded} decoded, {failed} not decoded, {shown} shown");
+            Log($"positions: {list.Count} records, {decoded} decoded, {failed} not decoded, {shown} shown");
+            foreach (var w in g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []))
+                Console.Error.WriteLine($"warning: {w}");
+            return failed > 0 || g.Warnings.Count + body.Warnings.Count > 0 ? 1 : 0;
+        }
         case "walk":
         {
             var (c, g) = Load(args[1]);
@@ -409,6 +484,17 @@ static string? Opt(string[] a, string name)
 
 static int Number(string s, string option) =>
     int.TryParse(s, out int n) && n >= 0 ? n : throw new FormatException($"{option} needs a whole number, not '{s}'");
+
+/// <summary>An angle in radians as degrees rounded to 0.01, or null when the save doesn't store it.</summary>
+static double? Deg(float? radians) => radians is float a ? Math.Round(Positions.Degrees(a), 2) : null;
+
+/// <summary>Angles in radians as degrees for the text output, "-" for one the save doesn't store:
+/// "angles x - y - z 212.9".</summary>
+static string AnglesText(float? x, float? y, float? z)
+{
+    static string One(float? r) => r is float a ? Positions.Degrees(a).ToString("F1") : "-";
+    return $"angles x {One(x)} y {One(y)} z {One(z)}";
+}
 
 static object RecordJson(ChangeRecord r) => new
 {

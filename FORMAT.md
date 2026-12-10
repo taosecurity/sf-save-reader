@@ -253,10 +253,31 @@ Status rules from the Papyrus functions: enabled + pending = starting; enabled =
 
 **Created aliases** (corrected 2026-12-10). This file first said 3 more references for an alias whose "created" flag is set. None of our own saves has such an alias, so that count was never checked on a save. The first one seen was in an outside PC save (game 1.16.244, about 230 mods): one quest record with change flags 0x9C000002, 2,800 references and 15,012 data bytes, where the alias list holds a single created alias. `[file]`: with 3 more references the blocks use every data byte but only 2,799 of the 2,800 references, and the quest's story event (a change-location event, value kinds 0, 2, 2, 3) reads as (created reference, created reference, none). With 4 more references every byte and every reference is used, and the event reads as (actor, none, location), the same shape as all 991 other change-location events in that save and in 11 of our own save-version-153 saves. Across those 12 saves (7,264 quest records), this is the only record with a created alias. What the 4 references mean isn't identified.
 
+## Reference positions (save types 0 and 1, change flag 0x02000000)
+
+Placed objects (save type 0, REFR) and actors (save type 1, ACHR) whose change flags include 0x02000000 hold where the save puts them. Added 2026-12-10 from our own saves and the game's own plugins only; no engine code was read for it.
+
+**References.** The first reference is the cell the object is in (in a few records a worldspace). The third is the record's own form. The second is usually the same as the first; what it means when it differs isn't identified.
+
+**Data.** The data starts with the position block, whatever other change flags are set:
+
+| Bytes | Field |
+|---|---|
+| 1 | flags: bit 0 = an x angle follows, bit 1 = a y angle, bit 2 = a z angle. Bits 3 and 4 are about what comes after the block (see below); bits 5 to 7 were never seen. |
+| 12 | x, y, z: little-endian floats, in the same units as a plugin's placed position |
+| 4 each | the angles the flags name, in the order x, y, z: little-endian floats, in radians |
+
+An angle the save leaves out is 0. After the block, a record with flag bit 3 or 4 set has 4 more bytes, and every record has more data after that. None of it is identified, so a reader should use only the block. The 22-byte and 26-byte records with change flags exactly 0x02000000 are the block with no angle or with the z angle, then those 4 bytes, then 5 more. A record that also has change flag 0x1 (28 bytes or more) holds the same block first.
+
+`[file]`: in 11 of our own save-version-153 saves, all 350,989 such records have a flags byte between 0x00 and 0x17, every stored angle is between -π and 2π, and in every record the third reference is the record's own form. Checked against the plugins:
+
+- References the save keeps at their placed spot: in two of those saves, 352 references from the Shattered Space plugin have the saved x, y and z within 0.01 of the plugin's DATA position. Every angle the save stores matches the plugin's angle about the same axis (x: 19 of 19, y: 14 of 14, z: 269 of 269), and each angle the save leaves out is 0 in the plugin.
+- First references: the 25 different first references of those records that belong to the Shattered Space plugin are 24 CELL records and 1 WRLD.
+
 ## Not in this file
 
 - Global data entries (left out of public 0.1). One lead, not checked: the loader treats global data type 0 as the string table and type 2 as the form-ID remap table, and neither has the usual length field `[code 0x141824020]`. That would explain the odd "length" seen for type 0 on 2026-10-21.
-- The data inside records of other types (ships, inventories, placed objects).
+- The data inside records of other types (ships, inventories), and of placed objects beyond the position block.
 - The data after the type directory.
 
 ## Credits
