@@ -37,12 +37,25 @@ public class ReleaseFilesTests
     [InlineData("CHANGELOG.md")]
     [InlineData("FORMAT.md")]
     [InlineData("PRIVACY.md")]
-    public void No_doc_holds_a_raw_bidi_control(string doc)
+    public void No_doc_holds_a_raw_bidi_control(string doc) => NoRawBidi(Repo(doc), doc);
+
+    // The C# files too: a raw bidi mark in source shows the line in a misleading order (and GitHub warns about it), so
+    // the code writes them as escapes or numbers, like the ones below.
+    [Fact]
+    public void No_source_file_holds_a_raw_bidi_control()
     {
-        var lines = File.ReadAllLines(Repo(doc));
+        var files = Directory.GetFiles(Repo("src"), "*.cs");
+        Assert.Contains(files, f => Path.GetFileName(f) == "Program.cs");
+        Assert.Contains(files, f => Path.GetFileName(f) == nameof(ReleaseFilesTests) + ".cs");
+        foreach (var f in files) NoRawBidi(f, Path.GetFileName(f));
+    }
+
+    static void NoRawBidi(string path, string label)
+    {
+        var lines = File.ReadAllLines(path);
         for (int i = 0; i < lines.Length; i++)
             foreach (char c in lines[i])
-                Assert.False(c is >= '‪' and <= '‮' or >= '⁦' and <= '⁩' or '‎' or '‏',
-                    $"{doc} line {i + 1} holds a raw U+{(int)c:X4}; write it as the text \\u{(int)c:x4}");
+                Assert.False(c is >= (char)0x202A and <= (char)0x202E or >= (char)0x2066 and <= (char)0x2069 or (char)0x200E or (char)0x200F,
+                    $"{label} line {i + 1} holds a raw U+{(int)c:X4}; write it as the text \\u{(int)c:x4}");
     }
 }
