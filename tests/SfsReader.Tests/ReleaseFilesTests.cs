@@ -84,6 +84,19 @@ public class ReleaseFilesTests
         }
     }
 
+    // --placed reads the plugin that made the reference, never a later override, so a line that says it
+    // shows what happens after a mod moved something also says that it doesn't read overrides.
+    [Theory]
+    [InlineData("README.md")]
+    [InlineData("CHANGELOG.md")]
+    public void The_placed_docs_say_overrides_are_not_read(string doc)
+    {
+        var lines = File.ReadAllLines(Repo(doc))
+            .Where(l => l.Contains("--placed", StringComparison.Ordinal) && l.Contains("mod moved", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(lines);
+        foreach (var l in lines) Assert.Contains("override", l);
+    }
+
     static void NoRawBidi(string path, string label)
     {
         var lines = File.ReadAllLines(path);

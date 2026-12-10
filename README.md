@@ -177,7 +177,7 @@ For each placed object or actor whose position the save stores, `positions` prin
 2 position records: 2 decoded, 0 not decoded, 2 shown
 ```
 
-With `--data`, each line also names the object. With `--data --placed`, each line adds where the plugin that made the reference places it and how far apart the two are, which shows a save that kept an old position after a mod moved something. `--plugin` and `--filter` narrow the list; `--json` writes the same data. The layout is in [FORMAT.md](FORMAT.md), "Reference positions".
+With `--data`, each line also names the object. With `--data --placed`, each line adds where the plugin that made the reference places it and how far apart the two are. That shows a save that kept an old position after a new version of a mod moved one of its own references; a mod that moves another plugin's reference does it with an override, which `--placed` doesn't read (see the limits below). `--plugin` and `--filter` narrow the list; `--json` writes the same data. The layout is in [FORMAT.md](FORMAT.md), "Reference positions".
 
 Limits of `positions`: `--placed` compares with the plugin that made the reference, not a later plugin's override; the saved and the placed position may be in different cells; the first reference is called "cell" although it can be a worldspace; and the second reference and the bytes after the position block aren't identified.
 
