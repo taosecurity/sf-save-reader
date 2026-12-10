@@ -225,7 +225,7 @@ int Run()
                                       $"{(r.HasChangeFlags ? "" : " (absent)")}  {r.References.Count} refs, {r.DataSize} bytes" +
                                       $"{(game?.Describe(r.Form) is { Length: > 0 } d ? "  " + d : "")}");
             foreach (var w in g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? [])) Console.Error.WriteLine($"warning: {w}");
-            return g.Warnings.Count + body.Warnings.Count == 0 ? 0 : 1;
+            return g.Warnings.Count + body.Warnings.Count + (game?.Warnings.Count ?? 0) == 0 ? 0 : 1;
         }
         case "quests":
         {
@@ -289,7 +289,7 @@ int Run()
             Log($"quests: {decoded} decoded, {failed} not decoded, {rows.Count} shown");
             foreach (var w in g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []).Concat(notes))
                 Console.Error.WriteLine($"warning: {w}");
-            return failed > 0 || g.Warnings.Count + body.Warnings.Count > 0 ? 1 : 0;
+            return failed > 0 || g.Warnings.Count + body.Warnings.Count + (game?.Warnings.Count ?? 0) + notes.Count > 0 ? 1 : 0;
         }
         case "positions":
         {
@@ -360,7 +360,7 @@ int Run()
             Log($"positions: {list.Count} records, {decoded} decoded, {failed} not decoded, {shown} shown");
             foreach (var w in g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []))
                 Console.Error.WriteLine($"warning: {w}");
-            return failed > 0 || g.Warnings.Count + body.Warnings.Count > 0 ? 1 : 0;
+            return failed > 0 || g.Warnings.Count + body.Warnings.Count + (game?.Warnings.Count ?? 0) > 0 ? 1 : 0;
         }
         case "walk":
         {
@@ -438,10 +438,12 @@ GameData? Game(string[] a)
         current = dir;
         throw new DirectoryNotFoundException("the --data folder doesn't exist");
     }
-    if (!GameData.HasFile(dir, "Starfield.esm"))
-        Console.Error.WriteLine($"warning: {dir} has no Starfield.esm; is it the game's Data folder?");
     Log($"--data: {dir}");
-    return new GameData(dir, Opt(a, "--lang") ?? "en") { Log = Log };
+    var game = new GameData(dir, Opt(a, "--lang") ?? "en") { Log = Log };
+    // Printed with the other warnings at the end, and counted in the exit code like them.
+    if (!GameData.HasFile(dir, "Starfield.esm"))
+        game.Warnings.Add($"{dir} has no Starfield.esm; is it the game's Data folder?");
+    return game;
 }
 
 string FileName(string path) => redact ? "(redacted)" : Path.GetFileName(path);

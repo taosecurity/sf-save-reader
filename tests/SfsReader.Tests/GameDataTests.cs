@@ -304,4 +304,48 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         }
         finally { File.Delete(path); }
     }
+
+    /// <summary>A made-up save with one type-0 record and one quest record (running, stage 10).</summary>
+    static string RecordAndQuestSave()
+    {
+        var quest = new Writer().U32(0x1).Vsval(1).U16(10).U8(1).ToArray();
+        return ToolRunner.WriteSfs(new FakeSave
+        {
+            Groups = [(0, 1), (8, 1)],
+            Records = [SaveRecord(0x901), new Writer().U8(0x02 | 0x08 | 0x20).Ref(1, 0x123).U32(0x80000002).Vsval(1)
+                                              .Vsval((uint)quest.Length).Ref(1, 0x123).Bytes(quest).ToArray()],
+        }.Build());
+    }
+
+    [Fact]
+    public void Data_folder_warnings_end_with_exit_code_1()
+    {
+        string path = RecordAndQuestSave();
+        string empty = Directory.CreateDirectory(Path.Combine(dir, "Empty")).FullName;
+        try
+        {
+            // A folder with no Starfield.esm: the save's plugins aren't there, so nothing gets a name.
+            foreach (var command in new[] { "records", "quests", "positions" })
+            {
+                var (code, _, err) = ToolRunner.Run(output, command, path, "--data", empty);
+                Assert.Equal(1, code);
+                Assert.Contains("has no Starfield.esm; is it the game's Data folder?", err);
+            }
+            var (_, _, qerr) = ToolRunner.Run(output, "quests", path, "--data", empty);
+            Assert.Contains("1 quest record(s) belong to 1 plugin(s) that aren't in", qerr);
+
+            // A warning from reading the plugins: a localized plugin with no strings file.
+            Plugin("Starfield.esm", 0x81, [],
+                Group("CELL", Record("REFR", 0x00000901, [.. Sub("EDID", Z("MadeUpRef")), .. Sub("FULL", U32(0x42))])));
+            var (rcode, rtext, rerr) = ToolRunner.Run(output, "records", path, "--data", dir);
+            Assert.Equal(1, rcode);
+            Assert.Contains("[MadeUpRef]", rtext);
+            Assert.Contains("warning: Starfield.esm: no Starfield_en.strings", rerr);
+
+            // No warning: exit 0.
+            PlacedPlugin();
+            Assert.Equal(0, ToolRunner.Run(output, "records", path, "--data", dir).Code);
+        }
+        finally { File.Delete(path); }
+    }
 }
