@@ -23,9 +23,11 @@ sf-save-reader runs on your own computer. It collects no data and sends nothing 
 It prints its results to the console. Nothing else is written unless you ask:
 
 - `--log <file>` writes a troubleshooting log to the file you name (created or replaced). There is no log file unless
-  you ask for one. `--verbose` prints the same lines on the console instead. The log refuses a `.sfs` name, a file you
-  also gave as input and any file that starts like a save, so it can't overwrite a save.
-- `extract <save> <out.bin>` writes the save's decompressed data to a new file. It never overwrites a file. That file
+  you ask for one. `--verbose` prints the same lines on the console instead. The log refuses a game or mod file name
+  (`.sfs`, `.esm`, `.esp`, `.esl`, `.ba2` and the like), a folder, a name with a colon or ending in a dot, a file you
+  also gave as input and any file that starts like a save, so it can't overwrite a save or a mod.
+- `extract <save> <out.bin>` writes the save's decompressed data to a new file. It never overwrites a file, and it
+  refuses the same names as `--log`. That file
   holds everything in the save, including the player's name, so treat it like the save itself.
 
 The output and the log name the save file, the player's name, the plugins in the save and your quest and location

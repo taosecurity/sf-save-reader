@@ -44,6 +44,13 @@ const string Usage = """
     Change records (walk, records, quests, positions, dump --json) are read for save version 153 (Starfield 1.16.244) only.
     """;
 
+// Names from a save or a plugin can hold control characters, line breaks or bidi marks: everything printed goes
+// through SafeText, which writes them as escapes. Only the help text and the JSON (whose serializer escapes them
+// already) are written to the raw streams.
+TextWriter rawOut = Console.Out, rawErr = Console.Error;
+Console.SetOut(new SafeText.Writer(rawOut));
+Console.SetError(new SafeText.Writer(rawErr));
+
 // Help and version words count only in command position (so `--filter help` still filters).
 if (args.Length >= 1 && args[0] is "--version" or "version"
     && args.Skip(1).All(a => a is "--verbose" or "--redact"))
@@ -54,7 +61,7 @@ if (args.Length >= 1 && args[0] is "--version" or "version"
 if (args.Length == 0 || args[0] is "--help" or "-h" or "/?" or "help"
     || (args.Length == 2 && args[1] is "--help" or "-h" or "/?"))
 {
-    Console.WriteLine(Usage);
+    rawOut.WriteLine(Usage);
     return args.Length == 0 ? 2 : 0;
 }
 
@@ -73,25 +80,9 @@ if (li >= 0)
     }
     logPath = rest[li + 1];
     rest.RemoveRange(li, 2);
-    // Never let a mistyped --log replace a save: refuse a .sfs name, a file named elsewhere on the command
-    // line, and any existing file that starts like a save (BCPS).
-    string? why = null;
-    try
-    {
-        string full = Path.GetFullPath(logPath);
-        if (logPath.EndsWith(".sfs", StringComparison.OrdinalIgnoreCase)) why = "it ends in .sfs";
-        else if (rest.Any(a => !a.StartsWith("--") && File.Exists(a) &&
-                               string.Equals(Path.GetFullPath(a), full, StringComparison.OrdinalIgnoreCase)))
-            why = "the same file is given as input";
-        else if (File.Exists(full))
-        {
-            using var fs = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            var m = new byte[4];
-            if (fs.Read(m, 0, 4) == 4 && m.AsSpan().SequenceEqual("BCPS"u8)) why = "the file is a Starfield save";
-        }
-    }
-    catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { }
-    if (why != null)
+    // Never let a mistyped --log replace a save or a mod: refuse a game or mod file name (.sfs, .esm, .ba2 and the
+    // like), a folder, a file named elsewhere on the command line, and any existing file that starts like a save.
+    if (OutPath.Problem(logPath, rest.Where(a => !a.StartsWith("--") && File.Exists(a))) is string why)
     {
         Console.Error.WriteLine($"error: --log {(redact ? "(file)" : logPath)}: won't write the log there, because {why}");
         Console.Error.WriteLine("fix: give --log a new file name, for example --log sf-save-reader.log");
@@ -100,10 +91,10 @@ if (li >= 0)
 }
 args = rest.ToArray();
 
-StreamWriter? logFile = null;
+TextWriter? logFile = null;
 if (logPath != null)
 {
-    try { logFile = new StreamWriter(logPath, append: false) { AutoFlush = true }; }
+    try { logFile = new SafeText.Writer(new StreamWriter(logPath, append: false) { AutoFlush = true }); }
     catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
     {
         Console.Error.WriteLine($"error: can't write the log file {logPath}: {e.Message}");
@@ -140,7 +131,8 @@ Log($"command: {string.Join(" ", args.Select((a, i) => redact && IsFileArg(a, i)
 
 if (args.Length < 2)
 {
-    Console.Error.WriteLine($"error: {(args.Length == 0 ? "no command" : $"'{args[0]}' needs a save file")}\n\n{Usage}");
+    Console.Error.WriteLine($"error: {(args.Length == 0 ? "no command" : $"'{args[0]}' needs a save file")}");
+    rawErr.WriteLine($"\n{Usage}");
     return 2;
 }
 
@@ -204,7 +196,7 @@ int Run()
                     },
                 })!;
                 if (redact) node["save"]!["PlayerName"] = "(redacted)";
-                Console.WriteLine(node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                rawOut.WriteLine(node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
                 return g.Warnings.Count + (body?.Warnings.Count ?? 0) == 0 ? 0 : 1;
             }
             PrintDump(FileName(args[1]), c, g);
@@ -225,7 +217,7 @@ int Run()
             // One pass over each plugin for the records' forms, then one for the base objects of the placed references.
             game?.LoadMany(list.Select(r => r.Form));
             if (args.Contains("--json"))
-                Console.WriteLine(JsonSerializer.Serialize(new
+                rawOut.WriteLine(JsonSerializer.Serialize(new
                     {
                         schemaVersion = SchemaVersion, tool, file = FileName(args[1]), records = list.Select(r => game == null ? RecordJson(r) : NamedRecordJson(r, game)),
                     },
@@ -295,7 +287,7 @@ int Run()
                 }
             }
             if (json)
-                Console.WriteLine(JsonSerializer.Serialize(new { schemaVersion = SchemaVersion, tool, file = FileName(args[1]), quests = rows },
+                rawOut.WriteLine(JsonSerializer.Serialize(new { schemaVersion = SchemaVersion, tool, file = FileName(args[1]), quests = rows },
                                                            new JsonSerializerOptions { WriteIndented = true }));
             Console.Error.WriteLine($"{decoded + failed} quest records: {decoded} decoded exactly, {failed} not decoded");
             Log($"quests: {decoded} decoded, {failed} not decoded, {rows.Count} shown");
@@ -362,7 +354,7 @@ int Run()
             }
             if (json)
                 // A float that isn't a number (NaN, infinity) is written as a string rather than stopping the output.
-                Console.WriteLine(JsonSerializer.Serialize(new { schemaVersion = SchemaVersion, tool, file = FileName(args[1]), positions = rows },
+                rawOut.WriteLine(JsonSerializer.Serialize(new { schemaVersion = SchemaVersion, tool, file = FileName(args[1]), positions = rows },
                     new JsonSerializerOptions
                     {
                         WriteIndented = true,
@@ -394,6 +386,13 @@ int Run()
         }
         case "extract" when args.Length >= 3:
         {
+            // The same name checks as --log; then, as before, an existing file is never replaced.
+            if (OutPath.Problem(args[2], [args[1]]) is string why)
+            {
+                Console.Error.WriteLine($"error: extract {Scrub(args[2])}: won't write there, because {why}");
+                Console.Error.WriteLine("fix: give extract a new file name, for example save-data.bin");
+                return 2;
+            }
             if (File.Exists(args[2]))
                 throw new IOException($"refusing to overwrite existing file {args[2]}; give a new file name");
             if (Path.GetFullPath(args[2]).Equals(Path.GetFullPath(args[1]), StringComparison.OrdinalIgnoreCase))
@@ -405,7 +404,8 @@ int Run()
             return 0;
         }
         default:
-            Console.Error.WriteLine($"error: unknown command or missing argument: {args[0]}\n\n{Usage}");
+            Console.Error.WriteLine($"error: unknown command or missing argument: {args[0]}");
+            rawErr.WriteLine($"\n{Usage}");
             return 2;
     }
 }

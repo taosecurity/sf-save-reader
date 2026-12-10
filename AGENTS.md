@@ -71,7 +71,7 @@ Steam saves are in `%USERPROFILE%\Documents\My Games\Starfield\Saves`. Quote eve
 - Input: one `.sfs` file (two for `compare`). Game Pass saves must be exported to `.sfs` first (README, "Where saves and plugins are").
 - `--data [DIR]`: the game's Data folder. With no folder: `STARFIELD_DATA`, then the Steam libraries, then `X:\XboxGames\Starfield\Content\Data`.
 - Output: text on stdout; with `--json`, one JSON object with `schemaVersion` 1, `tool`, `file` and the data. Warnings and the quest count line go to stderr.
-- Files written: only the ones you name (`--log <file>`, which is replaced, but never a `.sfs` file, a file given as input or a file that starts like a save; `extract <save> <out.bin>`, which refuses an existing file).
+- Files written: only the ones you name (`--log <file>`, which is replaced, but never a game or mod file name such as `.sfs`, `.esm` or `.ba2`, a folder, a name with a colon or ending in a dot, a file given as input or a file that starts like a save; `extract <save> <out.bin>`, which refuses the same names and an existing file). Names from a save or a plugin are printed with control characters, line breaks and bidi marks as escapes (`\n`, `‮`).
 
 ## 7. Exit codes
 
@@ -79,7 +79,7 @@ Steam saves are in `%USERPROFILE%\Documents\My Games\Starfield\Saves`. Quote eve
 |---|---|
 | 0 | Done. |
 | 1 | Done, with warnings (or some quest records didn't decode). |
-| 2 | Usage error (unknown command or option, missing argument, an option before the save file, an option with no value, a bad number for `--type` or `--limit`, `--log` without a file or pointing at a save). The save file comes right after the command, then the options. |
+| 2 | Usage error (unknown command or option, missing argument, an option before the save file, an option with no value, a bad number for `--type` or `--limit`, `--log` without a file, or `--log` or `extract` naming a save, a mod file, a folder or an input). The save file comes right after the command, then the options. |
 | 3 | Error: the file is missing or unreadable, isn't a Starfield save, is cut off, or its save version isn't supported. The `error:` line names the file and the `fix:` line says what to do. |
 
 ## 8. Log

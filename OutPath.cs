@@ -1,0 +1,73 @@
+namespace SfsReader;
+
+/// <summary>Checks a file name the user gives for writing (<c>--log</c>, <c>extract</c>'s output) before anything is
+/// opened, so a typo can't replace a save, a plugin or another game or mod file.</summary>
+public static class OutPath
+{
+    /// <summary>Game and mod file extensions a log or an extracted copy is never written to.</summary>
+    public static readonly string[] ModFileExtensions =
+        [".sfs", ".esm", ".esp", ".esl", ".ba2", ".zip", ".7z", ".rar", ".strings", ".dlstrings", ".ilstrings", ".pex", ".psc", ".dll"];
+
+    /// <summary>Why <paramref name="path"/> must not be written, or null when it may be. <paramref name="inputs"/>
+    /// are the files the command reads.</summary>
+    public static string? Problem(string path, IEnumerable<string> inputs)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return "the name is empty";
+        string name = Path.GetFileName(path);
+        if (name.Length == 0) return "it names a folder";
+        if (name.EndsWith('.') || name.EndsWith(' ')) return "the name ends in a dot or a space (Windows drops them, so it could name another file)";
+        if (path.IndexOf(':', Path.IsPathRooted(path) && path.Length > 1 && path[1] == ':' ? 2 : 0) >= 0)
+            return "the name holds a colon (on Windows that writes a hidden stream into another file)";
+        string ext = Path.GetExtension(name);
+        if (ModFileExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase)) return $"it ends in {ext}, a game or mod file";
+        string full;
+        try { full = Path.GetFullPath(path); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return "it isn't a valid path"; }
+        if (Directory.Exists(full)) return "it is a folder";
+        string target = LinkTarget(full);
+        foreach (var input in inputs)
+        {
+            string inFull;
+            try { inFull = Path.GetFullPath(input); }
+            catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { continue; }
+            if (Same(full, inFull) || Same(target, LinkTarget(inFull))) return "the same file is given as input";
+        }
+        try
+        {
+            if (File.Exists(full))
+            {
+                using var fs = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                var m = new byte[4];
+                if (fs.ReadAtLeast(m, 4, throwOnEndOfStream: false) == 4 && m.AsSpan().SequenceEqual("BCPS"u8)) return "the file is a Starfield save";
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return null;
+    }
+
+    /// <summary>Whether two full paths name the same file or folder: a trailing separator, mixed slashes, the long-path
+    /// prefix and (on Windows) letter case don't matter.</summary>
+    public static bool Same(string a, string b) =>
+        string.Equals(Normal(a), Normal(b), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    static string Normal(string p)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            p = p.Replace('/', '\\');
+            if (p.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) p = @"\\" + p[8..];
+            else if (p.StartsWith(@"\\?\", StringComparison.Ordinal)) p = p[4..];
+        }
+        try { p = Path.GetFullPath(p); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { }
+        string root = Path.GetPathRoot(p) ?? "";
+        return p.Length > root.Length ? p.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) : p;
+    }
+
+    /// <summary>The final target of a symbolic link, or the path itself.</summary>
+    static string LinkTarget(string full)
+    {
+        try { return File.ResolveLinkTarget(full, returnFinalTarget: true)?.FullName ?? full; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return full; }
+    }
+}

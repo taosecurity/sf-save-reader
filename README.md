@@ -144,7 +144,7 @@ The format is written up in [FORMAT.md](FORMAT.md), with where each fact came fr
 | `quests <save> [--data [DIR]] [--filter TEXT] [--details] [--json]` | Quest state. `--details` adds the stage list (`*` = done) and objective states. |
 | `positions <save> [--plugin NAME] [--filter TEXT] [--limit N] [--data [DIR]] [--placed] [--json]` | Where the save holds each placed object and actor that moved or changed: x, y, z, angles (degrees) and cell. `--placed` (needs `--data`) adds where the plugin places it and the distance. |
 | `compare <a.sfs> <b.sfs>` | Header fields, plugins and sections that differ between two saves. |
-| `extract <save> <out.bin>` | Writes the decompressed save data to a new file (it never overwrites a file). |
+| `extract <save> <out.bin>` | Writes the decompressed save data to a new file (it never overwrites a file, and it refuses the same names as `--log`). |
 
 Options for every command: `--verbose`, `--log <file>`, `--redact` (below), `--help` and `--version`. `--lang <code>` picks the language of names (default `en`).
 
@@ -241,7 +241,7 @@ A save's file name holds the character ID and the player name (in hex), and the 
 ## Logging and troubleshooting
 
 - `--verbose` writes what the reader read and decided to the error stream (stderr): the file and container sizes, the header and plugin counts, how many change records were read and whether they ended where the save says, which Data folder was used, which plugins were scanned and how many forms were found, where names came from (a loose strings file or which BA2), and how long each part took.
-- `--log <file>` writes the same lines, with times, to a file (the file is created or replaced; to protect your saves it refuses a `.sfs` name, a file you also gave as input, and any file that starts like a save). There is no log file unless you ask for one.
+- `--log <file>` writes the same lines, with times, to a file (the file is created or replaced; to protect your saves and mods it refuses a game or mod file name such as `.sfs`, `.esm`, `.esp`, `.esl`, `.ba2` or `.zip`, a folder, a name with a colon or ending in a dot or a space, a file you also gave as input, and any file that starts like a save). There is no log file unless you ask for one.
 - Errors name the file and say how to fix the problem, for example:
 
 ```
@@ -281,6 +281,12 @@ var game = new GameData(@"C:\...\Starfield\Data") { Log = Console.Error.WriteLin
 - `dump --json` on a damaged version-153 save prints no JSON and ends with exit code 3. Plain `dump` and `dump --json --no-records` still show the header and plugin list.
 - With `--data`, a damaged or hand-made plugin or BA2 archive that gives an impossible size (near 2 or 4 GB) stops the run with exit code 3, where a plugin it can't read otherwise only gives a warning. The game's own files and normal mods don't have such sizes.
 - `records --data` and `positions --data` show no names for the records of plugins that aren't in the Data folder, and don't warn about them (`quests --data` does). `positions --placed` says "placed: not found" for each such record.
+- Names from a save or a plugin (the player name, plugin and master names, record names) are printed on one line: a control character, line break, bidi mark or zero-width character in a name appears as an escape such as `\n` or `‮`, so a crafted name can't fake a line or change your terminal. The JSON output keeps them as JSON escapes.
+- With `--data`, a plugin that lists itself or a loop of plugins as masters gets no warning: sf-save-reader reads each master's header once for its kind and never follows masters, so nothing loops.
+- With `--data`, a plugin with both the light and the medium flag counts as medium, without a warning. None of the game's plugins has both.
+- With `--data`, a plugin header whose `XXXX` size runs past the header's end is read up to that point, without a warning; nothing past the header is read.
+- On a case-sensitive file system (Linux), of two files or folders in Data whose names differ only in letter case, the first one found is used, without a warning.
+- `--data auto` also tries a network folder listed in Steam's `libraryfolders.vdf` (it only checks for Starfield.esm there). Steam writes that file.
 - A save whose last chunk is stored as a single byte would be refused as cut off. That shape could happen in about 1 save in 262,144 and hasn't been seen.
 
 ## Found a mistake?

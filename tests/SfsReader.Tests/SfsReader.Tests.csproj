@@ -24,4 +24,9 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- The PMT shared test sets (tests/shared, a byte-for-byte copy of the house sets; never edited here). -->
+  <ItemGroup>
+    <None Include="..\shared\**" CopyToOutputDirectory="PreserveNewest" LinkBase="shared" />
+  </ItemGroup>
+
 </Project>

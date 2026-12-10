@@ -1,0 +1,36 @@
+{
+  "tool": "sf-save-reader",
+  "shared_version": 1,
+  "sets": ["out-paths", "damaged-plugins", "terminal-text", "paths-and-programs"],
+  "skipped_sets": {
+    "damaged-inputs": "sf-save-reader reads no JSON or line-list file a user supplies; its inputs are saves and the game's plugins"
+  },
+  "exit_codes": {"ok": [0], "finding": [1], "refuse": [2, 3]},
+  "not_applicable": {
+    "out-inside-cleaned-folder": "sf-save-reader never empties or deletes a folder",
+    "p-normal": "sf-save-reader starts no other program",
+    "p-cwd-planted-path-has-real": "sf-save-reader starts no other program",
+    "p-cwd-planted-only": "sf-save-reader starts no other program",
+    "p-dot-entry": "sf-save-reader starts no other program",
+    "p-empty-entry": "sf-save-reader starts no other program",
+    "p-relative-entry": "sf-save-reader starts no other program",
+    "p-quoted-entry": "sf-save-reader starts no other program",
+    "p-path-order": "sf-save-reader starts no other program",
+    "p-name-with-extension": "sf-save-reader starts no other program",
+    "p-given-path": "sf-save-reader starts no other program",
+    "p-system-tool": "sf-save-reader starts no other program",
+    "s-inside-true": "sf-save-reader never empties a folder, so it never asks whether a path is inside another",
+    "s-inside-other-case": "sf-save-reader never empties a folder, so it never asks whether a path is inside another",
+    "s-inside-prefix-trap": "sf-save-reader never empties a folder, so it never asks whether a path is inside another",
+    "s-inside-itself": "sf-save-reader never empties a folder, so it never asks whether a path is inside another"
+  },
+  "known_limits": {
+    "SharedTest-SelfMaster.esm": "C: a plugin that lists itself or a loop of plugins as masters gets no warning; sf-save-reader reads each master's header once for its kind and never follows masters, so nothing loops",
+    "SharedTest-CycleA.esm": "C: a plugin that lists itself or a loop of plugins as masters gets no warning; sf-save-reader reads each master's header once for its kind and never follows masters, so nothing loops",
+    "SharedTest-CycleB.esm": "C: a plugin that lists itself or a loop of plugins as masters gets no warning; sf-save-reader reads each master's header once for its kind and never follows masters, so nothing loops",
+    "SharedTest-OversizeCut.esm": "C: a plugin header whose XXXX size runs past the header's end is read up to that point, without a warning; nothing past the header is read",
+    "SharedTest-LightMedium.esm": "C: a plugin with both the light and the medium flag counts as medium, without a warning; none of the game's plugins has both",
+    "c-case-twin-folders": "C: on a case-sensitive file system, of two files or folders in Data whose names differ only in letter case the first one found is used, without a warning",
+    "u-unc-from-file": "C: --data auto also tries a network folder listed in Steam's libraryfolders.vdf (it only checks for Starfield.esm there); Steam writes that file"
+  }
+}
