@@ -97,19 +97,22 @@ public class ReleaseFilesTests
         foreach (var l in lines) Assert.Contains("override", l);
     }
 
-    // GameData.Listing warns when two Data files differ only in letter case; only the Strings folder is picked silently.
+    // GameData.FindFile takes the exact spelling without listing the folder, and only GameData.Listing warns, so a
+    // case twin (file or Strings folder) may get no warning: the docs mustn't promise one.
     [Theory]
     [InlineData("repo", "README.md")]
     [InlineData("shared", "ADOPTION.json")]
-    public void The_case_twin_limit_says_files_get_a_warning(string folder, string doc)
+    public void The_case_twin_limit_promises_no_warning(string folder, string doc)
     {
         var lines = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, folder, doc))
             .Where(l => l.Contains("differ only in letter case", StringComparison.Ordinal)).ToList();
         Assert.NotEmpty(lines);
         foreach (var l in lines)
         {
-            Assert.DoesNotContain("files or folders", l);
-            Assert.Contains("files get a warning", l);
+            Assert.Contains("the exact spelling", l);
+            Assert.Contains("may not warn", l);
+            Assert.DoesNotContain("get a warning", l);
+            Assert.DoesNotContain("without a warning", l);
         }
     }
 
