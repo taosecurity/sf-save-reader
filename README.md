@@ -128,7 +128,7 @@ The program is then `bin\Release\net9.0\sf-save-reader.exe`.
 ## What it reads
 
 - **Every save version:** the container, the header (player name, level, location, play time, game version) and the plugin list (full, medium and light plugins, with each Creation's name).
-- **Save version 153 only (saves written by Starfield 1.16.244):** the change records and the quest state. This release reads change records for save version 153 only. For older saves `dump` shows the header and plugin list, and `walk`, `records` and `quests` refuse the save (exit code 3). Load an old save in the current game and save again to get a version-153 save.
+- **Save version 153 only (saves written by Starfield 1.16.244):** the change records and the quest state. This release reads change records for save version 153 only. For older saves `dump` shows the header and plugin list, and `walk`, `records`, `quests` and `positions` refuse the save (exit code 3). Load an old save in the current game and save again to get a version-153 save.
 - A save version newer than 153 is refused, because its layout may have changed. Look for a newer release then.
 - A quest with no done stage has no current stage: the text output shows `stage -` and the JSON shows `"stage": null`.
 
@@ -251,7 +251,7 @@ fix: sf-save-reader 0.2.0 reads change records for save version 153 (Starfield 1
 
 For a bug report, run the command again with `--log sf-save-reader.log --redact` and attach the log.
 
-Exit codes: 0 = done; 1 = done with warnings (or some quest records didn't decode); 2 = usage error; 3 = error (the file can't be read, isn't a save, or its version isn't supported).
+Exit codes: 0 = done; 1 = done with warnings (or some quest records didn't decode); 2 = usage error (an unknown command or option, an option before the save file, a missing value or a bad number); 3 = error (the file can't be read, isn't a save, or its version isn't supported).
 
 ## JSON output
 
@@ -280,6 +280,7 @@ var game = new GameData(@"C:\...\Starfield\Data") { Log = Console.Error.WriteLin
 - It doesn't run the game's scripts, so "running" may still be "starting" for a quest that just began (FORMAT.md, "Quest state").
 - `dump --json` on a damaged version-153 save prints no JSON and ends with exit code 3. Plain `dump` and `dump --json --no-records` still show the header and plugin list.
 - With `--data`, a damaged or hand-made plugin or BA2 archive that gives an impossible size (near 2 or 4 GB) stops the run with exit code 3, where a plugin it can't read otherwise only gives a warning. The game's own files and normal mods don't have such sizes.
+- `records --data` and `positions --data` show no names for the records of plugins that aren't in the Data folder, and don't warn about them (`quests --data` does). `positions --placed` says "placed: not found" for each such record.
 - A save whose last chunk is stored as a single byte would be refused as cut off. That shape could happen in about 1 save in 262,144 and hasn't been seen.
 
 ## Found a mistake?

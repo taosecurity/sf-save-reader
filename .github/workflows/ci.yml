@@ -68,7 +68,7 @@ jobs:
           fi
 
   # A version tag builds the Windows zip from the tagged checkout and publishes the GitHub release
-  # (tools\relay\RELEASE-JOB.md rules: after the tests, notes from CHANGELOG.md, never a draft, safe to rerun).
+  # (after the tests, notes from CHANGELOG.md, never a draft, safe to rerun).
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [test]

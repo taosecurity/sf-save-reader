@@ -79,7 +79,7 @@ Steam saves are in `%USERPROFILE%\Documents\My Games\Starfield\Saves`. Quote eve
 |---|---|
 | 0 | Done. |
 | 1 | Done, with warnings (or some quest records didn't decode). |
-| 2 | Usage error (unknown command, missing argument, `--log` without a file or pointing at a save). |
+| 2 | Usage error (unknown command or option, missing argument, an option before the save file, an option with no value, a bad number for `--type` or `--limit`, `--log` without a file or pointing at a save). The save file comes right after the command, then the options. |
 | 3 | Error: the file is missing or unreadable, isn't a Starfield save, is cut off, or its save version isn't supported. The `error:` line names the file and the `fix:` line says what to do. |
 
 ## 8. Log
@@ -89,11 +89,12 @@ No log file unless asked for. `--verbose` writes `[verbose]` lines to stderr; `-
 ## 9. Limits
 
 1. It never changes, moves or locks a save, and never uploads anything. It doesn't use the network.
-2. Change records and quests are read for save version 153 (Starfield 1.16.244) only. Older saves: `dump` works (header and plugin list); `walk`, `records`, `quests` and `positions` exit 3. Newer save versions are refused by `dump`, `walk`, `records`, `quests` and `compare` (`extract` only unpacks the container).
+2. Change records and quests are read for save version 153 (Starfield 1.16.244) only. Older saves: `dump` works (header and plugin list); `walk`, `records`, `quests` and `positions` exit 3. Newer save versions are refused by `dump`, `walk`, `records`, `quests`, `positions` and `compare` (`extract` only unpacks the container).
 3. A quest with no done stage has no current stage (`stage -` in text, `"stage": null` in JSON).
 4. It doesn't decode global data, inventories, ships or other record contents.
 5. Under Mod Organizer 2, run it from MO2 so `--data` sees the mods' plugins (README).
 6. The format description is [FORMAT.md](FORMAT.md). Don't add facts to it from guesses.
 7. `dump --json` on a damaged version-153 save prints no JSON (exit 3); use `dump --json --no-records` for the header and plugin list.
 8. With `--data`, a damaged or hand-made plugin or BA2 archive with an impossible size (near 2 or 4 GB) stops the run with exit 3 instead of a warning. A save whose last chunk is stored as one byte is refused as cut off (never seen).
-9. `positions --placed` compares with the plugin that made the reference, not a later plugin's override; the saved and placed positions may be in different cells; the second reference and the bytes after the position block aren't identified.
+9. `records --data` and `positions --data` leave out names for plugins that aren't in the Data folder without a warning (`quests --data` warns). A `--plugin` name the save doesn't list gives a warning and exit 1.
+10. `positions --placed` compares with the plugin that made the reference, not a later plugin's override; the saved and placed positions may be in different cells; the second reference and the bytes after the position block aren't identified.
