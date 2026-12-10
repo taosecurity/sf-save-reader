@@ -89,3 +89,5 @@ No log file unless asked for. `--verbose` writes `[verbose]` lines to stderr; `-
 4. It doesn't decode global data, inventories, ships or other record contents.
 5. Under Mod Organizer 2, run it from MO2 so `--data` sees the mods' plugins (README).
 6. The format description is [FORMAT.md](FORMAT.md). Don't add facts to it from guesses.
+7. `dump --json` on a damaged version-153 save prints no JSON (exit 3); use `dump --json --no-records` for the header and plugin list.
+8. With `--data`, a damaged or hand-made plugin or BA2 archive with an impossible size (near 2 or 4 GB) stops the run with exit 3 instead of a warning. A save whose last chunk is stored as one byte is refused as cut off (never seen).

@@ -258,6 +258,9 @@ var game = new GameData(@"C:\...\Starfield\Data") { Log = Console.Error.WriteLin
 - It doesn't read global data, inventories, ships or the other record data inside a save (see FORMAT.md, "Not in this file").
 - Change records and quests: save version 153 only (above).
 - It doesn't run the game's scripts, so "running" may still be "starting" for a quest that just began (FORMAT.md, "Quest state").
+- `dump --json` on a damaged version-153 save prints no JSON and ends with exit code 3. Plain `dump` and `dump --json --no-records` still show the header and plugin list.
+- With `--data`, a damaged or hand-made plugin or BA2 archive that gives an impossible size (near 2 or 4 GB) stops the run with exit code 3, where a plugin it can't read otherwise only gives a warning. The game's own files and normal mods don't have such sizes.
+- A save whose last chunk is stored as a single byte would be refused as cut off. That shape could happen in about 1 save in 262,144 and hasn't been seen.
 
 ## Found a mistake?
 
