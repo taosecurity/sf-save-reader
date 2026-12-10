@@ -73,6 +73,67 @@ public class OptionTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Fact]
+    public void Extract_and_compare_need_both_files_before_any_option()
+    {
+        string path = ToolRunner.WriteSfs(PositionTests.Save().Build());
+        string stray = Path.Combine(Environment.CurrentDirectory, "--data");
+        try
+        {
+            // Before: extract wrote the save data to a file named "--data", and compare read "--data" as its second save.
+            var (code, _, err) = ToolRunner.Run(output, "extract", path, "--data");
+            Assert.Equal(2, code);
+            Assert.Contains("'extract' needs its two files right after the command", err);
+            Assert.False(File.Exists(stray), "extract wrote a file named --data");
+
+            (code, _, err) = ToolRunner.Run(output, "compare", path, "--data", Path.GetTempPath(), path);
+            Assert.Equal(2, code);
+            Assert.Contains("'compare' needs its two files right after the command", err);
+
+            (code, _, _) = ToolRunner.Run(output, "compare", path, path, "--verbose");
+            Assert.Equal(0, code);
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(stray);
+        }
+    }
+
+    [Fact]
+    public void Help_after_other_arguments_shows_the_help()
+    {
+        string path = ToolRunner.WriteSfs(PositionTests.Save().Build());
+        try
+        {
+            var (code, text, err) = ToolRunner.Run(output, "positions", path, "--placed", "--help");
+            Assert.Equal(0, code);
+            Assert.Contains("options for every command:", text);
+            Assert.DoesNotContain("unknown option", err);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void The_log_holds_the_stack_trace_one_frame_per_line()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"sfsreader-test-{Guid.NewGuid():N}.sfs");
+        string log = Path.Combine(Path.GetTempPath(), $"sfsreader-test-{Guid.NewGuid():N}.log");
+        File.WriteAllText(path, "not a save");
+        try
+        {
+            Assert.Equal(3, ToolRunner.Run(output, "dump", path, "--log", log).Code);
+            string text = File.ReadAllText(log);
+            Assert.DoesNotContain("\\n", text);          // before: the whole trace was one line with escaped line breaks
+            Assert.True(File.ReadAllLines(log).Count(l => l.Contains(" at ")) >= 2, text);
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(log);
+        }
+    }
+
+    [Fact]
     public void The_documented_options_still_work()
     {
         string path = ToolRunner.WriteSfs(PositionTests.Save().Build());

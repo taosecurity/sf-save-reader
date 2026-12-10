@@ -51,7 +51,8 @@ TextWriter rawOut = Console.Out, rawErr = Console.Error;
 Console.SetOut(new SafeText.Writer(rawOut));
 Console.SetError(new SafeText.Writer(rawErr));
 
-// Help and version words count only in command position (so `--filter help` still filters).
+// Help and version words count only in command position (so `--filter help` still filters); --help, -h and /?
+// anywhere after the command ask for help too, as the usage lists --help among the options for every command.
 if (args.Length >= 1 && args[0] is "--version" or "version"
     && args.Skip(1).All(a => a is "--verbose" or "--redact"))
 {
@@ -59,7 +60,7 @@ if (args.Length >= 1 && args[0] is "--version" or "version"
     return 0;
 }
 if (args.Length == 0 || args[0] is "--help" or "-h" or "/?" or "help"
-    || (args.Length == 2 && args[1] is "--help" or "-h" or "/?"))
+    || args.Skip(1).Any(a => a is "--help" or "-h" or "/?"))
 {
     rawOut.WriteLine(Usage);
     return args.Length == 0 ? 2 : 0;
@@ -161,7 +162,9 @@ catch (Exception e) when (e is IOException or InvalidDataException or Unauthoriz
     Console.Error.WriteLine($"error: {where}: {Scrub(e.Message)}");
     Console.Error.WriteLine($"fix: {Fix(e)}");
     Log($"error: {e.GetType().Name}: {Scrub(e.Message)}");
-    Log(Scrub(e.StackTrace ?? ""));
+    // One frame per line: the log writer escapes line breaks inside a line.
+    foreach (string frame in Scrub(e.StackTrace ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        Log(frame.TrimEnd('\r'));
     Log($"exit 3 after {clock.ElapsedMilliseconds} ms");
     return 3;
 }
@@ -523,6 +526,10 @@ static string? CheckOptions(string[] a)
     };
     if (spec.files == 0) return null;
     if (a[1].StartsWith("--")) return $"{a[1]} comes before the save file: sf-save-reader {cmd} <file.sfs> [options]";
+    // compare and extract read their two files from the first two places, so an option may not come between them.
+    if (spec.files == 2 && (a.Length < 3 || a[2].StartsWith("--")))
+        return $"'{cmd}' needs its two files right after the command: sf-save-reader {cmd} " +
+               $"{(cmd == "compare" ? "<a.sfs> <b.sfs>" : "<file.sfs> <out.bin>")} [options]";
     int files = 0;
     for (int i = 1; i < a.Length; i++)
     {

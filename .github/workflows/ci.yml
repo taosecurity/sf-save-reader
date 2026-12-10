@@ -84,6 +84,8 @@ jobs:
         run: |
           set -eu
           version="${GITHUB_REF_NAME#v}"
+          proj=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' SfsReader.csproj)
+          [ "$proj" = "$version" ] || { echo "SfsReader.csproj says version $proj but the label is $GITHUB_REF_NAME"; exit 1; }
           top="sf-save-reader-$version"
           dotnet publish SfsReader.csproj -c Release -r win-x64 --self-contained false -p:ContinuousIntegrationBuild=true -o pub
           mkdir -p "stage/$top" dist
