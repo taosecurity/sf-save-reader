@@ -2,6 +2,13 @@
 
 Backfilled on 2026-12-04 from our review notes; each review ran on the date in its heading.
 
+## Release review of 0.2.0 (2026-12-10)
+
+- Both reviews covered the whole release diff, `v0.1.3..5d31dd1` (24 commits).
+- `/code-review high` took 9 rounds. Rounds 1 to 8 each found 1 or 2 blocking findings, and each was fixed with a test before the next round. Round 1 found a file named `--data` being written by `extract`, and a CHANGELOG line that claimed too much. Round 2 found PRIVACY.md missing from the zip, and raw bidi marks in the docs. Rounds 4 to 7 found doc lines that misled: the `positions` JSON key, the `(save)` label, `--placed` and overrides, and letter-case twins. Round 8 found that `--version` after a command was a usage error. Round 9 was clean on 5d31dd1.
+- `/security-review` round 1 was clean on 5d31dd1, with 0 findings.
+- Findings that didn't block, such as damaged-input labels, `--log` through a link, the `OutPath` list and Linux case twins, are Known limits lines or next steps.
+
 ## Full-source review of 0.1.3 (2026-12-03)
 
 - Two reviews of the whole source at the released tag: `/code-review high` and `/security-review`. Our review notes call this Round 4. It was the first full-source review since the release reviews below.
