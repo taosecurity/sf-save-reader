@@ -211,9 +211,8 @@ int Run()
                 .Take(limit).ToList();
             Log($"records: {list.Count:N0} of {body.Records.Count:N0} pass the filters");
             var game = Game(args);
-            if (game != null)
-                foreach (var grp in list.Where(r => game.HasPlugin(r.Form.Plugin)).GroupBy(r => r.Form.Plugin, StringComparer.OrdinalIgnoreCase))
-                    game.Load(grp.Key, grp.Select(r => r.Form.LocalId).Distinct(), warnMissing: false);
+            // One pass over each plugin for the records' forms, then one for the base objects of the placed references.
+            game?.LoadMany(list.Select(r => r.Form));
             if (args.Contains("--json"))
                 Console.WriteLine(JsonSerializer.Serialize(new
                     {

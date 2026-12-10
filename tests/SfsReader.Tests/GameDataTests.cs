@@ -6,7 +6,7 @@ namespace SfsReader.Tests;
 /// <summary>GameData against made-up plugins written to a temporary Data folder. Every plugin, name and form ID is
 /// invented. Includes both unusual own-record numberings (NOTES.md "Known bug", S3): a full plugin numbering its own
 /// records one past its master count, and a medium plugin using the full style.</summary>
-public sealed class GameDataTests : IDisposable
+public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) : IDisposable
 {
     readonly string dir = Directory.CreateTempSubdirectory("sfsreader-gamedata-").FullName;
 
@@ -271,5 +271,37 @@ public sealed class GameDataTests : IDisposable
         Assert.Empty(gd.Warnings); // Get never warns about missing forms
         gd.Load("MadeUpMaster.esm", [0x998]);
         Assert.Single(gd.Warnings);
+    }
+
+    // ---- the commands with --data, on a made-up save and a made-up Data folder ----
+
+    /// <summary>A made-up change record of type 0 for Starfield.esm form <paramref name="self"/>: change flags, one
+    /// reference (itself) and 4 data bytes.</summary>
+    static byte[] SaveRecord(uint self) =>
+        new Writer().U8(0x02 | 0x08 | 0x20).Ref(1, self).U32(0x1).Vsval(1).Vsval(4).Ref(1, self).U32(0).ToArray();
+
+    /// <summary>A made-up Starfield.esm with three placed references, each on its own base object.</summary>
+    void PlacedPlugin() =>
+        Plugin("Starfield.esm", 0x1, [],
+            Group("STAT", Record("STAT", 0x00000900, Sub("EDID", Z("MadeUpRockA"))), Record("STAT", 0x00000904, Sub("EDID", Z("MadeUpRockB"))),
+                          Record("STAT", 0x00000905, Sub("EDID", Z("MadeUpRockC")))),
+            Group("CELL", Record("REFR", 0x00000901, Sub("NAME", U32(0x00000900))), Record("REFR", 0x00000902, Sub("NAME", U32(0x00000904))),
+                          Record("REFR", 0x00000903, Sub("NAME", U32(0x00000905)))));
+
+    [Fact]
+    public void Records_with_data_reads_the_base_objects_in_one_pass()
+    {
+        PlacedPlugin();
+        string path = ToolRunner.WriteSfs(new FakeSave { Groups = [(0, 3)], Records = [SaveRecord(0x901), SaveRecord(0x902), SaveRecord(0x903)] }.Build());
+        try
+        {
+            var (code, text, err) = ToolRunner.Run(output, "records", path, "--data", dir, "--verbose");
+            Assert.Equal(0, code);
+            Assert.Contains("(no name)  [MadeUpRockA]", text);
+            Assert.Contains("(no name)  [MadeUpRockC]", text);
+            // one pass for the three references, one for their three base objects (not one per base object)
+            Assert.Equal(2, err.Split('\n').Count(l => l.Contains("Starfield.esm: scanned for")));
+        }
+        finally { File.Delete(path); }
     }
 }

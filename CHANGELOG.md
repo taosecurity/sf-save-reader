@@ -19,6 +19,7 @@ A made-up test save with two position records (one object turned 90 degrees abou
 ### Fixes
 
 - `quests`: a quest whose alias list holds a "created" alias now decodes. Such an alias carries 4 more references, not 3 as FORMAT.md said. Before, the quest was reported as not decoded ("the blocks used ... of ... references") and the command ended with exit code 1. Seen in a large modded save; FORMAT.md, "Created aliases", has the evidence. A made-up record of the same shape is now a test.
+- `records --data` is faster on a big save: it reads the base objects of placed references with one pass over each plugin, where it read the plugin again for every base object it hadn't seen. A full `records --data` listing of a 14 MB save made about 7,450 such passes. The names it prints are the same.
 
 ## 0.1.3 (2026-11-20)
 
