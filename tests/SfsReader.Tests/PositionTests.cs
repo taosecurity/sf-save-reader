@@ -105,7 +105,7 @@ public class PositionTests(Xunit.Abstractions.ITestOutputHelper output)
         return w.Bytes(data).ToArray();
     }
 
-    static FakeSave Save() => new()
+    internal static FakeSave Save() => new()
     {
         Groups = [(0, 2), (1, 1)],
         Records =

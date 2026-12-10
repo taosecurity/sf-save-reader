@@ -144,6 +144,15 @@ if (args.Length < 2)
     return 2;
 }
 
+// A mistyped option is a usage error, never ignored (`--no-record` would otherwise write the whole JSON).
+if (CheckOptions(args) is string usageError)
+{
+    Console.Error.WriteLine($"error: {Scrub(usageError)}");
+    Console.Error.WriteLine($"fix: the save file comes right after the command, then the options; `sf-save-reader --help` lists each command's options");
+    Log($"usage error: {Scrub(usageError)}");
+    return 2;
+}
+
 string current = args[1]; // the file named in an error
 try
 {
@@ -226,8 +235,9 @@ int Run()
                     Console.WriteLine($"#{r.Index,-6} 0x{r.Offset:X8} type {r.FormType,-3} {r.Form,-48} change 0x{r.ChangeFlags:X8}" +
                                       $"{(r.HasChangeFlags ? "" : " (absent)")}  {r.References.Count} refs, {r.DataSize} bytes" +
                                       $"{(game?.Describe(r.Form) is { Length: > 0 } d ? "  " + d : "")}");
-            foreach (var w in g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? [])) Console.Error.WriteLine($"warning: {w}");
-            return g.Warnings.Count + body.Warnings.Count + (game?.Warnings.Count ?? 0) == 0 ? 0 : 1;
+            var notes = NotListed(g, plugin);
+            foreach (var w in g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []).Concat(notes)) Console.Error.WriteLine($"warning: {w}");
+            return g.Warnings.Count + body.Warnings.Count + (game?.Warnings.Count ?? 0) + notes.Count == 0 ? 0 : 1;
         }
         case "quests":
         {
@@ -360,9 +370,10 @@ int Run()
                     }));
             Console.Error.WriteLine($"{list.Count} position records: {decoded} decoded, {failed} not decoded, {shown} shown");
             Log($"positions: {list.Count} records, {decoded} decoded, {failed} not decoded, {shown} shown");
-            foreach (var w in g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []))
+            var notes = NotListed(g, plugin);
+            foreach (var w in g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []).Concat(notes))
                 Console.Error.WriteLine($"warning: {w}");
-            return failed > 0 || g.Warnings.Count + body.Warnings.Count + (game?.Warnings.Count ?? 0) > 0 ? 1 : 0;
+            return failed > 0 || g.Warnings.Count + body.Warnings.Count + (game?.Warnings.Count ?? 0) + notes.Count > 0 ? 1 : 0;
         }
         case "walk":
         {
@@ -488,6 +499,51 @@ static string? Opt(string[] a, string name)
 {
     int i = Array.IndexOf(a, name);
     return i >= 0 && i + 1 < a.Length ? a[i + 1] : null;
+}
+
+/// <summary>A warning when --plugin names a plugin the save doesn't list (a typo gives no records, not silence).</summary>
+static List<string> NotListed(SaveGame g, string? plugin) =>
+    plugin == null || g.Plugins.Any(p => p.Name.Equals(plugin, StringComparison.OrdinalIgnoreCase)) ? []
+        : [$"{plugin} isn't in the save's plugin list, so no record matches; `dump` lists the save's plugins"];
+
+/// <summary>The usage error in a command's arguments (the options for every command already taken out), or null.
+/// An unknown command is left to Run(), which says so.</summary>
+static string? CheckOptions(string[] a)
+{
+    string cmd = a[0].ToLowerInvariant();
+    (int files, string[] flags, string[] values) spec = cmd switch
+    {
+        "dump" => (1, ["--json", "--no-records"], []),
+        "walk" => (1, [], []),
+        "records" => (1, ["--json"], ["--type", "--plugin", "--limit", "--lang"]),
+        "quests" => (1, ["--json", "--details"], ["--lang", "--filter"]),
+        "positions" => (1, ["--json", "--placed"], ["--plugin", "--filter", "--limit", "--lang"]),
+        "compare" or "extract" => (2, [], []),
+        _ => (0, [], []),
+    };
+    if (spec.files == 0) return null;
+    if (a[1].StartsWith("--")) return $"{a[1]} comes before the save file: sf-save-reader {cmd} <file.sfs> [options]";
+    int files = 0;
+    for (int i = 1; i < a.Length; i++)
+    {
+        string s = a[i];
+        if (!s.StartsWith("--"))
+        {
+            if (++files > spec.files) return $"unexpected argument '{s}' for '{cmd}'";
+            continue;
+        }
+        if (s == "--data")   // an option for every command; its folder is optional (Game())
+        {
+            if (i + 1 < a.Length && !a[i + 1].StartsWith("--")) i++;
+            continue;
+        }
+        if (spec.flags.Contains(s)) continue;
+        if (!spec.values.Contains(s)) return $"unknown option {s} for '{cmd}'";
+        if (i + 1 >= a.Length || a[i + 1].StartsWith("--")) return $"{s} needs a value";
+        string v = a[++i];
+        if (s is "--type" or "--limit" && !(int.TryParse(v, out int n) && n >= 0)) return $"{s} needs a whole number, not '{v}'";
+    }
+    return null;
 }
 
 static int Number(string s, string option) =>
