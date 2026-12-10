@@ -348,4 +348,25 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         }
         finally { File.Delete(path); }
     }
+
+    [Fact]
+    public void With_redact_a_missing_data_folder_is_named_as_the_data_folder()
+    {
+        string path = RecordAndQuestSave();
+        string nope = Path.Combine(dir, "NoSuchDataFolder");
+        try
+        {
+            var (code, _, err) = ToolRunner.Run(output, "records", path, "--data", nope, "--redact");
+            Assert.Equal(3, code);
+            Assert.Contains($"error: {nope}: the --data folder doesn't exist", err);
+            Assert.DoesNotContain("(save)", err);
+
+            // A missing save is still hidden.
+            (code, _, err) = ToolRunner.Run(output, "records", path + ".gone.sfs", "--redact");
+            Assert.Equal(3, code);
+            Assert.Contains("error: (save): ", err);
+            Assert.DoesNotContain(Path.GetFileName(path), err);
+        }
+        finally { File.Delete(path); }
+    }
 }

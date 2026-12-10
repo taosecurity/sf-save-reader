@@ -154,7 +154,9 @@ try
 catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or FormatException
                               or OverflowException or ArgumentException or OutOfMemoryException)
 {
-    string where = redact ? "(save)" : current;
+    // --redact hides the save's name; an error about the --data folder names the folder.
+    bool aboutData = current.StartsWith("--data") || current == Opt(args, "--data");
+    string where = redact && !aboutData ? "(save)" : current;
     Console.Error.WriteLine($"error: {where}: {Scrub(e.Message)}");
     Console.Error.WriteLine($"fix: {Fix(e)}");
     Log($"error: {e.GetType().Name}: {Scrub(e.Message)}");
