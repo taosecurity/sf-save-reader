@@ -5,6 +5,7 @@
 ### What's new
 
 - `positions`: a new command that prints where a save holds each placed object and actor that moved or changed since the plugin placed it: x, y and z, the angles the save stores (in degrees), and the cell it is in. With `--data` it adds names. With `--placed` it also prints where the plugin places it and how far apart the two are, which shows whether a save kept an old position after a mod moved something. FORMAT.md, "Reference positions", has the layout.
+- `dump --json --no-records`: the JSON header, container and plugin list without reading any change record (`body` is `null`, as for an older save). On a large modded save it took well under a second and under 200 MB of memory, where the full `dump --json` took over a minute, about 4 GB of memory and wrote over 500 MB. Use it when you only need the plugin list or the header, for example to check a save's load order.
 
 ### Example
 

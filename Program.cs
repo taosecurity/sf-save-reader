@@ -16,8 +16,10 @@ const string Usage = """
     usage: sf-save-reader <command> <file.sfs> [options]
 
     commands:
-      dump <file.sfs> [--json]          container, header, plugin list and section sizes (any save version);
-                                        --json adds every change record for save version 153
+      dump <file.sfs> [--json [--no-records]]
+                                        container, header, plugin list and section sizes (any save version);
+                                        --json adds every change record for save version 153, unless
+                                        --no-records (header and plugin list only, much faster on a big save)
       walk <file.sfs>                   read every change record and print a summary
       records <file.sfs> [--type N] [--plugin NAME] [--limit N] [--data [DIR]] [--lang en] [--json]
                                         change records (index from 0), with names from the game's plugins if --data is given
@@ -175,8 +177,11 @@ int Run()
             if (args.Contains("--json"))
             {
                 // Record output needs a body this reader knows (save version 153); older saves get the header only.
-                SaveBody? body = SaveBody.SupportedSaveVersions.Contains(g.SaveVersion) ? ParseBody(c, g) : null;
-                if (body == null) Log($"save version {g.SaveVersion}: header and plugin list only (no change records)");
+                // --no-records skips the change records (body null), which is much faster and smaller on a big save.
+                bool noRecords = args.Contains("--no-records");
+                SaveBody? body = !noRecords && SaveBody.SupportedSaveVersions.Contains(g.SaveVersion) ? ParseBody(c, g) : null;
+                if (noRecords) Log("--no-records: header and plugin list only (change records not read)");
+                else if (body == null) Log($"save version {g.SaveVersion}: header and plugin list only (no change records)");
                 var node = JsonSerializer.SerializeToNode(new
                 {
                     schemaVersion = SchemaVersion, tool,
