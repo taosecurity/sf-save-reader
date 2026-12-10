@@ -285,7 +285,7 @@ var game = new GameData(@"C:\...\Starfield\Data") { Log = Console.Error.WriteLin
 - With `--data`, a plugin that lists itself or a loop of plugins as masters gets no warning: sf-save-reader reads each master's header once for its kind and never follows masters, so nothing loops.
 - With `--data`, a plugin with both the light and the medium flag counts as medium, without a warning. None of the game's plugins has both.
 - With `--data`, a plugin header whose `XXXX` size runs past the header's end is read up to that point, without a warning; nothing past the header is read.
-- On a case-sensitive file system (Linux), of two files or folders in Data whose names differ only in letter case, the first one found is used, without a warning.
+- On a case-sensitive file system (Linux), when no folder is named exactly `Strings`, of two Strings folders whose names differ only in letter case the first one found is used, without a warning. Two such files get a warning that names both and says the first is used.
 - `--data auto` also tries a network folder listed in Steam's `libraryfolders.vdf` (it only checks for Starfield.esm there). Steam writes that file.
 - A save whose last chunk is stored as a single byte would be refused as cut off. That shape could happen in about 1 save in 262,144 and hasn't been seen.
 

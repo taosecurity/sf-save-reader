@@ -30,7 +30,7 @@
     "SharedTest-CycleB.esm": "C: a plugin that lists itself or a loop of plugins as masters gets no warning; sf-save-reader reads each master's header once for its kind and never follows masters, so nothing loops",
     "SharedTest-OversizeCut.esm": "C: a plugin header whose XXXX size runs past the header's end is read up to that point, without a warning; nothing past the header is read",
     "SharedTest-LightMedium.esm": "C: a plugin with both the light and the medium flag counts as medium, without a warning; none of the game's plugins has both",
-    "c-case-twin-folders": "C: on a case-sensitive file system, of two files or folders in Data whose names differ only in letter case the first one found is used, without a warning",
+    "c-case-twin-folders": "C: on a case-sensitive file system, when no folder is named exactly Strings, of two Strings folders whose names differ only in letter case the first one found is used, without a warning; two such files get a warning that names both",
     "u-unc-from-file": "C: --data auto also tries a network folder listed in Steam's libraryfolders.vdf (it only checks for Starfield.esm there); Steam writes that file"
   }
 }

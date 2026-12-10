@@ -97,6 +97,22 @@ public class ReleaseFilesTests
         foreach (var l in lines) Assert.Contains("override", l);
     }
 
+    // GameData.Listing warns when two Data files differ only in letter case; only the Strings folder is picked silently.
+    [Theory]
+    [InlineData("repo", "README.md")]
+    [InlineData("shared", "ADOPTION.json")]
+    public void The_case_twin_limit_says_files_get_a_warning(string folder, string doc)
+    {
+        var lines = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, folder, doc))
+            .Where(l => l.Contains("differ only in letter case", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(lines);
+        foreach (var l in lines)
+        {
+            Assert.DoesNotContain("files or folders", l);
+            Assert.Contains("files get a warning", l);
+        }
+    }
+
     static void NoRawBidi(string path, string label)
     {
         var lines = File.ReadAllLines(path);
