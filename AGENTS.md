@@ -16,7 +16,7 @@ Don't use it to edit or repair a save: it never writes to a save.
 
 ## 3. Install
 
-From the release: download `sf-save-reader-<version>.zip` (latest 0.1.3) from https://github.com/taosecurity/sf-save-reader/releases and unzip it into an empty folder. The program is `sf-save-reader.exe` in the `sf-save-reader-<version>` folder inside it. The checksum is in `sf-save-reader-<version>.zip.sha256`.
+From the release: download `sf-save-reader-<version>.zip` (latest 0.2.0) from https://github.com/taosecurity/sf-save-reader/releases and unzip it into an empty folder. The program is `sf-save-reader.exe` in the `sf-save-reader-<version>` folder inside it. The checksum is in `sf-save-reader-<version>.zip.sha256`.
 
 From source:
 
@@ -34,7 +34,7 @@ The program is then `bin\Release\net9.0\sf-save-reader.exe`. The commands below 
 sf-save-reader --version
 ```
 
-Expected output: `sf-save-reader 0.1.3`, exit code 0.
+Expected output: `sf-save-reader 0.2.0`, exit code 0.
 
 To run the fragment tests (made-up data only, no saves needed): `dotnet test tests\SfsReader.Tests -c Release` (expect all tests passed).
 
@@ -60,6 +60,11 @@ Steam saves are in `%USERPROFILE%\Documents\My Games\Starfield\Saves`. Quote eve
    add `--redact` to any command.
 9. A log for troubleshooting:
    add `--verbose` (log to stderr) or `--log "<file.log>"` to any command.
+10. The header and plugin list as JSON, fast on a big save (no change records, `body` is `null`):
+    `sf-save-reader dump "<save.sfs>" --json --no-records`
+11. Where the save holds moved objects and actors (x, y, z, angles in degrees, cell); `--placed` adds the plugin's own position and the distance (needs `--data`):
+    `sf-save-reader positions "<save.sfs>" --data --placed --plugin "<Plugin.esm>"`
+    Example output line (made-up save): `00000812 Starfield.esm:812 ... x 1.50  y -2.25  z 10.00  angles x - y - z 90.0  cell 00000800 Starfield.esm:800`
 
 ## 6. Inputs and outputs
 
@@ -84,10 +89,11 @@ No log file unless asked for. `--verbose` writes `[verbose]` lines to stderr; `-
 ## 9. Limits
 
 1. It never changes, moves or locks a save, and never uploads anything. It doesn't use the network.
-2. Change records and quests are read for save version 153 (Starfield 1.16.244) only. Older saves: `dump` works (header and plugin list); `walk`, `records` and `quests` exit 3. Newer save versions are refused by `dump`, `walk`, `records`, `quests` and `compare` (`extract` only unpacks the container).
+2. Change records and quests are read for save version 153 (Starfield 1.16.244) only. Older saves: `dump` works (header and plugin list); `walk`, `records`, `quests` and `positions` exit 3. Newer save versions are refused by `dump`, `walk`, `records`, `quests` and `compare` (`extract` only unpacks the container).
 3. A quest with no done stage has no current stage (`stage -` in text, `"stage": null` in JSON).
 4. It doesn't decode global data, inventories, ships or other record contents.
 5. Under Mod Organizer 2, run it from MO2 so `--data` sees the mods' plugins (README).
 6. The format description is [FORMAT.md](FORMAT.md). Don't add facts to it from guesses.
 7. `dump --json` on a damaged version-153 save prints no JSON (exit 3); use `dump --json --no-records` for the header and plugin list.
 8. With `--data`, a damaged or hand-made plugin or BA2 archive with an impossible size (near 2 or 4 GB) stops the run with exit 3 instead of a warning. A save whose last chunk is stored as one byte is refused as cut off (never seen).
+9. `positions --placed` compares with the plugin that made the reference, not a later plugin's override; the saved and placed positions may be in different cells; the second reference and the bytes after the position block aren't identified.

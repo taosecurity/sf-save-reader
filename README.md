@@ -138,16 +138,17 @@ The format is written up in [FORMAT.md](FORMAT.md), with where each fact came fr
 
 | Command | What it does |
 |---|---|
-| `dump <save> [--json]` | Container, header, plugin list and section sizes. `--json` adds every change record (version 153). |
+| `dump <save> [--json [--no-records]]` | Container, header, plugin list and section sizes. `--json` adds every change record (version 153); with `--no-records` it leaves them out (`body` is `null`), which takes well under a second on a big save. |
 | `walk <save>` | Reads every change record and prints a summary (counts by kind, and whether the walk ended exactly where the save says). |
 | `records <save> [--type N] [--plugin NAME] [--limit N] [--data [DIR]] [--json]` | Change records, numbered from 0. `--plugin` keeps one plugin's records; `--type 8` keeps quests. |
 | `quests <save> [--data [DIR]] [--filter TEXT] [--details] [--json]` | Quest state. `--details` adds the stage list (`*` = done) and objective states. |
+| `positions <save> [--plugin NAME] [--filter TEXT] [--limit N] [--data [DIR]] [--placed] [--json]` | Where the save holds each placed object and actor that moved or changed: x, y, z, angles (degrees) and cell. `--placed` (needs `--data`) adds where the plugin places it and the distance. |
 | `compare <a.sfs> <b.sfs>` | Header fields, plugins and sections that differ between two saves. |
 | `extract <save> <out.bin>` | Writes the decompressed save data to a new file (it never overwrites a file). |
 
 Options for every command: `--verbose`, `--log <file>`, `--redact` (below), `--help` and `--version`. `--lang <code>` picks the language of names (default `en`).
 
-The Example above shows `dump`, `quests` and `walk`. Here are `records` and `compare`.
+The Example above shows `dump`, `quests` and `walk`. Here are `records`, `positions` and `compare`.
 
 ### `records`: one plugin's change records
 
@@ -164,6 +165,25 @@ The Example above shows `dump`, `quests` and `walk`. Here are `records` and `com
 ```
 
 Each line gives the record's number, where it starts in the save, its form type (29 is a faction), its FormID, the change flags, its size, and the form's name and EditorID. Use `--plugin <Mod.esm>` to see what a save still holds for one mod.
+
+### `positions`: where the save holds moved things
+
+For each placed object or actor whose position the save stores, `positions` prints x, y, z, the angles the save keeps (in degrees; `-` where it leaves one out) and the cell. This run uses a made-up test save with two records:
+
+```
+> sf-save-reader positions MadeUp.sfs
+00000812 Starfield.esm:812                       x       1.50  y      -2.25  z      10.00  angles x - y - z 90.0  cell 00000800 Starfield.esm:800
+00000814 Starfield.esm:814                       x       7.00  y       8.00  z       9.00  angles x 0.0 y 0.0 z 180.0  cell 00000801 Starfield.esm:801
+2 position records: 2 decoded, 0 not decoded, 2 shown
+```
+
+With `--data`, each line also names the object. With `--data --placed`, each line adds where the plugin that made the reference places it and how far apart the two are, which shows a save that kept an old position after a mod moved something. `--plugin` and `--filter` narrow the list; `--json` writes the same data. The layout is in [FORMAT.md](FORMAT.md), "Reference positions".
+
+Limits of `positions`: `--placed` compares with the plugin that made the reference, not a later plugin's override; the saved and the placed position may be in different cells; the first reference is called "cell" although it can be a worldspace; and the second reference and the bytes after the position block aren't identified.
+
+### `dump --json --no-records`: the header only
+
+`dump --json --no-records` writes the JSON header, container and plugin list without reading any change record, so `body` is `null` (as for an older save). Use it to check a save's plugin list quickly. Without `--json` the option does nothing.
 
 ### `compare`: what differs between two saves
 
@@ -226,7 +246,7 @@ A save's file name holds the character ID and the player name (in hex), and the 
 
 ```
 error: Save12.sfs: save version 143 (game 1.14.74.0) isn't supported; this reader reads save version 153 only
-fix: sf-save-reader 0.1.3 reads change records for save version 153 (Starfield 1.16.244) only; ...
+fix: sf-save-reader 0.2.0 reads change records for save version 153 (Starfield 1.16.244) only; ...
 ```
 
 For a bug report, run the command again with `--log sf-save-reader.log --redact` and attach the log.
@@ -235,7 +255,7 @@ Exit codes: 0 = done; 1 = done with warnings (or some quest records didn't decod
 
 ## JSON output
 
-`dump --json`, `records --json` and `quests --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.1.3), `tool` (name and version), `file` and the data (`save` and `body`, `records`, or `quests`). A new field may be added without a new schema version; a field that is renamed or removed raises it.
+`dump --json`, `records --json`, `quests --json` and `positions --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.2.0), `tool` (name and version), `file` and the data (`save` and `body`, `records`, or `quests`). A new field may be added without a new schema version; a field that is renamed or removed raises it.
 
 ## Using it as a library
 
