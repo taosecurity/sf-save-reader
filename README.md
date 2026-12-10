@@ -236,7 +236,7 @@ With `--data <folder>`, `records` and `quests` add each form's name and editor I
 
 sf-save-reader collects nothing and makes no network calls. See [PRIVACY.md](PRIVACY.md) for what it reads and writes.
 
-A save's file name holds the character ID and the player name (in hex), and the header holds the player name. `--redact` replaces both with `(redacted)` in the output and the log, so you can share the output. Plugin names, locations and quest states stay. The format has no platform or account ID field that sf-save-reader reads.
+A save's file name holds the character ID and the player name (in hex), and the header holds the player name. `--redact` replaces both with `(redacted)` in the output, and the file name with `(save)` in error lines and the log, so you can share the output. Plugin names, locations and quest states stay. The format has no platform or account ID field that sf-save-reader reads.
 
 ## Logging and troubleshooting
 
@@ -255,7 +255,7 @@ Exit codes: 0 = done; 1 = done with warnings (or some quest records didn't decod
 
 ## JSON output
 
-`dump --json`, `records --json`, `quests --json` and `positions --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.2.0), `tool` (name and version), `file` and the data (`save` and `body`, `records`, or `quests`). A new field may be added without a new schema version; a field that is renamed or removed raises it.
+`dump --json`, `records --json`, `quests --json` and `positions --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.2.0), `tool` (name and version), `file` and the data (`save` and `body`, `records`, `quests`, or `positions`). A new field may be added without a new schema version; a field that is renamed or removed raises it.
 
 ## Using it as a library
 

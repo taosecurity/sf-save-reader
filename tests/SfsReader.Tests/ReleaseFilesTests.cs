@@ -50,6 +50,40 @@ public class ReleaseFilesTests
         foreach (var f in files) NoRawBidi(f, Path.GetFileName(f));
     }
 
+    // README's "JSON output" section names the top-level data key of every command's --json output.
+    [Theory]
+    [InlineData("save")]       // dump --json
+    [InlineData("body")]       // dump --json
+    [InlineData("records")]    // records --json
+    [InlineData("quests")]     // quests --json
+    [InlineData("positions")]  // positions --json
+    public void The_readme_names_each_json_data_key(string key)
+    {
+        string text = File.ReadAllText(Repo("README.md"));
+        int start = text.IndexOf("## JSON output", StringComparison.Ordinal);
+        Assert.True(start >= 0, "README has no JSON output section");
+        int end = text.IndexOf("\n## ", start + 3, StringComparison.Ordinal);
+        string section = end < 0 ? text[start..] : text[start..end];
+        Assert.Contains($"`{key}`", section);
+    }
+
+    // --redact writes (redacted) in the output but (save) in error lines and the log; the docs name both.
+    [Theory]
+    [InlineData("README.md")]
+    [InlineData("PRIVACY.md")]
+    public void The_redact_docs_name_both_placeholders(string doc)
+    {
+        // Paragraphs (split at blank lines), since PRIVACY.md wraps its lines.
+        var paragraphs = File.ReadAllText(Repo(doc)).Replace("\r\n", "\n").Split("\n\n")
+            .Where(p => p.Contains("`--redact` replaces", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(paragraphs);
+        foreach (var p in paragraphs)
+        {
+            Assert.Contains("`(redacted)`", p);
+            Assert.Contains("`(save)`", p);
+        }
+    }
+
     static void NoRawBidi(string path, string label)
     {
         var lines = File.ReadAllLines(path);

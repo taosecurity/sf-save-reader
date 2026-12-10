@@ -36,8 +36,8 @@ before you share them.
 
 ## `--redact`
 
-`--redact` replaces the save's file name and the player's name with `(redacted)` in the output and the log. Plugin
-names, locations and quest states stay. The format has no platform or account ID field that sf-save-reader reads.
+`--redact` replaces the save's file name and the player's name with `(redacted)` in the output, and the save's file
+name with `(save)` in error lines and the log. Plugin names, locations and quest states stay. The format has no platform or account ID field that sf-save-reader reads.
 
 ## Personal data
 
