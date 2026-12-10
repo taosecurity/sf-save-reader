@@ -14,7 +14,8 @@ sf-save-reader runs on your own computer. It collects no data and sends nothing 
 - the save you name (`.sfs`), which it opens for reading only;
 - with `--data` (or `--data auto`), the game's Data folder, to turn names and form IDs into readable names: the
   plugins' headers and records and their string tables (loose `.strings` files, or the plugin's own `.ba2`
-  archives). The automatic search looks at the `STARFIELD_DATA` environment variable, Steam's `libraryfolders.vdf` and
+  archives). `positions --placed` uses `--data` the same way, to read where the plugins placed each reference. The
+  automatic search looks at the `STARFIELD_DATA` environment variable, Steam's `libraryfolders.vdf` and
   the Game Pass folders, only to find a folder that holds `Starfield.esm`.
 
 ## What it writes

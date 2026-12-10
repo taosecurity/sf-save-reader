@@ -1,11 +1,12 @@
 # Runs the fragment tests on Windows and Linux, checks that the program starts and gives the documented exit codes
-# for bad input, and builds the Release publish folder that the release zip is made from. The tests use made-up byte
+# for bad input, and builds the Release publish folder. A version tag then builds the release zip. The tests use made-up byte
 # fragments only, so no game, no Data folder and no real save is needed.
 name: tests
 
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -64,4 +65,63 @@ jobs:
             if grep -q Secretname out.txt; then echo "--redact left the file name in"; exit 1; fi
             expect 3 dump Save1_Secretname.sfs  # without --redact the path is shown
             grep -q Secretname out.txt
+          fi
+
+  # A version tag builds the Windows zip from the tagged checkout and publishes the GitHub release
+  # (tools\relay\RELEASE-JOB.md rules: after the tests, notes from CHANGELOG.md, never a draft, safe to rerun).
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "9.0.x"
+      - name: Build the Windows zip and its checksum
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME#v}"
+          top="sf-save-reader-$version"
+          dotnet publish SfsReader.csproj -c Release -r win-x64 --self-contained false -p:ContinuousIntegrationBuild=true -o pub
+          mkdir -p "stage/$top" dist
+          for f in sf-save-reader.exe sf-save-reader.dll sf-save-reader.deps.json sf-save-reader.runtimeconfig.json; do
+            cp "pub/$f" "stage/$top/"
+          done
+          cp README.md AGENTS.md LICENSE FORMAT.md "stage/$top/"
+          (cd stage && zip -r -X "../dist/$top.zip" "$top")
+          (cd dist && sha256sum "$top.zip" > "$top.zip.sha256")
+      - name: Check the checksums
+        working-directory: dist
+        run: sha256sum -c ./*.sha256
+      - name: Release notes from CHANGELOG.md
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '$0 ~ "^## "v"( |$)" {on=1; next} /^## [0-9]+\.[0-9]+\.[0-9]+/ {on=0} on' CHANGELOG.md > release-notes.md
+          grep -q '[^[:space:]]' release-notes.md || { echo "CHANGELOG.md has no section for $version"; exit 1; }
+          printf '\nCheck each download against its .sha256 file.\n' >> release-notes.md
+      - name: Publish the GitHub release (safe to rerun, never replaces a file)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="sf-save-reader ${GITHUB_REF_NAME#v}"
+          if out=$(gh release view "$GITHUB_REF_NAME" --json assets -q '.assets[].name' 2>&1); then
+            have=0; missing=0
+            for f in dist/*; do
+              if printf '%s\n' "$out" | grep -qxF "$(basename "$f")"; then have=$((have+1)); else missing=$((missing+1)); fi
+            done
+            if [ "$missing" -gt 0 ] && [ "$have" -gt 0 ]; then
+              echo "The release has $have of the files and lacks $missing. Fix it by hand; a rerun never replaces a published file."; exit 1
+            fi
+            if [ "$missing" -gt 0 ]; then   # an earlier run made the release, then failed: upload everything, checksums last
+              gh release upload "$GITHUB_REF_NAME" $(ls dist/* | grep -v '\.sha256$')
+              gh release upload "$GITHUB_REF_NAME" dist/*.sha256
+            fi
+            gh release edit "$GITHUB_REF_NAME" --title "$title" --notes-file release-notes.md --draft=false
+          elif printf '%s' "$out" | grep -q 'release not found'; then
+            gh release create "$GITHUB_REF_NAME" dist/* --title "$title" --notes-file release-notes.md --verify-tag
+          else
+            echo "gh release view failed: $out"; exit 1
           fi
