@@ -147,7 +147,7 @@ public sealed class QuestState
             cur.U32(); // alias ID
             bool created = cur.U8() != 0;
             forms.Add(refs.Next("alias block"));
-            if (created) for (int j = 0; j < 3; j++) forms.Add(refs.Next("alias block"));
+            if (created) for (int j = 0; j < 4; j++) forms.Add(refs.Next("alias block")); // 4, not 3: FORMAT.md
         }
         uint n3 = cur.U32();
         for (uint i = 0; i < n3; i++) { cur.U32(); forms.Add(refs.Next("alias block")); }

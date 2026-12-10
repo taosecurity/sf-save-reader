@@ -241,7 +241,7 @@ The data has one block for each change-flag bit that is set, in this order:
 | 2 (0x4) | a u32 (meaning not identified) |
 | 31 (0x80000000) | **stages**: VSVAL count, then for each one a u16 stage index and a u8 "done" flag (nonzero = done). The game sets the quest's current stage to the highest stage marked done `[code 0x140D0FF00]`. |
 | 29 (0x20000000) | **objectives**: VSVAL count, then for each one three u32: objective index, state, value. States: 1 = shown, 2 = completed, 3 = completed and shown, 4 = failed, 5 = failed and shown. |
-| 28 (0x10000000) | **aliases**: u8 "has instance" flag; u16 count, then that many references; u32 count, then for each alias a u32 alias ID, a u8 "created" flag, one reference, and 3 more references if the flag is set; u32 count, then for each a u32 ID and a reference; then a u8, and if it's nonzero the story event that started the quest: u32 type, u32 field, u32 value count, then for each value a u32 kind followed by a reference (kinds 0, 1, 2, 4 and 5) or a u32 (kind 3). |
+| 28 (0x10000000) | **aliases**: u8 "has instance" flag; u16 count, then that many references; u32 count, then for each alias a u32 alias ID, a u8 "created" flag, one reference, and 4 more references if the flag is set (see "Created aliases" below); u32 count, then for each a u32 ID and a reference; then a u8, and if it's nonzero the story event that started the quest: u32 type, u32 field, u32 value count, then for each value a u32 kind followed by a reference (kinds 0, 1, 2, 4 and 5) or a u32 (kind 3). |
 | 27 (0x8000000) | u32, then VSVAL count, then for each entry: a u32; a VSVAL count of (u32, reference, reference, u32); a VSVAL count of (reference, u32); a u16; a u8 |
 | 26 (0x4000000) | a u8 |
 | 25 (0x2000000) | a u8, then two u32 |
@@ -250,6 +250,8 @@ The data has one block for each change-flag bit that is set, in this order:
 Status rules from the Papyrus functions: enabled + pending = starting; enabled = running; pending only = stopping; neither = stopped. "Running" and "starting" also depend on fields that aren't saved, so a quest shown as running may still be starting.
 
 `[file]`: on all 13 PC saves, 798 of 798 quest records decode with the data bytes and the reference list both used up exactly. In those saves every quest record has the change-flags field. `[in game]`: confirmed on 2026-11-10 by a controlled pair of saves (one faction questline finished in game; all 14 of its quests read as done at stage 10000, matching the game's script log).
+
+**Created aliases** (corrected 2026-12-10). This file first said 3 more references for an alias whose "created" flag is set. None of our own saves has such an alias, so that count was never checked on a save. The first one seen was in an outside PC save (game 1.16.244, about 230 mods): one quest record with change flags 0x9C000002, 2,800 references and 15,012 data bytes, where the alias list holds a single created alias. `[file]`: with 3 more references the blocks use every data byte but only 2,799 of the 2,800 references, and the quest's story event (a change-location event, value kinds 0, 2, 2, 3) reads as (created reference, created reference, none). With 4 more references every byte and every reference is used, and the event reads as (actor, none, location), the same shape as all 991 other change-location events in that save and in 11 of our own save-version-153 saves. Across those 12 saves (7,264 quest records), this is the only record with a created alias. What the 4 references mean isn't identified.
 
 ## Not in this file
 

@@ -100,13 +100,44 @@ public class QuestTests
     {
         var w = new Writer().U8(1)
             .U16(1)                                   // one reference
-            .U32(2).U32(0).U8(0).U32(1).U8(1)         // alias 0 (1 ref), alias 1 created (4 refs)
+            .U32(2).U32(0).U8(0).U32(1).U8(1)         // alias 0 (1 ref), alias 1 created (1 + 4 refs)
             .U32(1).U32(5)                            // one (ID, reference)
             .U8(1).U32(9).U32(0).U32(2).U32(0).U32(3).U32(77); // story event: a reference value and a u32 value
-        var refs = Enumerable.Range(1, 8).Select(i => Ref((uint)i)).ToArray();
+        var refs = Enumerable.Range(1, 9).Select(i => Ref((uint)i)).ToArray();
         var q = Decode(0x10000000, w, refs);
         Assert.Equal(refs, q.AliasForms);
-        Assert.Equal(9, q.ReferencesUsed);
+        Assert.Equal(10, q.ReferencesUsed);
+    }
+
+    [Fact]
+    public void Bit_28_created_alias_takes_four_more_references_and_the_story_event_lines_up()
+    {
+        // The shape of the one real record that showed a created alias: quest flags, stages, aliases with one
+        // created alias, a change-location story event (actor, no old location, new location, a u32),
+        // then block 27 with one (u32, ref, ref, u32) entry and block 26.
+        Writer W() => new Writer().U32(1)                                   // bit 1
+            .Vsval(1).U16(10).U8(1)                                       // bit 31
+            .U8(0).U16(0)
+            .U32(3).U32(10).U8(0).U32(11).U8(1).U32(12).U8(0)             // aliases: plain, created, plain
+            .U32(1).U32(20)                                               // one (ID, reference)
+            .U8(1).U32(0x1234).U32(0x434F4C43)                            // story event "CLOC"
+            .U32(4).U32(0).U32(2).U32(2).U32(3).U32(1)                    // kinds 0, 2, 2, 3 (u32 1)
+            .U32(1).Vsval(1).U32(1).Vsval(1).U32(0).U32(0).Vsval(0).U16(0).U8(0) // bit 27
+            .U8(1);                                                       // bit 26
+        FormRef none = new() { RefId = 0, FormId = 0, Plugin = "", LocalId = 0 };
+        FormRef actor = Ref(0x500), place = Ref(0x600);
+        var refs = new[]
+        {
+            Ref(1),                                  // alias 10
+            Ref(2), Ref(3), Ref(4), Ref(4), Ref(5),  // created alias 11: its reference and 4 more
+            Ref(6),                                  // alias 12
+            Ref(7),                                  // (ID 20, reference)
+            actor, none, place,                      // story event values of kinds 0, 2, 2
+            place, none,                             // block 27 (ref, ref)
+        };
+        var q = Decode(0x9C000002, W(), refs);
+        Assert.Equal(refs.Length + 1, q.ReferencesUsed);
+        Assert.Equal([actor, none, place], q.AliasForms.Skip(q.AliasForms.Count - 3));
     }
 
     [Fact]

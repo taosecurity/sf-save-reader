@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 (unreleased)
+
+### Fixes
+
+- `quests`: a quest whose alias list holds a "created" alias now decodes. Such an alias carries 4 more references, not 3 as FORMAT.md said. Before, the quest was reported as not decoded ("the blocks used ... of ... references") and the command ended with exit code 1. Seen in a large modded save; FORMAT.md, "Created aliases", has the evidence. A made-up record of the same shape is now a test.
+
 ## 0.1.3 (2026-11-20)
 
 ### What's new
