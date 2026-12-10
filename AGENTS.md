@@ -78,7 +78,7 @@ Steam saves are in `%USERPROFILE%\Documents\My Games\Starfield\Saves`. Quote eve
 | Code | Meaning |
 |---|---|
 | 0 | Done. |
-| 1 | Done, with warnings (or some quest records didn't decode). |
+| 1 | Done, with warnings (or some quest or position records didn't decode). |
 | 2 | Usage error (unknown command or option, missing argument, an option before the save file, an option with no value, a bad number for `--type` or `--limit`, `--log` without a file, or `--log` or `extract` naming a save, a mod file, a folder or an input). The save file comes right after the command, then the options. |
 | 3 | Error: the file is missing or unreadable, isn't a Starfield save, is cut off, or its save version isn't supported. The `error:` line names the file and the `fix:` line says what to do. |
 

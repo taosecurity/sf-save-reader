@@ -97,6 +97,16 @@ public class ReleaseFilesTests
         foreach (var l in lines) Assert.Contains("override", l);
     }
 
+    // `positions` also ends with exit code 1 when a position record doesn't decode (code review round 8).
+    [Theory]
+    [InlineData("README.md", "1 = done with warnings")]
+    [InlineData("AGENTS.md", "| 1 | Done, with warnings")]
+    public void Exit_code_1_names_position_records(string doc, string start)
+    {
+        var line = File.ReadAllLines(Repo(doc)).Single(l => l.Contains(start, StringComparison.Ordinal));
+        Assert.Contains("quest or position records didn't decode", line);
+    }
+
     // GameData.FindFile takes the exact spelling without listing the folder, and only GameData.Listing warns, so a
     // case twin (file or Strings folder) may get no warning: the docs mustn't promise one.
     [Theory]

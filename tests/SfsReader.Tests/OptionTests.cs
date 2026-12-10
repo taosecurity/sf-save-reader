@@ -114,6 +114,21 @@ public class OptionTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Fact]
+    public void Version_after_other_arguments_shows_the_version()
+    {
+        // README and the usage list --version among the options for every command (code review round 8).
+        string path = ToolRunner.WriteSfs(PositionTests.Save().Build());
+        try
+        {
+            var (code, text, err) = ToolRunner.Run(output, "records", path, "--version");
+            Assert.Equal(0, code);
+            Assert.StartsWith("sf-save-reader ", text.Trim());
+            Assert.DoesNotContain("unknown option", err);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void The_log_holds_the_stack_trace_one_frame_per_line()
     {
         string path = Path.Combine(Path.GetTempPath(), $"sfsreader-test-{Guid.NewGuid():N}.sfs");

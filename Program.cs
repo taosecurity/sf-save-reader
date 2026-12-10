@@ -52,9 +52,10 @@ Console.SetOut(new SafeText.Writer(rawOut));
 Console.SetError(new SafeText.Writer(rawErr));
 
 // Help and version words count only in command position (so `--filter help` still filters); --help, -h and /?
-// anywhere after the command ask for help too, as the usage lists --help among the options for every command.
-if (args.Length >= 1 && args[0] is "--version" or "version"
-    && args.Skip(1).All(a => a is "--verbose" or "--redact"))
+// anywhere after the command ask for help too, and --version for the version, as the usage lists both among the
+// options for every command.
+if (args.Length >= 1 && (args[0] is "--version" or "version" && args.Skip(1).All(a => a is "--verbose" or "--redact")
+                         || args.Skip(1).Contains("--version")))
 {
     Console.WriteLine(tool);
     return 0;
