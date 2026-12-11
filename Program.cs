@@ -553,7 +553,8 @@ static string? Opt(string[] a, string name)
 static List<string> MissingPlugins(IEnumerable<ChangeRecord> records, GameData? game)
 {
     if (game == null) return [];
-    var missing = records.Where(r => !r.Form.IsNull && !r.Form.IsCreated && !game.HasPlugin(r.Form.Plugin))
+    // A plugin name starting with '?' is an index the save's own plugin list doesn't have: not a plugin of the Data folder.
+    var missing = records.Where(r => !r.Form.IsNull && !r.Form.IsCreated && !r.Form.Plugin.StartsWith('?') && !game.HasPlugin(r.Form.Plugin))
         .GroupBy(r => r.Form.Plugin, StringComparer.OrdinalIgnoreCase).OrderByDescending(x => x.Count()).ToList();
     return missing.Count == 0 ? [] :
         [$"{missing.Sum(x => x.Count())} record(s) belong to {missing.Count} plugin(s) that aren't in {game.DataDir}, " +

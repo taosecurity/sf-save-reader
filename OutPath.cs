@@ -25,11 +25,13 @@ public static class OutPath
     public static string? Problem(string path, IEnumerable<string> inputs)
     {
         if (string.IsNullOrWhiteSpace(path)) return "the name is empty";
-        // A long-path prefix (\\?\C:\x, \\?\UNC\server\share\x) names the same file as without it.
+        // A long-path prefix on a drive or UNC path (\\?\C:\x, \\?\UNC\server\share\x) names the same file as without
+        // it. Other \\?\ forms (a volume GUID) are left whole, as Path.GetFullPath keeps them.
         if (OperatingSystem.IsWindows())
         {
             if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) path = @"\\" + path[8..];
-            else if (path.StartsWith(@"\\?\", StringComparison.Ordinal)) path = path[4..];
+            else if (path.Length >= 7 && path.StartsWith(@"\\?\", StringComparison.Ordinal) && char.IsAsciiLetter(path[4]) && path[5] == ':' && path[6] == '\\')
+                path = path[4..];
         }
         string name = Path.GetFileName(path);
         if (name.Length == 0) return "it names a folder";

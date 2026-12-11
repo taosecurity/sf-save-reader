@@ -178,6 +178,14 @@ public class LeftoverTests(Xunit.Abstractions.ITestOutputHelper output)
             File.WriteAllText(plain, "x");
             try { Assert.NotNull(OutPath.Problem(@"\\?\" + plain, [plain])); }   // the same file as an input
             finally { File.Delete(plain); }
+            // The checks still look at the real file through the prefix: a save copy without a .sfs name is refused.
+            string save = ToolRunner.WriteSfs(PositionTests.Save().Build());
+            string copy = Path.ChangeExtension(save, ".bak");
+            File.Move(save, copy);
+            try { Assert.Contains("Starfield save", OutPath.Problem(@"\\?\" + copy, [])!); }
+            finally { File.Delete(copy); }
+            // A volume-GUID form is left whole, never read as a relative path.
+            Assert.DoesNotContain("not a valid", OutPath.Problem(@"\\?\Volume{00000000-0000-0000-0000-000000000000}\x\new.log", []) ?? "");
         }
         else
         {

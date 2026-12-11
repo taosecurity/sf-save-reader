@@ -482,14 +482,20 @@ public sealed class GameData(string dataDir, string language = "en")
         var winners = new Dictionary<(string, uint), (string Plugin, Placement Where)>();
         var clock = System.Diagnostics.Stopwatch.StartNew();
         int scanned = 0;
-        for (int i = 0; i < order.Count; i++)
+        foreach (string p in order)
         {
-            string p = order[i];
-            if (!HasPlugin(p) || Info(p) is not { } info) continue;
-            // An override lists the plugin it overrides as a master and comes after it in the load order.
-            var masters = info.Full.Concat(info.Medium).Concat(info.Light).Select(m => m.ToLowerInvariant()).ToHashSet();
-            var mine = origins.Where(o => masters.Contains(o) && order.Take(i).Any(x => x.Equals(o, StringComparison.OrdinalIgnoreCase))).ToHashSet();
-            if (mine.Count == 0) continue;
+            if (!HasPlugin(p)) continue;
+            // An override lists the plugin it overrides as a master, which also means it loads after it. (The save's
+            // plugin list groups full, light and medium plugins, so a position in it can't say that.) Only the master
+            // list is read here; the whole header, with its warnings, only for a plugin that overrides something.
+            HashSet<string> mine;
+            try
+            {
+                var masters = ReadHeader(PluginPath(p)).Masters.Select(m => m.ToLowerInvariant()).ToHashSet();
+                mine = origins.Where(masters.Contains).ToHashSet();
+            }
+            catch (Exception e) when (IsDamage(e)) { continue; }
+            if (mine.Count == 0 || Info(p) is not { } info) continue;
             try
             {
                 ScanOverrides(p, info, mine, targets.Keys, winners);
@@ -531,7 +537,9 @@ public sealed class GameData(string dataDir, string language = "en")
             long next = pos + 24 + size;
             if (next > len) throw new InvalidDataException($"record at 0x{pos:X} runs past the end of the file");
             string sig = Encoding.ASCII.GetString(h, 0, 4);
-            if (PlacedTypes.Contains(sig)
+            // A deleted (0x20) or initially disabled (0x800) override takes the reference out of the game; its position
+            // (xEdit's "undelete and disable" puts it far below the world) says nothing about where it is.
+            if ((BitConverter.ToUInt32(h, 8) & 0x820) == 0 && PlacedTypes.Contains(sig)
                 && Owner(plugin, info, BitConverter.ToUInt32(h, 12)) is { } o
                 && want.Contains((o.Plugin.ToLowerInvariant(), o.Local)))
             {

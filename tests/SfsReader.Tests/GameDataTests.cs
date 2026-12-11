@@ -19,15 +19,14 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
     static byte[] Z(string s) => [.. Encoding.UTF8.GetBytes(s), 0];
     static byte[] U32(uint v) => BitConverter.GetBytes(v);
 
-    static byte[] Record(string type, uint formId, byte[] body, bool compress = false)
+    static byte[] Record(string type, uint formId, byte[] body, bool compress = false, uint flags = 0)
     {
-        uint flags = 0;
         if (compress)
         {
             var ms = new MemoryStream();
             using (var z = new ZLibStream(ms, CompressionLevel.Optimal, leaveOpen: true)) z.Write(body);
             body = [.. U32((uint)body.Length), .. ms.ToArray()];
-            flags = 0x40000;
+            flags |= 0x40000;
         }
         return new Writer().Ascii(type).U32((uint)body.Length).U32(flags).U32(formId).U32(0).U16(0).U16(0).Bytes(body).ToArray();
     }
@@ -399,14 +398,19 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
     }
 
     [Fact]
-    public void An_override_listed_before_the_plugin_in_the_load_order_does_not_count()
+    public void An_override_counts_wherever_the_save_lists_its_plugin_and_a_deleted_or_disabled_one_does_not()
     {
+        // The save lists full plugins, then light, then medium, so a master can come after its override in the list;
+        // listing the master is what makes a plugin an override.
         OverridePlugins();
-        var forms = new[] { Ref("Starfield.esm", 0x901) };
-        var gd = new GameData(dir) { LoadOrder = ["MoverA.esp", "Starfield.esm"] };
+        Plugin("Disabler.esp", 0x0, ["Starfield.esm"], Group("CELL", Record("REFR", 0x00000902, Sub("DATA", Floats(2, 0, -30000, 0, 0, 0)), flags: 0x800)));
+        var forms = new[] { Ref("Starfield.esm", 0x901), Ref("Starfield.esm", 0x902) };
+        var gd = new GameData(dir) { LoadOrder = ["MoverA.esp", "Starfield.esm", "Disabler.esp"] };
         gd.LoadMany(forms);
         gd.ResolveOverrides(forms);
-        Assert.Equal(1f, gd.Get(forms[0])!.Placed!.X);
+        Assert.Equal(10f, gd.Get(forms[0])!.Placed!.X);
+        Assert.Equal("MoverA.esp", gd.Get(forms[0])!.PlacedFrom);
+        Assert.Equal(0f, gd.Get(forms[1])!.Placed!.Z);   // the disabling override is ignored: the plugin's own position
     }
 
     [Fact]
