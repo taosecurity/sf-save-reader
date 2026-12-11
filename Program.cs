@@ -369,7 +369,7 @@ int Run()
                             angles = new { x = Deg(placed.AngleX), y = Deg(placed.AngleY), z = Deg(placed.AngleZ) },
                         },
                         distance = apart,
-                        placedFrom = placedFrom.Length > 0 ? placedFrom : placed == null ? null : placedRec!.Plugin,
+                        placedFrom = placed == null ? null : placedFrom.Length > 0 ? placedFrom : placedRec!.Plugin,
                     });
                 else
                 {
@@ -377,9 +377,7 @@ int Run()
                                       $"{AnglesText(p.AngleX, p.AngleY, p.AngleZ)}  cell {p.Cell}" +
                                       $"{(cellLabel.Length > 0 ? $" ({cellLabel})" : "")}{(label.Length > 0 ? "  " + label : "")}");
                     if (placedToo)
-                        Console.WriteLine(placed == null && placedFrom.Length > 0
-                            ? $"    placed: an override in {placedFrom} deletes or disables it"
-                            : placed == null
+                        Console.WriteLine(placed == null
                             ? "    placed: not found (created during play, the plugin isn't in the Data folder, or the form isn't a placed reference)"
                             : $"    placed x {placed.X,10:F2}  y {placed.Y,10:F2}  z {placed.Z,10:F2}  " +
                               $"{AnglesText(placed.AngleX, placed.AngleY, placed.AngleZ)}  apart {apart:F2}" +
