@@ -23,7 +23,7 @@
 - A damaged or hand-made plugin or BA2 archive under `--data` no longer stops the run: a plugin that can't be read gives a warning that names it, an archive is skipped, and a BA2 entry that claims more than 256 MB unpacked is refused before anything is allocated. An `XXXX` size near 2 GB in a plugin no longer overflows the bounds check.
 - `positions --data --limit N` without `--filter` reads names and positions only for the records it shows, so a short listing of a big save is faster.
 - Angles that are `-0.0` (or round to it) are printed as `0.0` in the text and as `0` in the JSON.
-- `--log` and `extract` also refuse `.exe`, `.ini` and `Plugins.txt`, and a link whose target is a game or mod file. A `\\?\` long-path prefix is accepted on Windows, and a colon in the name is accepted off Windows (it is only a file stream on Windows).
+- `--log` and `extract` also refuse `.exe`, `.ini` and `Plugins.txt`, and a link whose target is a game or mod file. A `\\?\` long-path prefix is accepted on Windows.
 - Names are escaped by code point, so format characters outside the basic plane (for example the tag characters U+E0001 to U+E007F) are written as `\U000e0001` instead of passing through. With `--redact`, the "can't write the log file" error shows `(file)`. An error after `--data auto` found the folder now names the save again.
 - A last chunk stored as one byte is now read instead of refused as cut off, and a check that could never fire was removed.
 - Docs: the README table rows of `records`, `quests` and `positions` list `--lang`; PRIVACY.md and the README name the one network exception (`--data auto` may read a network library folder listed by Steam); AGENTS.md names the `positions` count line on stderr.

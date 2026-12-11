@@ -29,8 +29,8 @@ public static class OutPath
         string name = Path.GetFileName(path);
         if (name.Length == 0) return "it names a folder";
         if (name.EndsWith('.') || name.EndsWith(' ')) return "the name ends in a dot or a space (Windows drops them, so it could name another file)";
-        // A colon is a file stream only on Windows; on Linux and macOS it is an ordinary name character.
-        if (OperatingSystem.IsWindows() && path.IndexOf(':', Path.IsPathRooted(path) && path.Length > 1 && path[1] == ':' ? 2 : 0) >= 0)
+        // Refused on every system, so one output name means the same thing everywhere (the shared out-paths test set).
+        if (path.IndexOf(':', Path.IsPathRooted(path) && path.Length > 1 && path[1] == ':' ? 2 : 0) >= 0)
             return "the name holds a colon (on Windows that writes a hidden stream into another file)";
         if (GameFile(name) is string bad) return bad;
         string full;

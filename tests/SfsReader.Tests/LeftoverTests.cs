@@ -168,7 +168,7 @@ public class LeftoverTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_long_path_prefix_is_accepted_on_windows_and_a_colon_on_other_systems()
+    public void A_long_path_prefix_is_accepted_on_windows()
     {
         string plain = Path.Combine(Path.GetTempPath(), $"sfsreader-test-{Guid.NewGuid():N}.log");
         if (OperatingSystem.IsWindows())
@@ -186,10 +186,6 @@ public class LeftoverTests(Xunit.Abstractions.ITestOutputHelper output)
             finally { File.Delete(copy); }
             // A volume-GUID form is left whole, never read as a relative path.
             Assert.DoesNotContain("not a valid", OutPath.Problem(@"\\?\Volume{00000000-0000-0000-0000-000000000000}\x\new.log", []) ?? "");
-        }
-        else
-        {
-            Assert.Null(OutPath.Problem(plain + ":extra", []));   // an ordinary name character there
         }
     }
 
