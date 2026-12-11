@@ -394,7 +394,7 @@ int Run()
                     }));
             Console.Error.WriteLine($"{list.Count} position records: {decoded} decoded, {failed} not decoded, {shown} shown");
             Log($"positions: {list.Count} records, {decoded} decoded, {failed} not decoded, {shown} shown");
-            var notes = NotListed(g, plugin).Concat(MissingPlugins(toLoad, game)).ToList();   // the records that are shown
+            var notes = NotListed(g, plugin).Concat(MissingPlugins(toLoad, game)).ToList();   // the records that were loaded: the shown ones, or all with --filter
             foreach (var w in g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []).Concat(notes))
                 Console.Error.WriteLine($"warning: {w}");
             return failed > 0 || g.Warnings.Count + body.Warnings.Count + (game?.Warnings.Count ?? 0) + notes.Count > 0 ? 1 : 0;
@@ -530,7 +530,8 @@ string Fix(Exception e)
 /// of an option that takes one (`--filter -h` filters by "-h"); --help can't be a value (a value never starts with --).</summary>
 static bool AsksForHelp(string[] a)
 {
-    string[] takesValue = ["--log", "--type", "--plugin", "--limit", "--lang", "--filter", "--data"];
+    // --data isn't in the list: its folder is optional, so `--data -h` asks for help.
+    string[] takesValue = ["--log", "--type", "--plugin", "--limit", "--lang", "--filter"];
     for (int i = 1; i < a.Length; i++)
         if (a[i] == "--help" || (a[i] is "-h" or "/?" && !takesValue.Contains(a[i - 1]))) return true;
     return false;
