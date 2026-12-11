@@ -26,7 +26,7 @@
 - `--log` and `extract` also refuse `.exe`, `.ini` and `Plugins.txt`, and a link whose target is a game or mod file. A `\\?\` long-path prefix is accepted on Windows, and a colon in the name is accepted off Windows (it is only a file stream on Windows).
 - Names are escaped by code point, so format characters outside the basic plane (for example the tag characters U+E0001 to U+E007F) are written as `\U000e0001` instead of passing through. With `--redact`, the "can't write the log file" error shows `(file)`. An error after `--data auto` found the folder now names the save again.
 - A last chunk stored as one byte is now read instead of refused as cut off, and a check that could never fire was removed.
-- Docs: the README table rows of `records`, `quests` and `positions` list `--lang`; PRIVACY.md and the README name the one network exception (`--data auto` checking a network library folder listed by Steam); AGENTS.md names the `positions` count line on stderr.
+- Docs: the README table rows of `records`, `quests` and `positions` list `--lang`; PRIVACY.md and the README name the one network exception (`--data auto` may read a network library folder listed by Steam); AGENTS.md names the `positions` count line on stderr.
 
 ### Download
 

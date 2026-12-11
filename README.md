@@ -234,7 +234,7 @@ With `--data <folder>`, `records` and `quests` add each form's name and editor I
 
 ## Privacy: `--redact`
 
-sf-save-reader collects nothing and makes no network calls (the one exception is a network folder that `--data auto` checks for Starfield.esm; see the limits below). See [PRIVACY.md](PRIVACY.md) for what it reads and writes.
+sf-save-reader collects nothing and makes no network calls (the one exception is a Steam library on a network drive, which `--data auto` may read; see the limits below). See [PRIVACY.md](PRIVACY.md) for what it reads and writes.
 
 A save's file name holds the character ID and the player name (in hex), and the header holds the player name. `--redact` replaces both with `(redacted)` in the output, and the file name with `(save)` in error lines and the log, so you can share the output. Plugin names, locations and quest states stay. The format has no platform or account ID field that sf-save-reader reads.
 
@@ -285,7 +285,7 @@ var game = new GameData(@"C:\...\Starfield\Data") { Log = Console.Error.WriteLin
 - With `--data`, a plugin with both the light and the medium flag counts as medium, without a warning. None of the game's plugins has both.
 - With `--data`, a plugin header whose `XXXX` size runs past the header's end is read up to that point, without a warning; nothing past the header is read.
 - On a case-sensitive file system (Linux), when two Data files or two Strings folders have names that differ only in letter case, sf-save-reader reads one of them (the exact spelling when there is one, else the first in sorted order). For a name the run looks up, it warns and names the one it read. Keep only one of the two: a Windows folder normally can't hold such a pair.
-- `--data auto` also tries a network folder listed in Steam's `libraryfolders.vdf` (it only checks for Starfield.esm there). Steam writes that file.
+- `--data auto` also tries a network folder listed in Steam's `libraryfolders.vdf`. If Starfield.esm is there, that folder is read (read-only) like a local Data folder, over the network. Steam writes that file; name the folder with `--data <folder>` to avoid the search.
 
 ## Found a mistake?
 

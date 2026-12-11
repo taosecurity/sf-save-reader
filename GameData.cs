@@ -723,8 +723,8 @@ public static class Ba2
         if (offset < 0 || offset + (packed == 0 ? size : packed) > fs.Length)
             throw new InvalidDataException($"{Path.GetFileName(archive)}: {name} runs past the end of the archive");
         // The unpacked size is checked before the buffer is allocated: a strings file is far below the cap.
-        if (size > MaxEntrySize)
-            throw new InvalidDataException($"{Path.GetFileName(archive)}: {name} says it is {size:N0} bytes unpacked, more than the {MaxEntrySize:N0} this reader accepts");
+        if (size > MaxEntrySize || packed > MaxEntrySize)
+            throw new InvalidDataException($"{Path.GetFileName(archive)}: {name} says it is {size:N0} bytes unpacked ({packed:N0} packed), more than the {MaxEntrySize:N0} this reader accepts");
         fs.Position = offset;
         var outBuf = new byte[size];
         if (packed == 0) { fs.ReadExactly(outBuf); return outBuf; }
