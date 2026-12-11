@@ -2,6 +2,12 @@
 
 Backfilled on 2026-12-04 from our review notes; each review ran on the date in its heading.
 
+## Release review of 0.3.0 (2026-12-11)
+
+- Both reviews covered the whole release diff, `v0.2.0..42e3040` against public main `4a71031` (7 commits), run as headless sessions with ToolReviews\run_reviews.py: `/code-review high` and `/security-review`, 9 passes each (passes 2 to 7 saw a wrong base because the review clone's origin/HEAD followed `git pull`; passes 8 and 9 are on the exact range and have the receipts).
+- `/security-review`: no finding in any pass.
+- `/code-review high`: pass 1 found two real problems in the new override reader (a full plugin overriding a light plugin's reference was never read; a `\\?\` volume path was read as a relative path), fixed with tests. Passes 2 to 5 found how to pick the winner among several overriders (the save lists full, then light, then medium plugins, so the order comes from master lists, followed through chains) and that deleted or disabled flags are not read (kept as a documented limit after two opposite findings). Pass 6 and 7 found nits only. Pass 8 found a privacy sentence about a network Steam library that was too mild and an uncapped packed BA2 size, both fixed. Pass 9 found no blocking defect: the open items are the documented ordering limit between unrelated full and light overriders, the flags limit, speed of the override scan, and nits.
+- Left as known limits or next steps: ambiguous winner between unrelated overriders of different kinds, deleted or disabled override flags, buffered reads in the override scan, `Write(char)` of a lone surrogate half, a NaN header float in `dump --json` (pre-existing), extra Starfield file names for `--log`.
 ## Release review of 0.2.0 (2026-12-10)
 
 - Both reviews covered the whole release diff, `v0.1.3..5d31dd1` (24 commits).
