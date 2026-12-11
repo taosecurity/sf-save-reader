@@ -424,6 +424,16 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         gd.ResolveOverrides(forms);
         Assert.Equal(30f, gd.Get(forms[0])!.Placed!.X);
         Assert.Equal("MoverC.esp", gd.Get(forms[0])!.PlacedFrom);
+
+        // Three overriders: B (unrelated, listed last) doesn't beat C, which depends on A; and A is beaten by C.
+        gd = new GameData(dir) { LoadOrder = ["MoverC.esp", "Starfield.esm", "MoverA.esp", "MoverB.esp"] };
+        gd.LoadMany(forms);
+        gd.ResolveOverrides(forms);
+        Assert.Equal("MoverB.esp", gd.Get(forms[0])!.PlacedFrom);   // B and C are unrelated: the later in the list wins
+        gd = new GameData(dir) { LoadOrder = ["MoverB.esp", "MoverC.esp", "Starfield.esm", "MoverA.esp"] };
+        gd.LoadMany(forms);
+        gd.ResolveOverrides(forms);
+        Assert.Equal("MoverC.esp", gd.Get(forms[0])!.PlacedFrom);   // A is last in the list but C lists it as a master
     }
 
     [Fact]

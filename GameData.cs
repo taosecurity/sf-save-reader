@@ -480,7 +480,7 @@ public sealed class GameData(string dataDir, string language = "en")
             if (Get(f) is { Placed: not null } r) targets[(r.Plugin.ToLowerInvariant(), r.LocalId)] = r;
         if (targets.Count == 0) return;
         var origins = targets.Keys.Select(k => k.Plugin).ToHashSet();
-        var winners = new Dictionary<(string, uint), (string Plugin, Placement Where)>();
+        var winners = new Dictionary<(string, uint), List<(string Plugin, Placement Where)>>();   // every overrider of a reference, in list order
         var masterSets = new Dictionary<string, HashSet<string>>();
         var clock = System.Diagnostics.Stopwatch.StartNew();
         int scanned = 0;
@@ -505,7 +505,7 @@ public sealed class GameData(string dataDir, string language = "en")
             if (mine.Count == 0 || Info(p) is not { } info) continue;
             try
             {
-                ScanOverrides(p, info, mine, targets.Keys, winners, masterSets);
+                ScanOverrides(p, info, mine, targets.Keys, winners);
                 scanned++;
             }
             catch (Exception e) when (IsDamage(e))
@@ -513,8 +513,12 @@ public sealed class GameData(string dataDir, string language = "en")
                 Warn($"{p}: can't read its records for overrides ({e.Message})");
             }
         }
-        foreach (var (key, w) in winners)
+        foreach (var (key, list) in winners)
         {
+            // A plugin that another overrider lists as a master loses to it, whatever their places in the save's list
+            // (the list groups full, light and medium plugins); of the rest the last in the list wins.
+            var left = list.Where(c => !list.Any(d => masterSets[d.Plugin.ToLowerInvariant()].Contains(c.Plugin.ToLowerInvariant()))).ToList();
+            var w = (left.Count > 0 ? left : list)[^1];
             var r = targets[key];
             asked[r.Plugin][r.LocalId] = r with { Placed = w.Where, PlacedFrom = w.Plugin };
         }
@@ -522,10 +526,9 @@ public sealed class GameData(string dataDir, string language = "en")
     }
 
     /// <summary>One pass over a plugin's records: for each placed record that overrides one of the wanted references
-    /// (whose plugin is in <paramref name="origins"/>), keeps its position as the winner (a later call, for a later
-    /// plugin, replaces it).</summary>
+    /// (whose plugin is in <paramref name="origins"/>), adds its position to that reference's list of overriders.</summary>
     void ScanOverrides(string plugin, PluginInfo info, HashSet<string> origins, IEnumerable<(string Plugin, uint Local)> wanted,
-                       Dictionary<(string, uint), (string Plugin, Placement Where)> winners, Dictionary<string, HashSet<string>> masterSets)
+                       Dictionary<(string, uint), List<(string Plugin, Placement Where)>> winners)
     {
         var want = wanted.Where(k => origins.Contains(k.Plugin)).ToHashSet();
         using var fs = File.OpenHandle(PluginPath(plugin), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -553,12 +556,8 @@ public sealed class GameData(string dataDir, string language = "en")
                 if (RandomAccess.Read(fs, data, pos + 24) < size) throw new InvalidDataException($"record at 0x{pos:X} runs past the end of the file");
                 if (PlacementOf(plugin, sig, BitConverter.ToUInt32(h, 8), data) is not { } where) { pos = next; continue; }   // no position stored: not a move
                 var key = (o.Plugin.ToLowerInvariant(), o.Local);
-                // The later entry of the save's list wins, unless the plugin that holds the entry lists this one as a
-                // master (it then loads after this one whatever their places in the list: the list groups full, light
-                // and medium plugins).
-                if (!(winners.TryGetValue(key, out var cur) && masterSets.TryGetValue(cur.Plugin.ToLowerInvariant(), out var curMasters)
-                      && curMasters.Contains(plugin.ToLowerInvariant())))
-                    winners[key] = (plugin, where);
+                if (!winners.TryGetValue(key, out var list)) winners[key] = list = [];
+                list.Add((plugin, where));
             }
             pos = next;
         }

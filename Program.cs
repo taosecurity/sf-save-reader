@@ -198,7 +198,7 @@ int Run()
                     }
                 }
                 if (noRecords) Log("--no-records: header and plugin list only (change records not read)");
-                else if (body == null) Log($"save version {g.SaveVersion}: header and plugin list only (no change records)");
+                else if (!SaveBody.SupportedSaveVersions.Contains(g.SaveVersion)) Log($"save version {g.SaveVersion}: header and plugin list only (no change records)");
                 var node = JsonSerializer.SerializeToNode(new
                 {
                     schemaVersion = SchemaVersion, tool,
@@ -324,11 +324,11 @@ int Run()
             var list = body.Records.Where(r => Positions.Applies(r)
                                                && (plugin == null || r.Form.Plugin.Equals(plugin, StringComparison.OrdinalIgnoreCase))).ToList();
             var game = Game(args);
+            var toLoad = list;
             if (game != null)
             {
                 // Names and positions are read only for the records that will be shown: without --filter, the first
                 // --limit records that decode (with a filter, the filter needs every record's name).
-                var toLoad = list;
                 if (filter == null && limit < int.MaxValue)
                     toLoad = list.Where(r => { try { Positions.Decode(c.Inner, r); return true; } catch (InvalidDataException) { return false; } })
                                  .Take(limit).ToList();
@@ -394,7 +394,7 @@ int Run()
                     }));
             Console.Error.WriteLine($"{list.Count} position records: {decoded} decoded, {failed} not decoded, {shown} shown");
             Log($"positions: {list.Count} records, {decoded} decoded, {failed} not decoded, {shown} shown");
-            var notes = NotListed(g, plugin).Concat(MissingPlugins(list, game)).ToList();
+            var notes = NotListed(g, plugin).Concat(MissingPlugins(toLoad, game)).ToList();   // the records that are shown
             foreach (var w in g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []).Concat(notes))
                 Console.Error.WriteLine($"warning: {w}");
             return failed > 0 || g.Warnings.Count + body.Warnings.Count + (game?.Warnings.Count ?? 0) + notes.Count > 0 ? 1 : 0;
