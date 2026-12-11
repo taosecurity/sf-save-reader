@@ -410,7 +410,24 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         gd.ResolveOverrides(forms);
         Assert.Equal(10f, gd.Get(forms[0])!.Placed!.X);
         Assert.Equal("MoverA.esp", gd.Get(forms[0])!.PlacedFrom);
-        Assert.Equal(0f, gd.Get(forms[1])!.Placed!.Z);   // the disabling override is ignored: the plugin's own position
+        // The disabling override wins with no position: the reference is gone, not where the plugin placed it.
+        Assert.Null(gd.Get(forms[1])!.Placed);
+        Assert.Equal("Disabler.esp", gd.Get(forms[1])!.PlacedFrom);
+    }
+
+    [Fact]
+    public void A_plugin_that_lists_the_other_as_a_master_wins_whatever_the_order_of_the_save_list()
+    {
+        // The save lists full, then light, then medium plugins: a light plugin that moves a reference and a full
+        // patch that depends on it and moves it again are listed patch first.
+        OverridePlugins();
+        Plugin("MoverC.esp", 0x0, ["Starfield.esm", "MoverA.esp"], Group("CELL", Record("REFR", 0x00000901, Sub("DATA", Floats(30, 0, 0, 0, 0, 0)))));
+        var forms = new[] { Ref("Starfield.esm", 0x901) };
+        var gd = new GameData(dir) { LoadOrder = ["MoverC.esp", "Starfield.esm", "MoverA.esp"] };
+        gd.LoadMany(forms);
+        gd.ResolveOverrides(forms);
+        Assert.Equal(30f, gd.Get(forms[0])!.Placed!.X);
+        Assert.Equal("MoverC.esp", gd.Get(forms[0])!.PlacedFrom);
     }
 
     [Fact]

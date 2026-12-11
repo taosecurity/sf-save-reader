@@ -466,9 +466,11 @@ public sealed class GameData(string dataDir, string language = "en")
     // ---- overrides of placed references ----
 
     /// <summary>For the placed references among these forms, finds where the winning override puts each one: the
-    /// last plugin in <see cref="LoadOrder"/> that overrides the reference and holds a position for it. After this,
+    /// last plugin in <see cref="LoadOrder"/> that overrides the reference and holds a position for it (a plugin that
+    /// lists another as a master wins over it whatever their places in the list). After this,
     /// <see cref="Get(FormRef)"/> returns that position in <see cref="PluginRecord.Placed"/> and names the plugin in
-    /// <see cref="PluginRecord.PlacedFrom"/>. Only plugins in the Data folder that list the reference's plugin as a
+    /// <see cref="PluginRecord.PlacedFrom"/>; when the winning override deletes or disables the reference, Placed is
+    /// null and PlacedFrom names the plugin. Only plugins in the Data folder that list the reference's plugin as a
     /// master are read, each in one pass; a reference nobody overrides keeps the plugin's own position. Does nothing
     /// when <see cref="LoadOrder"/> is not set. Call it after <see cref="LoadMany"/>.</summary>
     public void ResolveOverrides(IEnumerable<FormRef> forms)
@@ -479,7 +481,8 @@ public sealed class GameData(string dataDir, string language = "en")
             if (Get(f) is { Placed: not null } r) targets[(r.Plugin.ToLowerInvariant(), r.LocalId)] = r;
         if (targets.Count == 0) return;
         var origins = targets.Keys.Select(k => k.Plugin).ToHashSet();
-        var winners = new Dictionary<(string, uint), (string Plugin, Placement Where)>();
+        var winners = new Dictionary<(string, uint), (string Plugin, Placement? Where)>();
+        var masterSets = new Dictionary<string, HashSet<string>>();
         var clock = System.Diagnostics.Stopwatch.StartNew();
         int scanned = 0;
         foreach (string p in order)
@@ -493,12 +496,13 @@ public sealed class GameData(string dataDir, string language = "en")
             {
                 var masters = ReadHeader(PluginPath(p)).Masters.Select(m => m.ToLowerInvariant()).ToHashSet();
                 mine = origins.Where(masters.Contains).ToHashSet();
+                masterSets[p.ToLowerInvariant()] = masters;
             }
             catch (Exception e) when (IsDamage(e)) { continue; }
             if (mine.Count == 0 || Info(p) is not { } info) continue;
             try
             {
-                ScanOverrides(p, info, mine, targets.Keys, winners);
+                ScanOverrides(p, info, mine, targets.Keys, winners, masterSets);
                 scanned++;
             }
             catch (Exception e) when (IsDamage(e))
@@ -518,7 +522,7 @@ public sealed class GameData(string dataDir, string language = "en")
     /// (whose plugin is in <paramref name="origins"/>), keeps its position as the winner (a later call, for a later
     /// plugin, replaces it).</summary>
     void ScanOverrides(string plugin, PluginInfo info, HashSet<string> origins, IEnumerable<(string Plugin, uint Local)> wanted,
-                       Dictionary<(string, uint), (string Plugin, Placement Where)> winners)
+                       Dictionary<(string, uint), (string Plugin, Placement? Where)> winners, Dictionary<string, HashSet<string>> masterSets)
     {
         var want = wanted.Where(k => origins.Contains(k.Plugin)).ToHashSet();
         using var fs = File.OpenHandle(PluginPath(plugin), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -537,16 +541,28 @@ public sealed class GameData(string dataDir, string language = "en")
             long next = pos + 24 + size;
             if (next > len) throw new InvalidDataException($"record at 0x{pos:X} runs past the end of the file");
             string sig = Encoding.ASCII.GetString(h, 0, 4);
-            // A deleted (0x20) or initially disabled (0x800) override takes the reference out of the game; its position
-            // (xEdit's "undelete and disable" puts it far below the world) says nothing about where it is.
-            if ((BitConverter.ToUInt32(h, 8) & 0x820) == 0 && PlacedTypes.Contains(sig)
+            if (PlacedTypes.Contains(sig)
                 && Owner(plugin, info, BitConverter.ToUInt32(h, 12)) is { } o
                 && want.Contains((o.Plugin.ToLowerInvariant(), o.Local)))
             {
-                var data = new byte[size];
-                if (RandomAccess.Read(fs, data, pos + 24) < size) throw new InvalidDataException($"record at 0x{pos:X} runs past the end of the file");
-                if (PlacementOf(plugin, sig, BitConverter.ToUInt32(h, 8), data) is { } where)
-                    winners[(o.Plugin.ToLowerInvariant(), o.Local)] = (plugin, where);
+                uint rflags = BitConverter.ToUInt32(h, 8);
+                Placement? where = null;
+                // A deleted (0x20) or initially disabled (0x800) override takes the reference out of the game: it wins
+                // with no position (xEdit's "undelete and disable" puts the position far below the world).
+                if ((rflags & 0x820) == 0)
+                {
+                    var data = new byte[size];
+                    if (RandomAccess.Read(fs, data, pos + 24) < size) throw new InvalidDataException($"record at 0x{pos:X} runs past the end of the file");
+                    where = PlacementOf(plugin, sig, rflags, data);
+                    if (where == null) { pos = next; continue; }   // no position stored: not a move
+                }
+                var key = (o.Plugin.ToLowerInvariant(), o.Local);
+                // The later entry of the save's list wins, unless the plugin that holds the entry lists this one as a
+                // master (it then loads after this one whatever their places in the list: the list groups full, light
+                // and medium plugins).
+                if (!(winners.TryGetValue(key, out var cur) && masterSets.TryGetValue(cur.Plugin.ToLowerInvariant(), out var curMasters)
+                      && curMasters.Contains(plugin.ToLowerInvariant())))
+                    winners[key] = (plugin, where);
             }
             pos = next;
         }

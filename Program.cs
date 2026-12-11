@@ -256,7 +256,7 @@ int Run()
             {
                 foreach (var grp in questRecords.Where(r => game.HasPlugin(r.Form.Plugin)).GroupBy(r => r.Form.Plugin, StringComparer.OrdinalIgnoreCase))
                     game.Load(grp.Key, grp.Select(r => r.Form.LocalId).Distinct(), warnMissing: false);
-                var missing = questRecords.Where(r => !r.Form.IsNull && !r.Form.IsCreated && !game.HasPlugin(r.Form.Plugin))
+                var missing = questRecords.Where(r => !r.Form.IsNull && !r.Form.IsCreated && !r.Form.Plugin.StartsWith('?') && !game.HasPlugin(r.Form.Plugin))
                     .GroupBy(r => r.Form.Plugin, StringComparer.OrdinalIgnoreCase).OrderByDescending(x => x.Count()).ToList();
                 if (missing.Count > 0)
                     notes.Add($"{missing.Sum(x => x.Count())} quest record(s) belong to {missing.Count} plugin(s) that aren't in {game.DataDir}, " +
@@ -369,7 +369,7 @@ int Run()
                             angles = new { x = Deg(placed.AngleX), y = Deg(placed.AngleY), z = Deg(placed.AngleZ) },
                         },
                         distance = apart,
-                        placedFrom = placed == null ? null : placedFrom.Length > 0 ? placedFrom : placedRec!.Plugin,
+                        placedFrom = placedFrom.Length > 0 ? placedFrom : placed == null ? null : placedRec!.Plugin,
                     });
                 else
                 {
@@ -377,7 +377,9 @@ int Run()
                                       $"{AnglesText(p.AngleX, p.AngleY, p.AngleZ)}  cell {p.Cell}" +
                                       $"{(cellLabel.Length > 0 ? $" ({cellLabel})" : "")}{(label.Length > 0 ? "  " + label : "")}");
                     if (placedToo)
-                        Console.WriteLine(placed == null
+                        Console.WriteLine(placed == null && placedFrom.Length > 0
+                            ? $"    placed: an override in {placedFrom} deletes or disables it"
+                            : placed == null
                             ? "    placed: not found (created during play, the plugin isn't in the Data folder, or the form isn't a placed reference)"
                             : $"    placed x {placed.X,10:F2}  y {placed.Y,10:F2}  z {placed.Z,10:F2}  " +
                               $"{AnglesText(placed.AngleX, placed.AngleY, placed.AngleZ)}  apart {apart:F2}" +
@@ -511,7 +513,7 @@ string Fix(Exception e)
             "check the path. Steam saves are in Documents\\My Games\\Starfield\\Saves; put the path in quotes if it has spaces",
         UnauthorizedAccessException =>
             "this account can't read the file; copy the save to a folder you own and run the reader on the copy",
-        IOException when m.StartsWith("refusing") || m.StartsWith("output path") => "give extract a new output file name",
+        IOException when m.StartsWith("output path") => "give extract a new output file name",
         IOException => "close the program that has the file open (the game, an editor), or copy the save first",
         InvalidDataException when m.Contains("newer than this reader") =>
             "look for a newer sf-save-reader release; this one knows saves up to Starfield 1.16.244",
