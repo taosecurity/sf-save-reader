@@ -517,12 +517,27 @@ public sealed class GameData(string dataDir, string language = "en")
         {
             // A plugin that another overrider lists as a master loses to it, whatever their places in the save's list
             // (the list groups full, light and medium plugins); of the rest the last in the list wins.
-            var left = list.Where(c => !list.Any(d => masterSets[d.Plugin.ToLowerInvariant()].Contains(c.Plugin.ToLowerInvariant()))).ToList();
+            var left = list.Where(c => !list.Any(d => DependsOn(d.Plugin.ToLowerInvariant(), c.Plugin.ToLowerInvariant(), masterSets))).ToList();
             var w = (left.Count > 0 ? left : list)[^1];
             var r = targets[key];
             asked[r.Plugin][r.LocalId] = r with { Placed = w.Where, PlacedFrom = w.Plugin };
         }
         Log?.Invoke($"overrides: {scanned} plugin(s) read, {winners.Count} of {targets.Count} placed reference(s) overridden, {clock.ElapsedMilliseconds} ms");
+    }
+
+    /// <summary>Whether <paramref name="plugin"/> lists <paramref name="other"/> as a master, directly or through other
+    /// plugins' master lists (names in lower case; plugins not in <paramref name="masters"/> have no masters).</summary>
+    static bool DependsOn(string plugin, string other, Dictionary<string, HashSet<string>> masters)
+    {
+        var seen = new HashSet<string> { plugin };
+        var todo = new Stack<string>([plugin]);
+        while (todo.Count > 0)
+            foreach (var m in masters.GetValueOrDefault(todo.Pop()) ?? [])
+            {
+                if (m == other) return true;
+                if (seen.Add(m)) todo.Push(m);
+            }
+        return false;
     }
 
     /// <summary>One pass over a plugin's records: for each placed record that overrides one of the wanted references

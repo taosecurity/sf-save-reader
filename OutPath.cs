@@ -25,14 +25,7 @@ public static class OutPath
     public static string? Problem(string path, IEnumerable<string> inputs)
     {
         if (string.IsNullOrWhiteSpace(path)) return "the name is empty";
-        // A long-path prefix on a drive or UNC path (\\?\C:\x, \\?\UNC\server\share\x) names the same file as without
-        // it. Other \\?\ forms (a volume GUID) are left whole, as Path.GetFullPath keeps them.
-        if (OperatingSystem.IsWindows())
-        {
-            if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) path = @"\\" + path[8..];
-            else if (path.Length >= 7 && path.StartsWith(@"\\?\", StringComparison.Ordinal) && char.IsAsciiLetter(path[4]) && path[5] == ':' && path[6] == '\\')
-                path = path[4..];
-        }
+        path = StripLongPrefix(path);
         string name = Path.GetFileName(path);
         if (name.Length == 0) return "it names a folder";
         if (name.EndsWith('.') || name.EndsWith(' ')) return "the name ends in a dot or a space (Windows drops them, so it could name another file)";
@@ -67,6 +60,17 @@ public static class OutPath
         return null;
     }
 
+    /// <summary>On Windows, a long-path prefix on a drive or UNC path (\\?\C:\x, \\?\UNC\server\share\x) names the same
+    /// file as without it. Other \\?\ forms (a volume GUID) are left whole, as Path.GetFullPath keeps them.</summary>
+    static string StripLongPrefix(string path)
+    {
+        if (!OperatingSystem.IsWindows()) return path;
+        if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) return @"\\" + path[8..];
+        if (path.Length >= 7 && path.StartsWith(@"\\?\", StringComparison.Ordinal) && char.IsAsciiLetter(path[4]) && path[5] == ':' && path[6] == '\\')
+            return path[4..];
+        return path;
+    }
+
     /// <summary>Whether two full paths name the same file or folder: a trailing separator, mixed slashes, the long-path
     /// prefix and (on Windows) letter case don't matter.</summary>
     public static bool Same(string a, string b) =>
@@ -77,8 +81,7 @@ public static class OutPath
         if (OperatingSystem.IsWindows())
         {
             p = p.Replace('/', '\\');
-            if (p.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) p = @"\\" + p[8..];
-            else if (p.StartsWith(@"\\?\", StringComparison.Ordinal)) p = p[4..];
+            p = StripLongPrefix(p);
         }
         try { p = Path.GetFullPath(p); }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { }

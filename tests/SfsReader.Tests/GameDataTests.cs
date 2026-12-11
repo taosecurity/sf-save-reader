@@ -434,6 +434,14 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         gd.LoadMany(forms);
         gd.ResolveOverrides(forms);
         Assert.Equal("MoverC.esp", gd.Get(forms[0])!.PlacedFrom);   // A is last in the list but C lists it as a master
+
+        // A dependency through a plugin that overrides nothing: D lists C, C lists A. A is last in the list; D wins.
+        Plugin("MoverD.esp", 0x0, ["Starfield.esm", "MoverE.esp"], Group("CELL", Record("REFR", 0x00000901, Sub("DATA", Floats(40, 0, 0, 0, 0, 0)))));
+        Plugin("MoverE.esp", 0x0, ["Starfield.esm", "MoverA.esp"], Group("MISC", Record("MISC", 0x00000950, Sub("EDID", Z("Unrelated")))));
+        gd = new GameData(dir) { LoadOrder = ["MoverD.esp", "MoverE.esp", "Starfield.esm", "MoverA.esp"] };
+        gd.LoadMany(forms);
+        gd.ResolveOverrides(forms);
+        Assert.Equal("MoverD.esp", gd.Get(forms[0])!.PlacedFrom);
     }
 
     [Fact]
