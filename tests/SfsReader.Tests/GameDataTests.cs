@@ -349,6 +349,195 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         finally { File.Delete(path); }
     }
 
+    // ---- overrides of placed references (--placed) ----
+
+    static byte[] Floats(params float[] v) => v.SelectMany(BitConverter.GetBytes).ToArray();
+
+    /// <summary>Starfield.esm with two placed references (0x901 at x 1, 0x902 at x 2), and two plugins that move 0x901.</summary>
+    void OverridePlugins()
+    {
+        Plugin("Starfield.esm", 0x1, [],
+            Group("CELL", Record("REFR", 0x00000901, Sub("DATA", Floats(1, 0, 0, 0, 0, 0))),
+                          Record("REFR", 0x00000902, Sub("DATA", Floats(2, 0, 0, 0, 0, 0)))));
+        Plugin("MoverA.esp", 0x0, ["Starfield.esm"], Group("CELL", Record("REFR", 0x00000901, Sub("DATA", Floats(10, 0, 0, 0, 0, 0)))));
+        // Compressed on purpose: a real override is often stored that way.
+        Plugin("MoverB.esp", 0x0, ["Starfield.esm"], Group("CELL", Record("REFR", 0x00000901, Sub("DATA", Floats(20, 0, 0, 0, 0, 0)), compress: true)));
+    }
+
+    [Fact]
+    public void The_winning_override_in_the_load_order_gives_the_placed_position()
+    {
+        OverridePlugins();
+        var forms = new[] { Ref("Starfield.esm", 0x901), Ref("Starfield.esm", 0x902) };
+
+        var gd = new GameData(dir) { LoadOrder = ["Starfield.esm", "MoverA.esp", "MoverB.esp"] };
+        gd.LoadMany(forms);
+        Assert.Equal(1f, gd.Get(forms[0])!.Placed!.X);   // before ResolveOverrides: the plugin's own position
+        gd.ResolveOverrides(forms);
+        Assert.Equal(20f, gd.Get(forms[0])!.Placed!.X);
+        Assert.Equal("MoverB.esp", gd.Get(forms[0])!.PlacedFrom);
+        Assert.Equal(2f, gd.Get(forms[1])!.Placed!.X);   // nobody overrides 0x902
+        Assert.Equal("", gd.Get(forms[1])!.PlacedFrom);
+
+        // The other order: MoverA loads last and wins; a plugin that isn't in the load order is ignored.
+        gd = new GameData(dir) { LoadOrder = ["Starfield.esm", "MoverB.esp", "MoverA.esp"] };
+        gd.LoadMany(forms);
+        gd.ResolveOverrides(forms);
+        Assert.Equal(10f, gd.Get(forms[0])!.Placed!.X);
+        Assert.Equal("MoverA.esp", gd.Get(forms[0])!.PlacedFrom);
+        gd = new GameData(dir) { LoadOrder = ["Starfield.esm", "MoverA.esp"] };
+        gd.LoadMany(forms);
+        gd.ResolveOverrides(forms);
+        Assert.Equal(10f, gd.Get(forms[0])!.Placed!.X);
+
+        // Without a load order nothing changes.
+        gd = new GameData(dir);
+        gd.LoadMany(forms);
+        gd.ResolveOverrides(forms);
+        Assert.Equal(1f, gd.Get(forms[0])!.Placed!.X);
+        Assert.Empty(gd.Warnings);
+    }
+
+    [Fact]
+    public void An_override_listed_before_the_plugin_in_the_load_order_does_not_count()
+    {
+        OverridePlugins();
+        var forms = new[] { Ref("Starfield.esm", 0x901) };
+        var gd = new GameData(dir) { LoadOrder = ["MoverA.esp", "Starfield.esm"] };
+        gd.LoadMany(forms);
+        gd.ResolveOverrides(forms);
+        Assert.Equal(1f, gd.Get(forms[0])!.Placed!.X);
+    }
+
+    [Fact]
+    public void Positions_placed_shows_the_override_and_its_plugin()
+    {
+        OverridePlugins();   // the made-up save lists Starfield.esm, then Made-Up-Full.esm
+        Plugin("Made-Up-Full.esm", 0x0, ["Starfield.esm"], Group("CELL", Record("REFR", 0x00000812, Sub("DATA", Floats(100, 0, 0, 0, 0, 0)))));
+        Plugin("Starfield.esm", 0x1, [], Group("CELL", Record("REFR", 0x00000812, Sub("DATA", Floats(1.5f, -2.25f, 10, 0, 0, 0))),
+                                                     Record("REFR", 0x00000814, Sub("DATA", Floats(7, 8, 9, 0, 0, 0)))));
+        string path = ToolRunner.WriteSfs(PositionTests.Save().Build());
+        try
+        {
+            var (code, text, _) = ToolRunner.Run(output, "positions", path, "--data", dir, "--placed");
+            Assert.Equal(0, code);
+            var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Assert.Contains(lines, l => l.Contains("placed x     100.00") && l.Contains("(override in Made-Up-Full.esm)"));
+            Assert.Contains(lines, l => l.Contains("placed x       7.00") && !l.Contains("override"));
+            (_, text, _) = ToolRunner.Run(output, "positions", path, "--data", dir, "--placed", "--json");
+            Assert.Contains("\"placedFrom\": \"Made-Up-Full.esm\"", text);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void Positions_with_a_limit_reads_only_the_shown_records()
+    {
+        PlacedPlugin();
+        string path = ToolRunner.WriteSfs(PositionTests.Save().Build());   // two position records, cells 0x800 and 0x801
+        try
+        {
+            var (code, _, err) = ToolRunner.Run(output, "positions", path, "--data", dir, "--limit", "1", "--verbose");
+            Assert.Equal(0, code);
+            Assert.Contains("Starfield.esm: scanned for 2 form(s)", err);   // one record and its cell, not both records and both cells
+            Assert.DoesNotContain("scanned for 4 form(s)", err);
+            Assert.Contains("2 decoded, 0 not decoded, 1 shown", err);
+
+            (_, _, err) = ToolRunner.Run(output, "positions", path, "--data", dir, "--verbose");
+            Assert.Contains("Starfield.esm: scanned for 4 form(s)", err);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void Records_and_positions_with_data_note_records_of_plugins_that_are_not_in_the_folder()
+    {
+        PlacedPlugin();   // Starfield.esm only; the save's records belong to Made-Up-Full.esm
+        byte[] data = new Writer().U8(0x0C).F32(1).F32(2).F32(3).F32(0.5f).Bytes([1, 2, 3, 4, 5, 6, 7, 8, 9]).ToArray();
+        var rec = new Writer().U8(0x2A).Ref(0, 1).U32(0x02000000).Vsval(4).Vsval((uint)data.Length)
+            .Ref(0, 1).Ref(0, 1).Ref(0, 1).Ref(0, 1).Bytes(data).ToArray();
+        string path = ToolRunner.WriteSfs(new FakeSave { FormIds = [0x01000812], Groups = [(0, 1)], Records = [rec] }.Build());
+        try
+        {
+            foreach (var command in new[] { "records", "positions" })
+            {
+                var (code, _, err) = ToolRunner.Run(output, command, path, "--data", dir);
+                Assert.Equal(1, code);
+                Assert.Contains("1 record(s) belong to 1 plugin(s) that aren't in", err);
+                Assert.Contains("Made-Up-Full.esm (1)", err);
+            }
+            // Without --data nothing is looked up, so there is nothing to note.
+            Assert.Equal(0, ToolRunner.Run(output, "records", path).Code);
+        }
+        finally { File.Delete(path); }
+    }
+
+    // ---- a damaged plugin or archive is skipped with a warning or an error that names it ----
+
+    [Fact]
+    public void An_XXXX_size_near_2_GB_does_not_stop_the_read()
+    {
+        Plugin("Huge.esm", 0x1, [], Group("MISC", Record("MISC", 0x00000900,
+            [.. Sub("EDID", Z("BeforeHuge")), .. Sub("XXXX", U32(0x7FFFFFF0)), .. new Writer().Ascii("FULL").U16(0).ToArray()])));
+        var gd = new GameData(dir);
+        gd.Load("Huge.esm", [0x900], warnMissing: false);
+        Assert.Equal("BeforeHuge", gd.Get(Ref("Huge.esm", 0x900))!.EditorId);
+    }
+
+    [Fact]
+    public void A_ba2_entry_with_a_huge_unpacked_size_is_refused_by_name()
+    {
+        byte[] packed = [1, 2, 3, 4];
+        long dataAt = 32 + 36, namesAt = dataAt + packed.Length;
+        var w = new Writer().Ascii("BTDX").U32(2).Ascii("GNRL").U32(1).U64((ulong)namesAt).U32(1).U32(0)
+            .U32(0).Ascii("stri").U32(0).U32(0).U64((ulong)dataAt).U32((uint)packed.Length).U32(0xF0000000).U32(0xBAADF00D)
+            .Bytes(packed).Str("strings/Huge_en.strings");
+        string file = Path.Combine(dir, "Huge - Localization.ba2");
+        File.WriteAllBytes(file, w.ToArray());
+        var e = Assert.Throws<InvalidDataException>(() => Ba2.ReadFile(file, "strings/Huge_en.strings"));
+        Assert.Contains("Huge - Localization.ba2", e.Message);
+        Assert.Contains("unpacked", e.Message);
+
+        // Through GameData the archive is skipped with a warning that names the plugin, and the run goes on.
+        Plugin("Huge.esm", 0x81, [], Group("MISC", Record("MISC", 0x00000900, [.. Sub("EDID", Z("HugeThing")), .. Sub("FULL", U32(7))])));
+        var gd = new GameData(dir);
+        Assert.Equal("(no name)  [HugeThing]", gd.Describe(Ref("Huge.esm", 0x900)));
+        Assert.Contains(gd.Warnings, x => x.StartsWith("Huge.esm: no Huge_en.strings"));
+    }
+
+    // ---- case twins (Linux): one rule for files and the Strings folder ----
+
+    [Fact]
+    public void Of_case_twins_the_exact_spelling_wins_else_the_first_sorted_and_the_warning_names_the_one_read()
+    {
+        string a = Path.Combine(dir, "Data", "SFSE"), b = Path.Combine(dir, "Data", "sfse");
+        Assert.Equal(a, GameData.PickCaseTwin([b, a], a, out var w));
+        Assert.Contains("SFSE and sfse differ only in letter case; reading SFSE", w);
+        Assert.Equal(b, GameData.PickCaseTwin([b, a], b, out w));
+        Assert.Contains("reading sfse", w);
+        Assert.Equal(a, GameData.PickCaseTwin([b, a], Path.Combine(dir, "Data", "Sfse"), out w));   // neither exact: sorted first
+        Assert.Contains("reading SFSE", w);
+        Assert.Equal(a, GameData.PickCaseTwin([a], a, out w));
+        Assert.Null(w);
+    }
+
+    [Fact]
+    public void On_a_case_sensitive_file_system_a_looked_up_twin_warns_and_an_unrelated_pair_does_not()
+    {
+        Directory.CreateDirectory(Path.Combine(dir, "Strings"));
+        Directory.CreateDirectory(Path.Combine(dir, "strings"));
+        if (Directory.GetDirectories(dir).Length < 2) return;   // Windows and macOS: one folder, nothing to test
+        Plugin("Twin.esm", 0x81, [], Group("MISC", Record("MISC", 0x00000900, [.. Sub("EDID", Z("TwinThing")), .. Sub("FULL", U32(0x42))])));
+        File.WriteAllBytes(Path.Combine(dir, "Strings", "Twin_en.strings"), Strings((0x42, "Exact Spelling")));
+        File.WriteAllBytes(Path.Combine(dir, "strings", "Twin_en.strings"), Strings((0x42, "Other Spelling")));
+        File.WriteAllBytes(Path.Combine(dir, "Unrelated.txt"), []);
+        File.WriteAllBytes(Path.Combine(dir, "unrelated.txt"), []);
+        var gd = new GameData(dir);
+        Assert.Equal("Exact Spelling  [TwinThing]", gd.Describe(Ref("Twin.esm", 0x900)));
+        Assert.Contains(gd.Warnings, x => x.Contains("differ only in letter case; reading Strings"));
+        Assert.DoesNotContain(gd.Warnings, x => x.Contains("nrelated"));
+    }
+
     [Fact]
     public void With_redact_a_missing_data_folder_is_named_as_the_data_folder()
     {

@@ -6,25 +6,45 @@ public static class OutPath
 {
     /// <summary>Game and mod file extensions a log or an extracted copy is never written to.</summary>
     public static readonly string[] ModFileExtensions =
-        [".sfs", ".esm", ".esp", ".esl", ".ba2", ".zip", ".7z", ".rar", ".strings", ".dlstrings", ".ilstrings", ".pex", ".psc", ".dll"];
+        [".sfs", ".esm", ".esp", ".esl", ".ba2", ".zip", ".7z", ".rar", ".strings", ".dlstrings", ".ilstrings", ".pex", ".psc", ".dll", ".exe", ".ini"];
+
+    /// <summary>File names (not extensions) a log or an extracted copy is never written to: the game's load order list.</summary>
+    public static readonly string[] ModFileNames = ["Plugins.txt"];
+
+    /// <summary>Why a file with this name is a game or mod file, or null.</summary>
+    static string? GameFile(string name)
+    {
+        string ext = Path.GetExtension(name);
+        if (ModFileExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase)) return $"it ends in {ext}, a game or mod file";
+        if (ModFileNames.Contains(name, StringComparer.OrdinalIgnoreCase)) return $"{name} is a game file";
+        return null;
+    }
 
     /// <summary>Why <paramref name="path"/> must not be written, or null when it may be. <paramref name="inputs"/>
     /// are the files the command reads.</summary>
     public static string? Problem(string path, IEnumerable<string> inputs)
     {
         if (string.IsNullOrWhiteSpace(path)) return "the name is empty";
+        // A long-path prefix (\\?\C:\x, \\?\UNC\server\share\x) names the same file as without it.
+        if (OperatingSystem.IsWindows())
+        {
+            if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) path = @"\\" + path[8..];
+            else if (path.StartsWith(@"\\?\", StringComparison.Ordinal)) path = path[4..];
+        }
         string name = Path.GetFileName(path);
         if (name.Length == 0) return "it names a folder";
         if (name.EndsWith('.') || name.EndsWith(' ')) return "the name ends in a dot or a space (Windows drops them, so it could name another file)";
-        if (path.IndexOf(':', Path.IsPathRooted(path) && path.Length > 1 && path[1] == ':' ? 2 : 0) >= 0)
+        // A colon is a file stream only on Windows; on Linux and macOS it is an ordinary name character.
+        if (OperatingSystem.IsWindows() && path.IndexOf(':', Path.IsPathRooted(path) && path.Length > 1 && path[1] == ':' ? 2 : 0) >= 0)
             return "the name holds a colon (on Windows that writes a hidden stream into another file)";
-        string ext = Path.GetExtension(name);
-        if (ModFileExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase)) return $"it ends in {ext}, a game or mod file";
+        if (GameFile(name) is string bad) return bad;
         string full;
         try { full = Path.GetFullPath(path); }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return "it isn't a valid path"; }
         if (Directory.Exists(full)) return "it is a folder";
         string target = LinkTarget(full);
+        // A link named like a log that points at a game or mod file would write through to it.
+        if (target != full && GameFile(Path.GetFileName(target)) != null) return "it is a link to a game or mod file";
         foreach (var input in inputs)
         {
             string inFull;

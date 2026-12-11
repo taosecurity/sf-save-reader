@@ -140,13 +140,13 @@ The format is written up in [FORMAT.md](FORMAT.md), with where each fact came fr
 |---|---|
 | `dump <save> [--json [--no-records]]` | Container, header, plugin list and section sizes. `--json` adds every change record (version 153); with `--no-records` it leaves them out (`body` is `null`), which takes well under a second on a big save. |
 | `walk <save>` | Reads every change record and prints a summary (counts by kind, and whether the walk ended exactly where the save says). |
-| `records <save> [--type N] [--plugin NAME] [--limit N] [--data [DIR]] [--json]` | Change records, numbered from 0. `--plugin` keeps one plugin's records; `--type 8` keeps quests. |
-| `quests <save> [--data [DIR]] [--filter TEXT] [--details] [--json]` | Quest state. `--details` adds the stage list (`*` = done) and objective states. |
-| `positions <save> [--plugin NAME] [--filter TEXT] [--limit N] [--data [DIR]] [--placed] [--json]` | Where the save holds each placed object and actor that moved or changed: x, y, z, angles (degrees) and cell. `--placed` (needs `--data`) adds where the plugin places it and the distance. |
+| `records <save> [--type N] [--plugin NAME] [--limit N] [--data [DIR]] [--lang CODE] [--json]` | Change records, numbered from 0. `--plugin` keeps one plugin's records; `--type 8` keeps quests. |
+| `quests <save> [--data [DIR]] [--lang CODE] [--filter TEXT] [--details] [--json]` | Quest state. `--details` adds the stage list (`*` = done) and objective states. |
+| `positions <save> [--plugin NAME] [--filter TEXT] [--limit N] [--data [DIR]] [--placed] [--lang CODE] [--json]` | Where the save holds each placed object and actor that moved or changed: x, y, z, angles (degrees) and cell. `--placed` (needs `--data`) adds where the plugin places it and the distance. |
 | `compare <a.sfs> <b.sfs>` | Header fields, plugins and sections that differ between two saves. |
 | `extract <save> <out.bin>` | Writes the decompressed save data to a new file (it never overwrites a file, and it refuses the same names as `--log`). |
 
-Options for every command: `--verbose`, `--log <file>`, `--redact` (below), `--help` and `--version`. `--lang <code>` picks the language of names (default `en`).
+Options for every command: `--verbose`, `--log <file>`, `--redact` (below), `--help` and `--version`. `--lang <code>` picks the language of names (default `en`; a value that is not a language code is a usage error). `--no-records` goes only with `dump --json`.
 
 The Example above shows `dump`, `quests` and `walk`. Here are `records`, `positions` and `compare`.
 
@@ -177,9 +177,9 @@ For each placed object or actor whose position the save stores, `positions` prin
 2 position records: 2 decoded, 0 not decoded, 2 shown
 ```
 
-With `--data`, each line also names the object. With `--data --placed`, each line adds where the plugin that made the reference places it and how far apart the two are. That shows a save that kept an old position after a new version of a mod moved one of its own references; a mod that moves another plugin's reference does it with an override, which `--placed` doesn't read (see the limits below). `--plugin` and `--filter` narrow the list; `--json` writes the same data. The layout is in [FORMAT.md](FORMAT.md), "Reference positions".
+With `--data`, each line also names the object. With `--data --placed`, each line adds where the reference is placed and how far apart the two positions are. That shows a save that kept an old position after a new version of a mod moved a reference. A mod that moves another plugin's reference does it with an override: `--placed` reads the winning override, the last plugin in the save's plugin list that overrides the reference, and the line then ends with `(override in <plugin>)` (and `--json` names it in `placedFrom`). `--plugin` and `--filter` narrow the list; `--json` writes the same data. The layout is in [FORMAT.md](FORMAT.md), "Reference positions".
 
-Limits of `positions`: `--placed` compares with the plugin that made the reference, not a later plugin's override; the saved and the placed position may be in different cells; the first reference is called "cell" although it can be a worldspace; and the second reference and the bytes after the position block aren't identified.
+Limits of `positions`: `--placed` reads overrides only from plugins that are in the Data folder and list the reference's plugin as a master, and takes the save's plugin list order as the load order (the save doesn't say how its full, medium and light plugins interleave, so a reference overridden by plugins of two kinds may show the wrong one); the saved and the placed position may be in different cells; the first reference is called "cell" although it can be a worldspace; and the second reference and the bytes after the position block aren't identified.
 
 ### `dump --json --no-records`: the header only
 
@@ -234,7 +234,7 @@ With `--data <folder>`, `records` and `quests` add each form's name and editor I
 
 ## Privacy: `--redact`
 
-sf-save-reader collects nothing and makes no network calls. See [PRIVACY.md](PRIVACY.md) for what it reads and writes.
+sf-save-reader collects nothing and makes no network calls (the one exception is a network folder that `--data auto` checks for Starfield.esm; see the limits below). See [PRIVACY.md](PRIVACY.md) for what it reads and writes.
 
 A save's file name holds the character ID and the player name (in hex), and the header holds the player name. `--redact` replaces both with `(redacted)` in the output, and the file name with `(save)` in error lines and the log, so you can share the output. Plugin names, locations and quest states stay. The format has no platform or account ID field that sf-save-reader reads.
 
@@ -246,7 +246,7 @@ A save's file name holds the character ID and the player name (in hex), and the 
 
 ```
 error: Save12.sfs: save version 143 (game 1.14.74.0) isn't supported; this reader reads save version 153 only
-fix: sf-save-reader 0.2.0 reads change records for save version 153 (Starfield 1.16.244) only; ...
+fix: sf-save-reader 0.3.0 reads change records for save version 153 (Starfield 1.16.244) only; ...
 ```
 
 For a bug report, run the command again with `--log sf-save-reader.log --redact` and attach the log.
@@ -255,7 +255,7 @@ Exit codes: 0 = done; 1 = done with warnings (or some quest or position records 
 
 ## JSON output
 
-`dump --json`, `records --json`, `quests --json` and `positions --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.2.0), `tool` (name and version), `file` and the data (`save` and `body`, `records`, `quests`, or `positions`). A new field may be added without a new schema version; a field that is renamed or removed raises it.
+`dump --json`, `records --json`, `quests --json` and `positions --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.3.0), `tool` (name and version), `file` and the data (`save` and `body`, `records`, `quests`, or `positions`). A new field may be added without a new schema version; a field that is renamed or removed raises it.
 
 ## Using it as a library
 
@@ -278,16 +278,14 @@ var game = new GameData(@"C:\...\Starfield\Data") { Log = Console.Error.WriteLin
 - It doesn't read global data, inventories, ships or the other record data inside a save (see FORMAT.md, "Not in this file").
 - Change records and quests: save version 153 only (above).
 - It doesn't run the game's scripts, so "running" may still be "starting" for a quest that just began (FORMAT.md, "Quest state").
-- `dump --json` on a damaged version-153 save prints no JSON and ends with exit code 3. Plain `dump` and `dump --json --no-records` still show the header and plugin list.
-- With `--data`, a damaged or hand-made plugin or BA2 archive that gives an impossible size (near 2 or 4 GB) stops the run with exit code 3, where a plugin it can't read otherwise only gives a warning. The game's own files and normal mods don't have such sizes.
-- `records --data` and `positions --data` show no names for the records of plugins that aren't in the Data folder, and don't warn about them (`quests --data` does). `positions --placed` says "placed: not found" for each such record.
+- `dump --json` on a damaged version-153 save prints the header and plugin list with `body` null and a warning in `save.Warnings`, and ends with exit code 1.
+- `records --data`, `positions --data` and `quests --data` print one warning line (exit code 1) naming the plugins of the save that aren't in the Data folder, and show no names for their records. `positions --placed` says "placed: not found" for each such record.
 - Names from a save or a plugin (the player name, plugin and master names, record names) are printed on one line: a control character, line break, bidi mark or zero-width character in a name appears as an escape such as `\n` or `\u202e`, so a crafted name can't fake a line or change your terminal. The JSON output keeps them as JSON escapes.
 - With `--data`, a plugin that lists itself or a loop of plugins as masters gets no warning: sf-save-reader reads each master's header once for its kind and never follows masters, so nothing loops.
 - With `--data`, a plugin with both the light and the medium flag counts as medium, without a warning. None of the game's plugins has both.
 - With `--data`, a plugin header whose `XXXX` size runs past the header's end is read up to that point, without a warning; nothing past the header is read.
-- On a case-sensitive file system (Linux), when two Data files or two Strings folders have names that differ only in letter case, sf-save-reader reads one of them (the exact spelling when there is one). It may not warn, and a warning about such a pair may name the wrong one as used. Keep only one of the two: a Windows folder normally can't hold such a pair.
+- On a case-sensitive file system (Linux), when two Data files or two Strings folders have names that differ only in letter case, sf-save-reader reads one of them (the exact spelling when there is one, else the first in sorted order). For a name the run looks up, it warns and names the one it read. Keep only one of the two: a Windows folder normally can't hold such a pair.
 - `--data auto` also tries a network folder listed in Steam's `libraryfolders.vdf` (it only checks for Starfield.esm there). Steam writes that file.
-- A save whose last chunk is stored as a single byte would be refused as cut off. That shape could happen in about 1 save in 262,144 and hasn't been seen.
 
 ## Found a mistake?
 

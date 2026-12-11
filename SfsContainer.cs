@@ -79,13 +79,14 @@ public sealed class SfsContainer
         {
             uint s = sizes[i];
             int expected = (int)Math.Min(chunk, (ulong)inner.LongLength - (ulong)outPos);
-            if (pos + s > data.LongLength || s < 2)
+            // A chunk of fewer than 2 bytes can't be a zlib stream; it is only valid when it is stored at its full size.
+            if (pos + s > data.LongLength || (s < 2 && s != expected))
                 throw new InvalidDataException($"chunk {i} of {sizes.Length} runs past the end of the file (cut off save?)");
             // Stored chunk: data that zlib can't shrink (already-compressed bytes inside the save) is
             // written as is, at its full size. Seen in a few large version-153 saves. A full-size
             // chunk is tried as zlib only when its first two bytes are a valid zlib header.
             bool full = s == expected;
-            if (full && !LooksLikeZlib(data, pos))
+            if (full && (s < 2 || !LooksLikeZlib(data, pos)))
                 StoreChunk(data, pos, inner, outPos, expected, ref stored);
             else
             {

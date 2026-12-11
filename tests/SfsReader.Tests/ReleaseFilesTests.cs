@@ -84,12 +84,12 @@ public class ReleaseFilesTests
         }
     }
 
-    // --placed reads the plugin that made the reference, never a later override, so a line that says it
-    // shows what happens after a mod moved something also says that it doesn't read overrides.
+    // --placed shows where the winning override of the load order puts the reference, so a line that says it
+    // shows what happens after a mod moved something also mentions overrides.
     [Theory]
     [InlineData("README.md")]
     [InlineData("CHANGELOG.md")]
-    public void The_placed_docs_say_overrides_are_not_read(string doc)
+    public void The_placed_docs_mention_overrides(string doc)
     {
         var lines = File.ReadAllLines(Repo(doc))
             .Where(l => l.Contains("--placed", StringComparison.Ordinal) && l.Contains("mod moved", StringComparison.Ordinal)).ToList();
@@ -107,12 +107,12 @@ public class ReleaseFilesTests
         Assert.Contains("quest or position records didn't decode", line);
     }
 
-    // GameData.FindFile takes the exact spelling without listing the folder, and only GameData.Listing warns, so a
-    // case twin (file or Strings folder) may get no warning: the docs mustn't promise one.
+    // One rule for a case twin (file or Strings folder) that the run looks up: the exact spelling, else the first in
+    // sorted order, with a warning that names the one read. The docs say so.
     [Theory]
     [InlineData("repo", "README.md")]
     [InlineData("shared", "ADOPTION.json")]
-    public void The_case_twin_limit_promises_no_warning(string folder, string doc)
+    public void The_case_twin_limit_promises_a_warning_that_names_the_file_read(string folder, string doc)
     {
         var lines = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, folder, doc))
             .Where(l => l.Contains("differ only in letter case", StringComparison.Ordinal)).ToList();
@@ -120,9 +120,8 @@ public class ReleaseFilesTests
         foreach (var l in lines)
         {
             Assert.Contains("the exact spelling", l);
-            Assert.Contains("may not warn", l);
-            Assert.DoesNotContain("get a warning", l);
-            Assert.DoesNotContain("without a warning", l);
+            Assert.Contains("warns", l);
+            Assert.Contains("names the one", l);
         }
     }
 

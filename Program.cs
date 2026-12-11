@@ -60,8 +60,7 @@ if (args.Length >= 1 && (args[0] is "--version" or "version" && args.Skip(1).All
     Console.WriteLine(tool);
     return 0;
 }
-if (args.Length == 0 || args[0] is "--help" or "-h" or "/?" or "help"
-    || args.Skip(1).Any(a => a is "--help" or "-h" or "/?"))
+if (args.Length == 0 || args[0] is "--help" or "-h" or "/?" or "help" || AsksForHelp(args))
 {
     rawOut.WriteLine(Usage);
     return args.Length == 0 ? 2 : 0;
@@ -99,7 +98,8 @@ if (logPath != null)
     try { logFile = new SafeText.Writer(new StreamWriter(logPath, append: false) { AutoFlush = true }); }
     catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
     {
-        Console.Error.WriteLine($"error: can't write the log file {logPath}: {e.Message}");
+        // e.Message can hold the path, so --redact shows neither it nor the message.
+        Console.Error.WriteLine(redact ? "error: can't write the log file (file)" : $"error: can't write the log file {logPath}: {e.Message}");
         Console.Error.WriteLine("fix: give --log a path in a folder you can write to, for example your Documents folder");
         return 2;
     }
@@ -186,7 +186,17 @@ int Run()
                 // Record output needs a body this reader knows (save version 153); older saves get the header only.
                 // --no-records skips the change records (body null), which is much faster and smaller on a big save.
                 bool noRecords = args.Contains("--no-records");
-                SaveBody? body = !noRecords && SaveBody.SupportedSaveVersions.Contains(g.SaveVersion) ? ParseBody(c, g) : null;
+                SaveBody? body = null;
+                if (!noRecords && SaveBody.SupportedSaveVersions.Contains(g.SaveVersion))
+                {
+                    try { body = ParseBody(c, g); }
+                    catch (InvalidDataException e)
+                    {
+                        // A damaged body still gives the header and plugin list (body null), with a warning and exit 1.
+                        g.Warnings.Add($"the change records can't be read ({Scrub(e.Message)}); the JSON holds the header and plugin list only");
+                        Log($"dump --json: body not read: {Scrub(e.Message)}");
+                    }
+                }
                 if (noRecords) Log("--no-records: header and plugin list only (change records not read)");
                 else if (body == null) Log($"save version {g.SaveVersion}: header and plugin list only (no change records)");
                 var node = JsonSerializer.SerializeToNode(new
@@ -231,7 +241,7 @@ int Run()
                     Console.WriteLine($"#{r.Index,-6} 0x{r.Offset:X8} type {r.FormType,-3} {r.Form,-48} change 0x{r.ChangeFlags:X8}" +
                                       $"{(r.HasChangeFlags ? "" : " (absent)")}  {r.References.Count} refs, {r.DataSize} bytes" +
                                       $"{(game?.Describe(r.Form) is { Length: > 0 } d ? "  " + d : "")}");
-            var notes = NotListed(g, plugin);
+            var notes = NotListed(g, plugin).Concat(MissingPlugins(list, game)).ToList();
             foreach (var w in g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []).Concat(notes)) Console.Error.WriteLine($"warning: {w}");
             return g.Warnings.Count + body.Warnings.Count + (game?.Warnings.Count ?? 0) + notes.Count == 0 ? 0 : 1;
         }
@@ -314,7 +324,21 @@ int Run()
             var list = body.Records.Where(r => Positions.Applies(r)
                                                && (plugin == null || r.Form.Plugin.Equals(plugin, StringComparison.OrdinalIgnoreCase))).ToList();
             var game = Game(args);
-            game?.LoadMany(list.Select(r => r.Form).Concat(list.Where(r => r.References.Count > 0).Select(r => r.References[0])));
+            if (game != null)
+            {
+                // Names and positions are read only for the records that will be shown: without --filter, the first
+                // --limit records that decode (with a filter, the filter needs every record's name).
+                var toLoad = list;
+                if (filter == null && limit < int.MaxValue)
+                    toLoad = list.Where(r => { try { Positions.Decode(c.Inner, r); return true; } catch (InvalidDataException) { return false; } })
+                                 .Take(limit).ToList();
+                game.LoadMany(toLoad.Select(r => r.Form).Concat(toLoad.Where(r => r.References.Count > 0).Select(r => r.References[0])));
+                if (placedToo)
+                {
+                    game.LoadOrder = g.Plugins.Select(pl => pl.Name).ToList();
+                    game.ResolveOverrides(toLoad.Select(r => r.Form));
+                }
+            }
             var rows = new List<object>();
             int decoded = 0, failed = 0, shown = 0;
             foreach (var r in list)
@@ -327,7 +351,9 @@ int Run()
                 if (filter != null && !$"{r.Form} {label}".Contains(filter, StringComparison.OrdinalIgnoreCase)) continue;
                 string cellLabel = game?.Describe(p.Cell) ?? "";
                 shown++;
-                var placed = placedToo ? game!.Get(r.Form)?.Placed : null;
+                var placedRec = placedToo ? game!.Get(r.Form) : null;
+                var placed = placedRec?.Placed;
+                string placedFrom = placedRec?.PlacedFrom ?? "";
                 double? apart = placed == null ? null : Positions.Distance(p, placed);
                 if (json)
                     rows.Add(new
@@ -343,6 +369,7 @@ int Run()
                             angles = new { x = Deg(placed.AngleX), y = Deg(placed.AngleY), z = Deg(placed.AngleZ) },
                         },
                         distance = apart,
+                        placedFrom = placed == null ? null : placedFrom.Length > 0 ? placedFrom : placedRec!.Plugin,
                     });
                 else
                 {
@@ -353,7 +380,8 @@ int Run()
                         Console.WriteLine(placed == null
                             ? "    placed: not found (created during play, the plugin isn't in the Data folder, or the form isn't a placed reference)"
                             : $"    placed x {placed.X,10:F2}  y {placed.Y,10:F2}  z {placed.Z,10:F2}  " +
-                              $"{AnglesText(placed.AngleX, placed.AngleY, placed.AngleZ)}  apart {apart:F2}");
+                              $"{AnglesText(placed.AngleX, placed.AngleY, placed.AngleZ)}  apart {apart:F2}" +
+                              (placedFrom.Length > 0 ? $"  (override in {placedFrom})" : ""));
                 }
             }
             if (json)
@@ -366,7 +394,7 @@ int Run()
                     }));
             Console.Error.WriteLine($"{list.Count} position records: {decoded} decoded, {failed} not decoded, {shown} shown");
             Log($"positions: {list.Count} records, {decoded} decoded, {failed} not decoded, {shown} shown");
-            var notes = NotListed(g, plugin);
+            var notes = NotListed(g, plugin).Concat(MissingPlugins(list, game)).ToList();
             foreach (var w in g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []).Concat(notes))
                 Console.Error.WriteLine($"warning: {w}");
             return failed > 0 || g.Warnings.Count + body.Warnings.Count + (game?.Warnings.Count ?? 0) + notes.Count > 0 ? 1 : 0;
@@ -398,7 +426,11 @@ int Run()
                 return 2;
             }
             if (File.Exists(args[2]))
-                throw new IOException($"refusing to overwrite existing file {args[2]}; give a new file name");
+            {
+                Console.Error.WriteLine($"error: extract {Scrub(args[2])}: refusing to overwrite an existing file");
+                Console.Error.WriteLine("fix: give extract a new output file name");
+                return 2;
+            }
             if (Path.GetFullPath(args[2]).Equals(Path.GetFullPath(args[1]), StringComparison.OrdinalIgnoreCase))
                 throw new IOException("output path is the input save");
             var c = SfsContainer.Load(args[1]);
@@ -446,9 +478,11 @@ GameData? Game(string[] a)
     string dir = i + 1 < a.Length && !a[i + 1].StartsWith("--") ? a[i + 1] : "auto";
     if (dir.Equals("auto", StringComparison.OrdinalIgnoreCase))
     {
+        string before = current;
         current = "--data auto";
         dir = DataFolder.Find(Log) ?? throw new DirectoryNotFoundException(
             "no Starfield Data folder found (looked at STARFIELD_DATA, the Steam libraries and X:\\XboxGames\\Starfield\\Content\\Data)");
+        current = before;   // an error after this point is about the save again, not the search
     }
     if (!Directory.Exists(dir))
     {
@@ -492,6 +526,16 @@ string Fix(Exception e)
     };
 }
 
+/// <summary>Whether --help, -h or /? stands in option position after the command. -h and /? don't count as the value
+/// of an option that takes one (`--filter -h` filters by "-h"); --help can't be a value (a value never starts with --).</summary>
+static bool AsksForHelp(string[] a)
+{
+    string[] takesValue = ["--log", "--type", "--plugin", "--limit", "--lang", "--filter", "--data"];
+    for (int i = 1; i < a.Length; i++)
+        if (a[i] == "--help" || (a[i] is "-h" or "/?" && !takesValue.Contains(a[i - 1]))) return true;
+    return false;
+}
+
 static bool Take(List<string> a, string name)
 {
     bool found = a.Remove(name);
@@ -503,6 +547,18 @@ static string? Opt(string[] a, string name)
 {
     int i = Array.IndexOf(a, name);
     return i >= 0 && i + 1 < a.Length ? a[i + 1] : null;
+}
+
+/// <summary>The note for records that belong to plugins missing from the Data folder (they get no names), or none.</summary>
+static List<string> MissingPlugins(IEnumerable<ChangeRecord> records, GameData? game)
+{
+    if (game == null) return [];
+    var missing = records.Where(r => !r.Form.IsNull && !r.Form.IsCreated && !game.HasPlugin(r.Form.Plugin))
+        .GroupBy(r => r.Form.Plugin, StringComparer.OrdinalIgnoreCase).OrderByDescending(x => x.Count()).ToList();
+    return missing.Count == 0 ? [] :
+        [$"{missing.Sum(x => x.Count())} record(s) belong to {missing.Count} plugin(s) that aren't in {game.DataDir}, " +
+         "so they have no names (the mods were removed since the save?): " +
+         string.Join(", ", missing.Take(5).Select(x => $"{x.Key} ({x.Count()})")) + (missing.Count > 5 ? ", ..." : "")];
 }
 
 /// <summary>A warning when --plugin names a plugin the save doesn't list (a typo gives no records, not silence).</summary>
@@ -550,7 +606,10 @@ static string? CheckOptions(string[] a)
         if (i + 1 >= a.Length || a[i + 1].StartsWith("--")) return $"{s} needs a value";
         string v = a[++i];
         if (s is "--type" or "--limit" && !(int.TryParse(v, out int n) && n >= 0)) return $"{s} needs a whole number, not '{v}'";
+        if (s == "--lang" && !string.IsNullOrWhiteSpace(v) && !GameData.IsLanguageCode(v))
+            return $"--lang \"{v}\" isn't a language code; give one such as en, de or fr";
     }
+    if (cmd == "dump" && a.Contains("--no-records") && !a.Contains("--json")) return "--no-records goes with --json: sf-save-reader dump <file.sfs> --json --no-records";
     return null;
 }
 
@@ -558,13 +617,14 @@ static int Number(string s, string option) =>
     int.TryParse(s, out int n) && n >= 0 ? n : throw new FormatException($"{option} needs a whole number, not '{s}'");
 
 /// <summary>An angle in radians as degrees rounded to 0.01, or null when the save doesn't store it.</summary>
-static double? Deg(float? radians) => radians is float a ? Math.Round(Positions.Degrees(a), 2) : null;
+static double? Deg(float? radians) => radians is float a ? Math.Round(Positions.Degrees(a), 2) + 0.0 : null; // + 0.0: -0.0 becomes 0
 
 /// <summary>Angles in radians as degrees for the text output, "-" for one the save doesn't store:
 /// "angles x - y - z 212.9".</summary>
 static string AnglesText(float? x, float? y, float? z)
 {
-    static string One(float? r) => r is float a ? Positions.Degrees(a).ToString("F1") : "-";
+    // A small negative angle rounds to "-0.0"; it is shown as 0.0.
+    static string One(float? r) => r is float a ? Positions.Degrees(a).ToString("F1") is "-0.0" ? "0.0" : Positions.Degrees(a).ToString("F1") : "-";
     return $"angles x {One(x)} y {One(y)} z {One(z)}";
 }
 

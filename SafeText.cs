@@ -14,26 +14,38 @@ public static class SafeText
     {
         if (string.IsNullOrEmpty(text)) return text ?? "";
         int first = 0;
-        while (first < text.Length && !IsRaw(text[first])) first++;
-        if (first == text.Length) return text;
+        while (first < text.Length && !IsRaw(text, first, out int w)) first += w;
+        if (first >= text.Length) return text;
         var sb = new StringBuilder(text.Length + 16).Append(text, 0, first);
-        for (int i = first; i < text.Length; i++)
+        for (int i = first; i < text.Length;)
         {
-            char ch = text[i];
-            if (!IsRaw(ch)) sb.Append(ch);
-            else if (ch == '\n') sb.Append("\\n");
-            else if (ch == '\r') sb.Append("\\r");
-            else if (ch == '\t') sb.Append("\\t");
-            else sb.Append("\\u").Append(((int)ch).ToString("x4", CultureInfo.InvariantCulture));
+            if (!IsRaw(text, i, out int width)) { sb.Append(text, i, width); i += width; continue; }
+            int cp = char.ConvertToUtf32(text, i);   // a surrogate pair is one code point; i is at a valid pair here
+            if (cp == '\n') sb.Append("\\n");
+            else if (cp == '\r') sb.Append("\\r");
+            else if (cp == '\t') sb.Append("\\t");
+            else if (cp <= 0xFFFF) sb.Append("\\u").Append(cp.ToString("x4", CultureInfo.InvariantCulture));
+            else sb.Append("\\U").Append(cp.ToString("x8", CultureInfo.InvariantCulture));
+            i += width;
         }
         return sb.ToString();
     }
 
     /// <summary>A control character, a format character (bidi marks, zero-width characters, U+FEFF) or a line or
     /// paragraph separator.</summary>
-    public static bool IsRaw(char ch) =>
-        CharUnicodeInfo.GetUnicodeCategory(ch) is UnicodeCategory.Control or UnicodeCategory.Format
-            or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
+    public static bool IsRaw(char ch) => IsRawCategory(CharUnicodeInfo.GetUnicodeCategory(ch));
+
+    static bool IsRawCategory(UnicodeCategory c) =>
+        c is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
+
+    /// <summary>Whether the code point at <paramref name="i"/> is one to escape; <paramref name="width"/> is its length
+    /// in chars (2 for a surrogate pair, such as the tag characters U+E0001..U+E007F; 1 for anything else, a lone
+    /// surrogate included).</summary>
+    static bool IsRaw(string s, int i, out int width)
+    {
+        width = char.IsHighSurrogate(s[i]) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]) ? 2 : 1;
+        return IsRawCategory(width == 2 ? CharUnicodeInfo.GetUnicodeCategory(s, i) : CharUnicodeInfo.GetUnicodeCategory(s[i]));
+    }
 
     /// <summary>A writer that escapes everything written to it with <see cref="OneLine"/>; only its own WriteLine
     /// ends a line. The command line puts one in front of the console's output and error streams and the log file.</summary>

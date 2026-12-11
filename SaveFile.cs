@@ -9,8 +9,6 @@ public static class SaveFile
     {
         var c = SfsContainer.Load(path);
         var g = SaveGame.Parse(c.Inner);
-        if ((ulong)c.Inner.LongLength != c.UncompressedSize)
-            g.Warnings.Add($"decompressed {c.Inner.LongLength} bytes, header says {c.UncompressedSize}");
         if (c.DataEnd != c.FileSize)
             g.Warnings.Add($"last chunk ends at {c.DataEnd}, file is {c.FileSize} bytes");
         return (c, g);

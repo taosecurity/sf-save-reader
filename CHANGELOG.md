@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.3.0 (2026-12-10)
+
+### What's new
+
+- `positions --placed` now reads the winning override. A mod that moves a reference of the game or of another mod does it with an override in its own plugin. Before, `--placed` compared the saved position only with the plugin that made the reference, so a moved reference showed a false distance. Now it compares with the last plugin in the save's plugin list that overrides the reference, and the line ends with `(override in <plugin>)` (the JSON has a new `placedFrom` key; every existing key is unchanged). It reads only plugins in the Data folder that list the reference's plugin as a master. On a large modded save it took about 6 seconds and found 18 overridden references among 3,610.
+- `records --data` and `positions --data` now print a warning line (and end with exit code 1, as `quests` does) when records belong to plugins that aren't in the Data folder. Saves from other players meet this often. Before, those records just had no names.
+- `dump --json` on a damaged save of version 153 now prints the header and plugin list (`body` is `null`) with a warning in `save.Warnings`, and ends with exit code 1. Before, it printed nothing and ended with exit code 3. The output of `dump --json --no-records` and every existing JSON key are unchanged.
+- On Linux, two Data files or two Strings folders whose names differ only in letter case now follow one rule: the exact spelling is read, else the first in sorted order, and a warning names the one that was read. The warning appears only for a name the run looks up.
+
+### Example
+
+`positions` with `--placed` on a made-up save, after a mod's plugin moved one of the game's own references (the line is shortened):
+
+    > sf-save-reader positions MadeUp.sfs --data "D:\Games\Starfield\Data" --placed --filter 812
+    00000812 Starfield.esm:812   x 1.50  y -2.25  z 10.00  angles x - y - z 90.0  cell 00000800 Starfield.esm:800
+        placed x     100.00  y       0.00  z       0.00  angles x 0.0 y 0.0 z 0.0  apart 99.03  (override in MadeUpMover.esp)
+
+### Fixes
+
+- Option checks: `--no-records` without `--json` and a `--lang` that isn't a language code are now usage errors (exit code 2); `--lang` used to end with exit code 3 and a misleading "is this a Starfield save?" hint. `extract` onto a file that already exists also ends with exit code 2, like its other refusals. `-h` and `/?` count as a request for help only in option position, so `--filter -h` filters by "-h".
+- A damaged or hand-made plugin or BA2 archive under `--data` no longer stops the run: a plugin that can't be read gives a warning that names it, an archive is skipped, and a BA2 entry that claims more than 256 MB unpacked is refused before anything is allocated. An `XXXX` size near 2 GB in a plugin no longer overflows the bounds check.
+- `positions --data --limit N` without `--filter` reads names and positions only for the records it shows, so a short listing of a big save is faster.
+- Angles that are `-0.0` (or round to it) are printed as `0.0` in the text and as `0` in the JSON.
+- `--log` and `extract` also refuse `.exe`, `.ini` and `Plugins.txt`, and a link whose target is a game or mod file. A `\\?\` long-path prefix is accepted on Windows, and a colon in the name is accepted off Windows (it is only a file stream on Windows).
+- Names are escaped by code point, so format characters outside the basic plane (for example the tag characters U+E0001 to U+E007F) are written as `\U000e0001` instead of passing through. With `--redact`, the "can't write the log file" error shows `(file)`. An error after `--data auto` found the folder now names the save again.
+- A last chunk stored as one byte is now read instead of refused as cut off, and a check that could never fire was removed.
+- Docs: the README table rows of `records`, `quests` and `positions` list `--lang`; PRIVACY.md and the README name the one network exception (`--data auto` checking a network library folder listed by Steam); AGENTS.md names the `positions` count line on stderr.
+
+### Download
+
+Download `sf-save-reader-0.3.0.zip`, unzip it to a folder and run `sf-save-reader.exe --version` in the `sf-save-reader-0.3.0` folder it makes. It needs the .NET 9 runtime (or later). The SHA-256 checksum is in `sf-save-reader-0.3.0.zip.sha256`.
+
 ## 0.2.0 (2026-12-10)
 
 ### What's new

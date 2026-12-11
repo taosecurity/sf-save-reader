@@ -12,8 +12,11 @@ namespace SfsReader;
 /// plugin of its base object; empty otherwise.</param>
 /// <param name="BaseLocalId">The base object's form number in <paramref name="BasePlugin"/>.</param>
 /// <param name="Placed">For a placed reference, where the plugin puts it (its DATA subrecord); null otherwise.</param>
+/// <param name="PlacedFrom">Empty when <paramref name="Placed"/> is where the plugin itself places the reference;
+/// otherwise the name of the later plugin whose override of the reference wins in the load order
+/// (<see cref="GameData.ResolveOverrides"/>).</param>
 public sealed record PluginRecord(string Plugin, uint LocalId, uint FileFormId, string Signature, string EditorId, string Name,
-                                  string BasePlugin = "", uint BaseLocalId = 0, Placement? Placed = null);
+                                  string BasePlugin = "", uint BaseLocalId = 0, Placement? Placed = null, string PlacedFrom = "");
 
 /// <summary>A placed reference's position and rotation in its plugin: the DATA subrecord, six little-endian floats
 /// (x, y, z, then the x, y and z angles in radians; public plugin docs: UESP, xEdit).</summary>
@@ -34,9 +37,23 @@ public sealed class GameData(string dataDir, string language = "en")
 {
     public string DataDir { get; } = dataDir;
     public string Language { get; } = string.IsNullOrWhiteSpace(language) ? "en"
-        : language.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && !language.Contains("..") && !language.Contains('/') && !language.Contains('\\')
+        : IsLanguageCode(language)
             ? language
             : throw new ArgumentException($"--lang \"{language}\" isn't a language code; give one such as en, de or fr");
+
+    /// <summary>Whether this can be a language code in a strings file name (no path characters).</summary>
+    public static bool IsLanguageCode(string language) =>
+        language.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && !language.Contains("..") && !language.Contains('/') && !language.Contains('\\');
+
+    /// <summary>The problems a damaged or hand-made plugin or archive can cause, which skip that file with a warning
+    /// instead of stopping the run.</summary>
+    static bool IsDamage(Exception e) =>
+        e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or OverflowException
+            or IndexOutOfRangeException;
+
+    /// <summary>The save's plugins in load order (names, as in the save's plugin list). Needed by
+    /// <see cref="ResolveOverrides"/> only; null = unknown.</summary>
+    public IReadOnlyList<string>? LoadOrder { get; set; }
 
     /// <summary>Whether the folder holds a file with this name, in any spelling (for checks before a GameData exists,
     /// such as "does this folder hold Starfield.esm").</summary>
@@ -75,9 +92,14 @@ public sealed class GameData(string dataDir, string language = "en")
     // case-sensitive, while a save or a plugin's master list may spell a name differently from the file on disk.
     // Each folder is listed once per GameData: the lookups are a snapshot of the Data folder, so a caller that
     // installs files while it keeps a GameData object should make a new one.
-    readonly Dictionary<string, Dictionary<string, string>?> listings = new(StringComparer.Ordinal);
+    // One rule for files and for the Strings folder when two names differ only in case (possible on Linux): the exact
+    // spelling that was asked for wins; otherwise the first in sorted order, so every run picks the same one. A warning
+    // (naming the one actually read) is given only for a name the run looks up, not for every pair in the folder.
+    readonly Dictionary<string, Dictionary<string, List<string>>?> listings = new(StringComparer.Ordinal);
 
-    Dictionary<string, string>? Listing(string dir)
+    /// <summary>The files of the folder by name without regard to case; each value holds the paths of the files whose
+    /// names differ only in case, in sorted order (one path, except for a case twin on Linux).</summary>
+    Dictionary<string, List<string>>? Listing(string dir)
     {
         if (listings.TryGetValue(dir, out var l)) return l;
         l = null;
@@ -86,10 +108,12 @@ public sealed class GameData(string dataDir, string language = "en")
             if (Directory.Exists(dir))
             {
                 l = new(StringComparer.OrdinalIgnoreCase);
-                // Sorted, so when two files differ only in case (possible on Linux) the same one wins on every run.
                 foreach (var f in Directory.EnumerateFiles(dir).OrderBy(f => f, StringComparer.Ordinal))
-                    if (!l.TryAdd(Path.GetFileName(f), f))
-                        Warn($"{dir}: {Path.GetFileName(l[Path.GetFileName(f)])} and {Path.GetFileName(f)} differ only in case; using the first");
+                {
+                    string n = Path.GetFileName(f);
+                    if (!l.TryGetValue(n, out var list)) l[n] = list = [];
+                    list.Add(f);
+                }
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -101,17 +125,35 @@ public sealed class GameData(string dataDir, string language = "en")
         return l;
     }
 
+    /// <summary>Picks one of several paths whose names differ only in case: <paramref name="exact"/> when it is one of
+    /// them, else the first of the sorted list. <paramref name="warning"/> says which was read, or is null when there is
+    /// only one candidate.</summary>
+    public static string PickCaseTwin(IReadOnlyList<string> paths, string exact, out string? warning)
+    {
+        var sorted = paths.OrderBy(p => p, StringComparer.Ordinal).ToList();
+        string chosen = sorted.FirstOrDefault(p => p == exact) ?? sorted[0];
+        warning = sorted.Count > 1
+            ? $"{string.Join(" and ", sorted.Select(Path.GetFileName))} differ only in letter case; reading {Path.GetFileName(chosen)}"
+            : null;
+        return chosen;
+    }
+
     /// <summary>The file's path in the folder, exact spelling first, then any spelling; null if it isn't there.</summary>
     string? FindFile(string dir, string name)
     {
         string exact = Path.Combine(dir, name);
-        if (File.Exists(exact)) return exact;
-        return Listing(dir)?.GetValueOrDefault(name);
+        // Windows matches any spelling itself, and can't hold two names that differ only in case.
+        if (OperatingSystem.IsWindows()) return File.Exists(exact) ? exact : Listing(dir)?.GetValueOrDefault(name)?[0];
+        var twins = Listing(dir)?.GetValueOrDefault(name);
+        if (twins == null) return File.Exists(exact) ? exact : null;
+        string chosen = PickCaseTwin(twins, exact, out var w);
+        if (w != null) Warn($"{dir}: {w}");
+        return chosen;
     }
 
     string PluginPath(string plugin) => FindFile(DataDir, plugin) ?? Path.Combine(DataDir, plugin);
 
-    // The loose Strings folder, any spelling ("Strings", "strings").
+    // The loose Strings folder, any spelling ("Strings", "strings"), by the same rule.
     string? stringsDir;
     bool stringsDirLooked;
     string? StringsDir()
@@ -119,13 +161,16 @@ public sealed class GameData(string dataDir, string language = "en")
         if (stringsDirLooked) return stringsDir;
         stringsDirLooked = true;
         string exact = Path.Combine(DataDir, "Strings");
-        if (Directory.Exists(exact)) return stringsDir = exact;
+        if (OperatingSystem.IsWindows()) return stringsDir = Directory.Exists(exact) ? exact : null;
         try
         {
-            stringsDir = Directory.Exists(DataDir)
+            var twins = Directory.Exists(DataDir)
                 ? Directory.EnumerateDirectories(DataDir)
-                           .FirstOrDefault(d => string.Equals(Path.GetFileName(d), "Strings", StringComparison.OrdinalIgnoreCase))
-                : null;
+                           .Where(d => string.Equals(Path.GetFileName(d), "Strings", StringComparison.OrdinalIgnoreCase)).ToList()
+                : [];
+            if (twins.Count == 0) return stringsDir = null;
+            stringsDir = PickCaseTwin(twins, exact, out var w);
+            if (w != null) Warn($"{DataDir}: folders {w}");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { stringsDir = null; }
         return stringsDir;
@@ -148,7 +193,7 @@ public sealed class GameData(string dataDir, string language = "en")
             Log?.Invoke($"{plugin}: scanned for {want.Count} form(s), found {want.Count(id => known.GetValueOrDefault(id) != null)}, " +
                         $"{clock.ElapsedMilliseconds} ms");
         }
-        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        catch (Exception e) when (IsDamage(e))
         {
             Warn($"{plugin}: can't read its records ({e.Message})");
         }
@@ -237,6 +282,8 @@ public sealed class GameData(string dataDir, string language = "en")
         if (fileFormId == 0) return null;
         if (OwnLocal(fileFormId, info.FullMasters, info.MediumMasters, info.LightMasters) is uint own) return (plugin, own);
         uint top = fileFormId >> 24;
+        // OwnLocal said it isn't the plugin's own, so each index is below its master count. (A form ID that still
+        // indexes past a list would be an IndexOutOfRangeException, which Load reports as a warning for that plugin.)
         return top switch
         {
             0xFD => (info.Medium[(fileFormId >> 16) & 0xFF], fileFormId & 0xFFFF),
@@ -267,7 +314,7 @@ public sealed class GameData(string dataDir, string language = "en")
                         $"{full.Count} full / {medium.Count} medium / {light.Count} light");
             return infos[plugin] = new PluginInfo(flags, full.ToArray(), medium.ToArray(), light.ToArray(), end);
         }
-        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        catch (Exception e) when (IsDamage(e))
         {
             Warn($"{plugin}: can't read its header ({e.Message})");
             return null;
@@ -287,7 +334,7 @@ public sealed class GameData(string dataDir, string language = "en")
         {
             return PluginKind(ReadHeader(PluginPath(master)).Flags);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception e) when (IsDamage(e))
         {
             Warn($"{forPlugin}: can't read the header of its master {master} ({e.Message}); counted as a full plugin");
             return "full";
@@ -363,24 +410,8 @@ public sealed class GameData(string dataDir, string language = "en")
 
     (string EditorId, string Name, string BasePlugin, uint BaseLocal, Placement? Placed) Names(string plugin, PluginInfo info, string sig, uint rflags, byte[] data)
     {
-        if ((rflags & 0x40000) != 0)
-        {
-            if (data.Length < 4) return ("", "", "", 0, null);
-            int outSize = BitConverter.ToInt32(data, 0);
-            if (outSize < 0 || outSize > 256 << 20) return ("", "", "", 0, null);
-            var outBuf = new byte[outSize];
-            try
-            {
-                using var z = new ZLibStream(new MemoryStream(data, 4, data.Length - 4), CompressionMode.Decompress);
-                z.ReadExactly(outBuf);
-            }
-            catch (Exception e) when (e is InvalidDataException or EndOfStreamException or IOException)
-            {
-                Warn($"{plugin}: a compressed {sig} record doesn't decompress ({e.Message})");
-                return ("", "", "", 0, null);
-            }
-            data = outBuf;
-        }
+        if (Inflate(plugin, sig, rflags, data) is not { } plain) return ("", "", "", 0, null);
+        data = plain;
         string edid = "", name = "";
         uint baseId = 0;
         Placement? where = null;
@@ -399,6 +430,120 @@ public sealed class GameData(string dataDir, string language = "en")
         return (edid, name, owner?.Plugin ?? "", owner?.Local ?? 0, where);
     }
 
+    /// <summary>The record's data, decompressed when its flags say so; null (with a warning when it is damaged) when it
+    /// can't be read.</summary>
+    byte[]? Inflate(string plugin, string sig, uint rflags, byte[] data)
+    {
+        if ((rflags & 0x40000) == 0) return data;
+        if (data.Length < 4) return null;
+        int outSize = BitConverter.ToInt32(data, 0);
+        if (outSize < 0 || outSize > 256 << 20) return null;
+        var outBuf = new byte[outSize];
+        try
+        {
+            using var z = new ZLibStream(new MemoryStream(data, 4, data.Length - 4), CompressionMode.Decompress);
+            z.ReadExactly(outBuf);
+        }
+        catch (Exception e) when (e is InvalidDataException or EndOfStreamException or IOException)
+        {
+            Warn($"{plugin}: a compressed {sig} record doesn't decompress ({e.Message})");
+            return null;
+        }
+        return outBuf;
+    }
+
+    /// <summary>The position in a placed reference record's DATA subrecord, or null.</summary>
+    Placement? PlacementOf(string plugin, string sig, uint rflags, byte[] data)
+    {
+        if (Inflate(plugin, sig, rflags, data) is not { } plain) return null;
+        foreach (var (type, at, len) in Subrecords(plain))
+            if (type == "DATA" && len >= 24)
+                return new Placement(BitConverter.ToSingle(plain, at), BitConverter.ToSingle(plain, at + 4), BitConverter.ToSingle(plain, at + 8),
+                                     BitConverter.ToSingle(plain, at + 12), BitConverter.ToSingle(plain, at + 16), BitConverter.ToSingle(plain, at + 20));
+        return null;
+    }
+
+    // ---- overrides of placed references ----
+
+    /// <summary>For the placed references among these forms, finds where the winning override puts each one: the
+    /// last plugin in <see cref="LoadOrder"/> that overrides the reference and holds a position for it. After this,
+    /// <see cref="Get(FormRef)"/> returns that position in <see cref="PluginRecord.Placed"/> and names the plugin in
+    /// <see cref="PluginRecord.PlacedFrom"/>. Only plugins in the Data folder that list the reference's plugin as a
+    /// master are read, each in one pass; a reference nobody overrides keeps the plugin's own position. Does nothing
+    /// when <see cref="LoadOrder"/> is not set. Call it after <see cref="LoadMany"/>.</summary>
+    public void ResolveOverrides(IEnumerable<FormRef> forms)
+    {
+        if (LoadOrder is not { Count: > 0 } order) return;
+        var targets = new Dictionary<(string Plugin, uint Local), PluginRecord>();
+        foreach (var f in forms.Where(f => !f.IsNull && !f.IsCreated && HasPlugin(f.Plugin)))
+            if (Get(f) is { Placed: not null } r) targets[(r.Plugin.ToLowerInvariant(), r.LocalId)] = r;
+        if (targets.Count == 0) return;
+        var origins = targets.Keys.Select(k => k.Plugin).ToHashSet();
+        var winners = new Dictionary<(string, uint), (string Plugin, Placement Where)>();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        int scanned = 0;
+        for (int i = 0; i < order.Count; i++)
+        {
+            string p = order[i];
+            if (!HasPlugin(p) || Info(p) is not { } info) continue;
+            // An override lists the plugin it overrides as a master and comes after it in the load order.
+            var masters = info.Full.Concat(info.Medium).Concat(info.Light).Select(m => m.ToLowerInvariant()).ToHashSet();
+            var mine = origins.Where(o => masters.Contains(o) && order.Take(i).Any(x => x.Equals(o, StringComparison.OrdinalIgnoreCase))).ToHashSet();
+            if (mine.Count == 0) continue;
+            try
+            {
+                ScanOverrides(p, info, mine, targets.Keys, winners);
+                scanned++;
+            }
+            catch (Exception e) when (IsDamage(e))
+            {
+                Warn($"{p}: can't read its records for overrides ({e.Message})");
+            }
+        }
+        foreach (var (key, w) in winners)
+        {
+            var r = targets[key];
+            asked[r.Plugin][r.LocalId] = r with { Placed = w.Where, PlacedFrom = w.Plugin };
+        }
+        Log?.Invoke($"overrides: {scanned} plugin(s) read, {winners.Count} of {targets.Count} placed reference(s) overridden, {clock.ElapsedMilliseconds} ms");
+    }
+
+    /// <summary>One pass over a plugin's records: for each placed record that overrides one of the wanted references
+    /// (whose plugin is in <paramref name="origins"/>), keeps its position as the winner (a later call, for a later
+    /// plugin, replaces it).</summary>
+    void ScanOverrides(string plugin, PluginInfo info, HashSet<string> origins, IEnumerable<(string Plugin, uint Local)> wanted,
+                       Dictionary<(string, uint), (string Plugin, Placement Where)> winners)
+    {
+        var want = wanted.Where(k => origins.Contains(k.Plugin)).ToHashSet();
+        using var fs = File.OpenHandle(PluginPath(plugin), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        long len = RandomAccess.GetLength(fs), pos = info.FirstGroup;
+        var h = new byte[24];
+        while (pos + 24 <= len)
+        {
+            if (RandomAccess.Read(fs, h, pos) < 24) break;
+            uint size = BitConverter.ToUInt32(h, 4);
+            if (h[0] == 'G' && h[1] == 'R' && h[2] == 'U' && h[3] == 'P')
+            {
+                if (size < 24) throw new InvalidDataException($"group at 0x{pos:X} has size {size}");
+                pos += 24;
+                continue;
+            }
+            long next = pos + 24 + size;
+            if (next > len) throw new InvalidDataException($"record at 0x{pos:X} runs past the end of the file");
+            string sig = Encoding.ASCII.GetString(h, 0, 4);
+            if (PlacedTypes.Contains(sig)
+                && Owner(plugin, info, BitConverter.ToUInt32(h, 12)) is { } o
+                && want.Contains((o.Plugin.ToLowerInvariant(), o.Local)))
+            {
+                var data = new byte[size];
+                if (RandomAccess.Read(fs, data, pos + 24) < size) throw new InvalidDataException($"record at 0x{pos:X} runs past the end of the file");
+                if (PlacementOf(plugin, sig, BitConverter.ToUInt32(h, 8), data) is { } where)
+                    winners[(o.Plugin.ToLowerInvariant(), o.Local)] = (plugin, where);
+            }
+            pos = next;
+        }
+    }
+
     /// <summary>Placed-object record types, whose NAME subrecord is the base object's form ID.</summary>
     static readonly HashSet<string> PlacedTypes = ["REFR", "ACHR", "PGRE", "PMIS", "PBEA", "PFLA", "PHZD", "PARW", "PBAR", "PCON"];
 
@@ -413,7 +558,7 @@ public sealed class GameData(string dataDir, string language = "en")
             pos += 6;
             if (type == "XXXX" && len == 4 && pos + 4 <= d.Length) { big = BitConverter.ToUInt32(d, pos); pos += 4; continue; }
             if (big != 0) { len = (int)Math.Min(big, int.MaxValue); big = 0; }
-            if (pos + len > d.Length) yield break;
+            if ((long)pos + len > d.Length) yield break;   // long: an XXXX size near 2 GB must not wrap around
             yield return (type, pos, len);
             pos += len;
         }
@@ -448,7 +593,7 @@ public sealed class GameData(string dataDir, string language = "en")
                 Log?.Invoke($"{plugin}: names from loose {loose}");
                 return ParseStrings(File.ReadAllBytes(loose));
             }
-            var archives = (Listing(DataDir)?.Values ?? Enumerable.Empty<string>())
+            var archives = (Listing(DataDir)?.Values.SelectMany(v => v) ?? Enumerable.Empty<string>())
                 .Where(p => Path.GetFileName(p) is string n && n.StartsWith($"{baseName} - ", StringComparison.OrdinalIgnoreCase)
                             && n.EndsWith(".ba2", StringComparison.OrdinalIgnoreCase))
                 .OrderBy(p => Path.GetFileName(p).EndsWith(" - Localization.ba2", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
@@ -457,7 +602,7 @@ public sealed class GameData(string dataDir, string language = "en")
             {
                 byte[]? bytes;
                 try { bytes = Ba2.ReadFile(ba2, "strings/" + file); }
-                catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+                catch (Exception e) when (IsDamage(e))
                 {
                     // One unreadable archive (an unknown BA2 version, say) doesn't stop the search in the others.
                     Log?.Invoke($"{plugin}: skipped {Path.GetFileName(ba2)} ({e.Message})");
@@ -471,7 +616,7 @@ public sealed class GameData(string dataDir, string language = "en")
             }
             Warn($"{plugin}: no {file} (loose or in its BA2s); names are left out");
         }
-        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        catch (Exception e) when (IsDamage(e))
         {
             Warn($"{plugin}: can't read {file} ({e.Message}); names are left out");
         }
@@ -506,6 +651,9 @@ public sealed class GameData(string dataDir, string language = "en")
 /// and the path for each file.</summary>
 public static class Ba2
 {
+    /// <summary>The largest unpacked file <see cref="ReadFile"/> accepts (256 MB, the cap record data has).</summary>
+    public const int MaxEntrySize = 256 << 20;
+
     public static byte[]? ReadFile(string archive, string name)
     {
         using var fs = new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
@@ -540,6 +688,9 @@ public static class Ba2
         uint packed = BitConverter.ToUInt32(e, 24), size = BitConverter.ToUInt32(e, 28);
         if (offset < 0 || offset + (packed == 0 ? size : packed) > fs.Length)
             throw new InvalidDataException($"{Path.GetFileName(archive)}: {name} runs past the end of the archive");
+        // The unpacked size is checked before the buffer is allocated: a strings file is far below the cap.
+        if (size > MaxEntrySize)
+            throw new InvalidDataException($"{Path.GetFileName(archive)}: {name} says it is {size:N0} bytes unpacked, more than the {MaxEntrySize:N0} this reader accepts");
         fs.Position = offset;
         var outBuf = new byte[size];
         if (packed == 0) { fs.ReadExactly(outBuf); return outBuf; }

@@ -16,7 +16,7 @@ Don't use it to edit or repair a save: it never writes to a save.
 
 ## 3. Install
 
-From the release: download `sf-save-reader-<version>.zip` (latest 0.2.0) from https://github.com/taosecurity/sf-save-reader/releases and unzip it into an empty folder. The program is `sf-save-reader.exe` in the `sf-save-reader-<version>` folder inside it. The checksum is in `sf-save-reader-<version>.zip.sha256`.
+From the release: download `sf-save-reader-<version>.zip` (latest 0.3.0) from https://github.com/taosecurity/sf-save-reader/releases and unzip it into an empty folder. The program is `sf-save-reader.exe` in the `sf-save-reader-<version>` folder inside it. The checksum is in `sf-save-reader-<version>.zip.sha256`.
 
 From source:
 
@@ -34,7 +34,7 @@ The program is then `bin\Release\net9.0\sf-save-reader.exe`. The commands below 
 sf-save-reader --version
 ```
 
-Expected output: `sf-save-reader 0.2.0`, exit code 0.
+Expected output: `sf-save-reader 0.3.0`, exit code 0.
 
 To run the fragment tests (made-up data only, no saves needed): `dotnet test tests\SfsReader.Tests -c Release` (expect all tests passed).
 
@@ -70,8 +70,8 @@ Steam saves are in `%USERPROFILE%\Documents\My Games\Starfield\Saves`. Quote eve
 
 - Input: one `.sfs` file (two for `compare`). Game Pass saves must be exported to `.sfs` first (README, "Where saves and plugins are").
 - `--data [DIR]`: the game's Data folder. With no folder: `STARFIELD_DATA`, then the Steam libraries, then `X:\XboxGames\Starfield\Content\Data`.
-- Output: text on stdout; with `--json`, one JSON object with `schemaVersion` 1, `tool`, `file` and the data. Warnings and the quest count line go to stderr.
-- Files written: only the ones you name (`--log <file>`, which is replaced, but never a game or mod file name such as `.sfs`, `.esm` or `.ba2`, a folder, a name with a colon or ending in a dot, a file given as input or a file that starts like a save; `extract <save> <out.bin>`, which refuses the same names and an existing file). Names from a save or a plugin are printed with control characters, line breaks and bidi marks as escapes (`\n`, `\u202e`).
+- Output: text on stdout; with `--json`, one JSON object with `schemaVersion` 1, `tool`, `file` and the data. Warnings, the quest count line and the `positions` count line (`N position records: ... decoded, ... not decoded, ... shown`) go to stderr.
+- Files written: only the ones you name (`--log <file>`, which is replaced, but never a game or mod file name such as `.sfs`, `.esm`, `.ba2`, `.exe`, `.ini` or `Plugins.txt` (also through a link), a folder, a name with a colon (on Windows) or ending in a dot, a file given as input or a file that starts like a save; `extract <save> <out.bin>`, which refuses the same names and an existing file, with exit code 2). Names from a save or a plugin are printed with control characters, line breaks and bidi marks as escapes (`\n`, `\u202e`, and `\U000e0001` for a character outside the basic plane).
 
 ## 7. Exit codes
 
@@ -79,7 +79,7 @@ Steam saves are in `%USERPROFILE%\Documents\My Games\Starfield\Saves`. Quote eve
 |---|---|
 | 0 | Done. |
 | 1 | Done, with warnings (or some quest or position records didn't decode). |
-| 2 | Usage error (unknown command or option, missing argument, an option before the save file, an option with no value, a bad number for `--type` or `--limit`, `--log` without a file, or `--log` or `extract` naming a save, a mod file, a folder or an input). The save file comes right after the command, then the options. |
+| 2 | Usage error (unknown command or option, missing argument, an option before the save file, an option with no value, a bad number for `--type` or `--limit`, a `--lang` that is not a language code, `--no-records` without `--json`, `--log` without a file, or `--log` or `extract` naming a save, a mod file, a folder or an input). The save file comes right after the command, then the options. |
 | 3 | Error: the file is missing or unreadable, isn't a Starfield save, is cut off, or its save version isn't supported. The `error:` line names the file and the `fix:` line says what to do. |
 
 ## 8. Log
@@ -94,7 +94,7 @@ No log file unless asked for. `--verbose` writes `[verbose]` lines to stderr; `-
 4. It doesn't decode global data, inventories, ships or other record contents.
 5. Under Mod Organizer 2, run it from MO2 so `--data` sees the mods' plugins (README).
 6. The format description is [FORMAT.md](FORMAT.md). Don't add facts to it from guesses.
-7. `dump --json` on a damaged version-153 save prints no JSON (exit 3); use `dump --json --no-records` for the header and plugin list.
-8. With `--data`, a damaged or hand-made plugin or BA2 archive with an impossible size (near 2 or 4 GB) stops the run with exit 3 instead of a warning. A save whose last chunk is stored as one byte is refused as cut off (never seen).
-9. `records --data` and `positions --data` leave out names for plugins that aren't in the Data folder without a warning (`quests --data` warns). A `--plugin` name the save doesn't list gives a warning and exit 1.
-10. `positions --placed` compares with the plugin that made the reference, not a later plugin's override; the saved and placed positions may be in different cells; the second reference and the bytes after the position block aren't identified.
+7. `dump --json` on a damaged version-153 save prints the header and plugin list with `body` null and a warning in `save.Warnings` (exit 1).
+8. With `--data`, a plugin or BA2 archive that can't be read is skipped with a warning (or a log line for an archive) that names it.
+9. `records`, `quests` and `positions` with `--data` print a warning (exit 1) when records belong to plugins that aren't in the Data folder. A `--plugin` name the save doesn't list gives a warning and exit 1.
+10. `positions --placed` reads the winning override in the save's plugin list order (from plugins in the Data folder that list the reference's plugin as a master); the order between full, medium and light plugins isn't in the save; the saved and placed positions may be in different cells; the second reference and the bytes after the position block aren't identified.

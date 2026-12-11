@@ -18,10 +18,13 @@ public class DumpTests(Xunit.Abstractions.ITestOutputHelper output)
         string path = ToolRunner.WriteSfs(BrokenRecordSave().Build());
         try
         {
-            // The full JSON reads the change records, so the broken one stops it.
-            var (code, _, err) = ToolRunner.Run(output, "dump", path, "--json");
-            Assert.Equal(3, code);
-            Assert.Contains("change record #0", err);
+            // The full JSON reads the change records; the broken one leaves the header and plugin list with a warning.
+            var (code, full, _) = ToolRunner.Run(output, "dump", path, "--json");
+            Assert.Equal(1, code);
+            Assert.Contains("change record #0", JsonDocument.Parse(full).RootElement.GetProperty("save").GetProperty("Warnings")[0].GetString());
+            string err;
+            // `walk` reads them too, and stops.
+            Assert.Equal(3, ToolRunner.Run(output, "walk", path).Code);
 
             // --no-records leaves them unread: the header and plugin list come out and the run ends cleanly.
             (code, var text, err) = ToolRunner.Run(output, "dump", path, "--json", "--no-records");
