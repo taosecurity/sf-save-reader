@@ -57,6 +57,7 @@ public class ReleaseFilesTests
     [InlineData("records")]    // records --json
     [InlineData("quests")]     // quests --json
     [InlineData("positions")]  // positions --json
+    [InlineData("size")]       // size --json
     public void The_readme_names_each_json_data_key(string key)
     {
         string text = File.ReadAllText(Repo("README.md"));

@@ -128,7 +128,7 @@ The program is then `bin\Release\net9.0\sf-save-reader.exe`.
 ## What it reads
 
 - **Every save version:** the container, the header (player name, level, location, play time, game version) and the plugin list (full, medium and light plugins, with each Creation's name).
-- **Save version 153 only (saves written by Starfield 1.16.244):** the change records and the quest state. This release reads change records for save version 153 only. For older saves `dump` shows the header and plugin list, and `walk`, `records`, `quests` and `positions` refuse the save (exit code 3). Load an old save in the current game and save again to get a version-153 save.
+- **Save version 153 only (saves written by Starfield 1.16.244):** the change records and the quest state. This release reads change records for save version 153 only. For older saves `dump` shows the header and plugin list, `size` shows the sections, and `walk`, `records`, `quests` and `positions` refuse the save (exit code 3). Load an old save in the current game and save again to get a version-153 save.
 - A save version newer than 153 is refused, because its layout may have changed. Look for a newer release then.
 - A quest with no done stage has no current stage: the text output shows `stage -` and the JSON shows `"stage": null`.
 
@@ -143,12 +143,13 @@ The format is written up in [FORMAT.md](FORMAT.md), with where each fact came fr
 | `records <save> [--type N] [--plugin NAME] [--limit N] [--data [DIR]] [--lang CODE] [--json]` | Change records, numbered from 0. `--plugin` keeps one plugin's records; `--type 8` keeps quests. |
 | `quests <save> [--data [DIR]] [--lang CODE] [--filter TEXT] [--details] [--json]` | Quest state. `--details` adds the stage list (`*` = done) and objective states. |
 | `positions <save> [--plugin NAME] [--filter TEXT] [--limit N] [--data [DIR]] [--placed] [--lang CODE] [--json]` | Where the save holds each placed object and actor that moved or changed: x, y, z, angles (degrees) and cell. `--placed` (needs `--data`) adds where the plugin places it and the distance. |
+| `size <save> [--top N] [--json]` | What takes the space in the save: each section with its share and what it holds, and the change records by type and by plugin, split into forms that changed and objects the game created during play. Each list keeps its N biggest rows (default 10, `--top 0` keeps all) and sums the rest. The change records need version 153; older saves get the sections only. |
 | `compare <a.sfs> <b.sfs>` | Header fields, plugins and sections that differ between two saves. |
 | `extract <save> <out.bin>` | Writes the decompressed save data to a new file (it never overwrites a file, and it refuses the same names as `--log`). |
 
 Options for every command: `--verbose`, `--log <file>`, `--redact` (below), `--help` and `--version`. `--lang <code>` picks the language of names (default `en`; a value that is not a language code is a usage error). `--no-records` goes only with `dump --json`.
 
-The Example above shows `dump`, `quests` and `walk`. Here are `records`, `positions` and `compare`.
+The Example above shows `dump`, `quests` and `walk`. Here are `records`, `positions`, `size` and `compare`.
 
 ### `records`: one plugin's change records
 
@@ -180,6 +181,36 @@ For each placed object or actor whose position the save stores, `positions` prin
 With `--data`, each line also names the object. With `--data --placed`, each line adds where the reference is placed and how far apart the two positions are. That shows a save that kept an old position after a new version of a mod moved a reference. A mod that moves another plugin's reference does it with an override: `--placed` reads the winning override, the last plugin in the save's plugin list that overrides the reference, and the line then ends with `(override in <plugin>)` (and `--json` names it in `placedFrom`). `--plugin` and `--filter` narrow the list; `--json` writes the same data. The layout is in [FORMAT.md](FORMAT.md), "Reference positions".
 
 Limits of `positions`: `--placed` reads overrides only from plugins that are in the Data folder and list the reference's plugin as a master, and uses the save's plugin list order to choose between overriding plugins (a plugin that lists another as a master wins over it; the save doesn't say how its full, light and medium plugins interleave, so two unrelated overriders of different kinds may show the wrong one); an override's deleted and initially disabled flags aren't looked at; the saved and the placed position may be in different cells; the first reference is called "cell" although it can be a worldspace; and the second reference and the bytes after the position block aren't identified.
+
+### `size`: what makes a save big
+
+`size` adds up what `dump` and `walk` already read. This run is on a save of a level-61 character with 62 plugins (lines marked `...` were left out):
+
+```
+> sf-save-reader size "Save44_....sfs" --top 3 --redact
+File            (redacted)
+On disk         4,783,200 bytes (compressed)
+Unpacked        11,625,464 bytes, save version 153, 62 plugins
+Sections (bytes unpacked, share of the unpacked save)
+  header+plugins         5,269   0.0%  the save header (character, place, play time) and the plugin list
+  ...
+  change forms       7,157,901  61.6%  everything the game changed or created during play (the change records)
+  global data 3      1,609,352  13.8%  probably mostly script (Papyrus) data, as in Fallout 4; not decoded
+  ...
+Change records  57,397 records, 7,157,901 bytes
+  changed          21,937 records    2,968,957 bytes  41.5%  forms from plugins that changed during play
+  created          35,460 records    4,188,944 bytes  58.5%  objects the game created during play (form IDs FF...)
+By type (top 3 by bytes)
+         bytes   records   changed        bytes   created        bytes  type
+     4,146,347    47,677    16,379    1,247,850    31,298    2,898,497  0 REFR
+     2,698,036     3,426     1,996    1,526,053     1,430    1,171,983  1 ACHR
+       133,846       798       798      133,846         0            0  8 QUST
+  ...
+```
+
+The record bytes count each record whole (its header, its reference and string lists, and its data), so they add up to the change forms section; `size` warns if they don't. Two more lists follow. "By plugin, changed forms" says which plugins' forms the save holds changes for. "Created objects by the plugins they point to" is a hint at which mod made the objects created during play: such an object has no plugin of its own, so the list counts the plugins named in its references (usually the base object it was made from, and also its cell and keywords). One record can point to several plugins, so those rows overlap.
+
+What the sections hold: the change records are read, and the meanings of the other sections come from their place in the save. "Global data 3" is probably mostly script (Papyrus) data, by analogy with Fallout 4; sf-save-reader doesn't decode it. Created objects are usually the biggest part of a big save: in our saves they made up 58% of the change records of a 4.8 MB save and 76% of a 46 MB one.
 
 ### `dump --json --no-records`: the header only
 
@@ -246,7 +277,7 @@ A save's file name holds the character ID and the player name (in hex), and the 
 
 ```
 error: Save12.sfs: save version 143 (game 1.14.74.0) isn't supported; this reader reads save version 153 only
-fix: sf-save-reader 0.3.0 reads change records for save version 153 (Starfield 1.16.244) only; ...
+fix: sf-save-reader 0.4.0 reads change records for save version 153 (Starfield 1.16.244) only; ...
 ```
 
 For a bug report, run the command again with `--log sf-save-reader.log --redact` and attach the log.
@@ -255,7 +286,7 @@ Exit codes: 0 = done; 1 = done with warnings (or some quest or position records 
 
 ## JSON output
 
-`dump --json`, `records --json`, `quests --json` and `positions --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.3.0), `tool` (name and version), `file` and the data (`save` and `body`, `records`, `quests`, or `positions`). A new field may be added without a new schema version; a field that is renamed or removed raises it.
+`dump --json`, `records --json`, `quests --json`, `positions --json` and `size --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.4.0), `tool` (name and version), `file` and the data (`save` and `body`, `records`, `quests`, `positions`, or `size`). A new field may be added without a new schema version; a field that is renamed or removed raises it.
 
 ## Using it as a library
 

@@ -16,7 +16,7 @@ Don't use it to edit or repair a save: it never writes to a save.
 
 ## 3. Install
 
-From the release: download `sf-save-reader-<version>.zip` (latest 0.3.0) from https://github.com/taosecurity/sf-save-reader/releases and unzip it into an empty folder. The program is `sf-save-reader.exe` in the `sf-save-reader-<version>` folder inside it. The checksum is in `sf-save-reader-<version>.zip.sha256`.
+From the release: download `sf-save-reader-<version>.zip` (latest 0.4.0) from https://github.com/taosecurity/sf-save-reader/releases and unzip it into an empty folder. The program is `sf-save-reader.exe` in the `sf-save-reader-<version>` folder inside it. The checksum is in `sf-save-reader-<version>.zip.sha256`.
 
 From source:
 
@@ -34,7 +34,7 @@ The program is then `bin\Release\net9.0\sf-save-reader.exe`. The commands below 
 sf-save-reader --version
 ```
 
-Expected output: `sf-save-reader 0.3.0`, exit code 0.
+Expected output: `sf-save-reader 0.4.0`, exit code 0.
 
 To run the fragment tests (made-up data only, no saves needed): `dotnet test tests\SfsReader.Tests -c Release` (expect all tests passed).
 
@@ -65,6 +65,9 @@ Steam saves are in `%USERPROFILE%\Documents\My Games\Starfield\Saves`. Quote eve
 11. Where the save holds moved objects and actors (x, y, z, angles in degrees, cell); `--placed` adds the plugin's own position and the distance (needs `--data`):
     `sf-save-reader positions "<save.sfs>" --data --placed --plugin "<Plugin.esm>"`
     Example output line (made-up save): `00000812 Starfield.esm:812 ... x 1.50  y -2.25  z 10.00  angles x - y - z 90.0  cell 00000800 Starfield.esm:800`
+12. What makes a save big: each section with its share, and the change records by type and by plugin, split into forms that changed and objects created during play (`--top N` rows per list, default 10, 0 = all; `--json` for the data):
+    `sf-save-reader size "<save.sfs>"`
+    "Created objects by the plugins they point to" is a hint at which mod made them (rows overlap). "Global data 3" is probably mostly script (Papyrus) data; it isn't decoded.
 
 ## 6. Inputs and outputs
 
@@ -79,7 +82,7 @@ Steam saves are in `%USERPROFILE%\Documents\My Games\Starfield\Saves`. Quote eve
 |---|---|
 | 0 | Done. |
 | 1 | Done, with warnings (or some quest or position records didn't decode). |
-| 2 | Usage error (unknown command or option, missing argument, an option before the save file, an option with no value, a bad number for `--type` or `--limit`, a `--lang` that is not a language code, `--no-records` without `--json`, `--log` without a file, or `--log` or `extract` naming a save, a mod file, a folder or an input). The save file comes right after the command, then the options. |
+| 2 | Usage error (unknown command or option, missing argument, an option before the save file, an option with no value, a bad number for `--type`, `--limit` or `--top`, a `--lang` that is not a language code, `--no-records` without `--json`, `--log` without a file, or `--log` or `extract` naming a save, a mod file, a folder or an input). The save file comes right after the command, then the options. |
 | 3 | Error: the file is missing or unreadable, isn't a Starfield save, is cut off, or its save version isn't supported. The `error:` line names the file and the `fix:` line says what to do. |
 
 ## 8. Log
@@ -89,7 +92,7 @@ No log file unless asked for. `--verbose` writes `[verbose]` lines to stderr; `-
 ## 9. Limits
 
 1. It never changes, moves or locks a save, and never uploads anything. It doesn't use the network.
-2. Change records and quests are read for save version 153 (Starfield 1.16.244) only. Older saves: `dump` works (header and plugin list); `walk`, `records`, `quests` and `positions` exit 3. Newer save versions are refused by `dump`, `walk`, `records`, `quests`, `positions` and `compare` (`extract` only unpacks the container).
+2. Change records and quests are read for save version 153 (Starfield 1.16.244) only. Older saves: `dump` works (header and plugin list) and `size` shows the sections; `walk`, `records`, `quests` and `positions` exit 3. Newer save versions are refused by `dump`, `walk`, `records`, `quests`, `positions`, `size` and `compare` (`extract` only unpacks the container).
 3. A quest with no done stage has no current stage (`stage -` in text, `"stage": null` in JSON).
 4. It doesn't decode global data, inventories, ships or other record contents.
 5. Under Mod Organizer 2, run it from MO2 so `--data` sees the mods' plugins (README).

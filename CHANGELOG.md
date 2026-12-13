@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.4.0 (2026-12-13)
+
+### What's new
+
+- New command `size` shows what takes the space in a save. It lists each section of the unpacked save with its size, its share, and what it holds in plain words. It then breaks the change records down by type and by plugin, split into forms that changed and objects the game created during play, with record counts and bytes. A third list counts the plugins that the created objects point to, as a hint at which mod made them. Each list keeps its 10 biggest rows (`--top N` changes that, and `--top 0` keeps all) and sums the rest. `--json` writes the same data under `size`.
+- `size` checks its own sums: the sections must add up to the unpacked save, and the change records to the change forms section. A mismatch is a warning (exit code 1). On our saves both checks pass, and the created-object counts match those of the walk.
+- The meaning of global data 3 is labeled "probably mostly script (Papyrus) data": that comes from Fallout 4's save layout, not from this game's code. sf-save-reader still doesn't decode global data.
+- Older saves get the sections only. A damaged save of version 153 gets the sections with a warning (exit code 1).
+
+### Example
+
+`size` on a save of a level-145 character with only official plugins (14 plugins, 46 MB on disk; lines shortened):
+
+    > sf-save-reader size "Save2283_....sfs" --top 2 --redact
+    On disk         46,020,960 bytes (compressed)
+    Unpacked        115,689,045 bytes, save version 153, 14 plugins
+      change forms      84,206,688  72.8%  everything the game changed or created during play (the change records)
+      global data 3     10,030,260   8.7%  probably mostly script (Papyrus) data, as in Fallout 4; not decoded
+    Change records  717,331 records, 84,206,688 bytes
+      changed         187,858 records   20,008,036 bytes  23.8%  forms from plugins that changed during play
+      created         529,473 records   64,198,652 bytes  76.2%  objects the game created during play (form IDs FF...)
+
 ## 0.3.0 (2026-12-10)
 
 ### What's new

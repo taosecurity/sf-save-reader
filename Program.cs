@@ -29,6 +29,10 @@ const string Usage = """
                                         where the save holds placed objects and actors that moved or changed
                                         (x, y, z, angles in degrees, and the cell); --placed (needs --data) adds
                                         where the plugin places each one and how far apart the two are
+      size <file.sfs> [--top N] [--json]
+                                        what takes the space in the save: each section, and the change records by
+                                        type and by plugin, split into changed forms and objects created during play
+                                        (the N biggest rows of each list, default 10, 0 = all; the rest summed)
       compare <a.sfs> <b.sfs>           header fields, plugins and sections that differ between two saves
       extract <file.sfs> <out.bin>      write the decompressed save data to a NEW file (never overwrites)
 
@@ -41,7 +45,7 @@ const string Usage = """
                                         STARFIELD_DATA, the Steam libraries, then X:\XboxGames\Starfield\Content\Data
       --help, --version
 
-    Change records (walk, records, quests, positions, dump --json) are read for save version 153 (Starfield 1.16.244) only.
+    Change records (walk, records, quests, positions, size, dump --json) are read for save version 153 (Starfield 1.16.244) only.
     """;
 
 // Names from a save or a plugin can hold control characters, line breaks or bidi marks: everything printed goes
@@ -399,6 +403,34 @@ int Run()
                 Console.Error.WriteLine($"warning: {w}");
             return failed > 0 || g.Warnings.Count + body.Warnings.Count + (game?.Warnings.Count ?? 0) + notes.Count > 0 ? 1 : 0;
         }
+        case "size":
+        {
+            var (c, g) = Load(args[1]);
+            int top = Opt(args, "--top") is string ts ? Number(ts, "--top") : 10;
+            // The sections come from the header (any save version); the change records need save version 153.
+            SaveBody? body = null;
+            var notes = new List<string>();
+            if (SaveBody.SupportedSaveVersions.Contains(g.SaveVersion))
+            {
+                try { body = ParseBody(c, g); }
+                catch (InvalidDataException e)
+                {
+                    // A damaged body still gives the sections, with a warning and exit 1.
+                    notes.Add($"the change records can't be read ({Scrub(e.Message)}); only the sections are shown");
+                    Log($"size: body not read: {Scrub(e.Message)}");
+                }
+            }
+            else Log($"save version {g.SaveVersion}: sections only (no change records)");
+            var report = SizeReport.Build(c, g, body, top);
+            report.Warnings.InsertRange(0, g.Warnings.Concat(body?.Warnings ?? []).Concat(notes));
+            Log($"size: sections add up {report.SectionsAddUp}, change records add up {report.RecordsAddUp?.ToString() ?? "(not read)"}");
+            if (args.Contains("--json"))
+                rawOut.WriteLine(JsonSerializer.Serialize(new { schemaVersion = SchemaVersion, tool, file = FileName(args[1]), size = report },
+                    new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+            else PrintSize(FileName(args[1]), report, top);
+            foreach (var w in report.Warnings) Console.Error.WriteLine($"warning: {w}");
+            return report.Warnings.Count == 0 ? 0 : 1;
+        }
         case "walk":
         {
             var (c, g) = Load(args[1]);
@@ -521,7 +553,7 @@ string Fix(Exception e)
         InvalidDataException or ArgumentException or OverflowException or OutOfMemoryException =>
             "is this a Starfield .sfs save? A cut-off copy, a Game Pass save still in its container (see the README, " +
             "\"Game Pass\") or another game's save gives this. Try another save; run with --verbose and include the log in a bug report",
-        FormatException => "--type and --limit take whole numbers, for example --type 8 or --limit 100",
+        FormatException => "--type, --limit and --top take whole numbers, for example --type 8 or --limit 100",
         _ => "run again with --verbose (or --log <file>) to see what was read",
     };
 }
@@ -531,7 +563,7 @@ string Fix(Exception e)
 static bool AsksForHelp(string[] a)
 {
     // --data isn't in the list: its folder is optional, so `--data -h` asks for help.
-    string[] takesValue = ["--log", "--type", "--plugin", "--limit", "--lang", "--filter"];
+    string[] takesValue = ["--log", "--type", "--plugin", "--limit", "--lang", "--filter", "--top"];
     for (int i = 1; i < a.Length; i++)
         if (a[i] == "--help" || (a[i] is "-h" or "/?" && !takesValue.Contains(a[i - 1]))) return true;
     return false;
@@ -580,6 +612,7 @@ static string? CheckOptions(string[] a)
         "records" => (1, ["--json"], ["--type", "--plugin", "--limit", "--lang"]),
         "quests" => (1, ["--json", "--details"], ["--lang", "--filter"]),
         "positions" => (1, ["--json", "--placed"], ["--plugin", "--filter", "--limit", "--lang"]),
+        "size" => (1, ["--json"], ["--top"]),
         "compare" or "extract" => (2, [], []),
         _ => (0, [], []),
     };
@@ -607,7 +640,7 @@ static string? CheckOptions(string[] a)
         if (!spec.values.Contains(s)) return $"unknown option {s} for '{cmd}'";
         if (i + 1 >= a.Length || a[i + 1].StartsWith("--")) return $"{s} needs a value";
         string v = a[++i];
-        if (s is "--type" or "--limit" && !(int.TryParse(v, out int n) && n >= 0)) return $"{s} needs a whole number, not '{v}'";
+        if (s is "--type" or "--limit" or "--top" && !(int.TryParse(v, out int n) && n >= 0)) return $"{s} needs a whole number, not '{v}'";
         if (s == "--lang" && !string.IsNullOrWhiteSpace(v) && !GameData.IsLanguageCode(v))
             return $"--lang \"{v}\" isn't a language code; give one such as en, de or fr";
     }
@@ -667,6 +700,48 @@ static void PrintWalk(string file, SaveGame g, SaveBody b)
     Console.WriteLine($"Quest records   {b.Records.Count(r => r.FormType == 8):N0}");
     foreach (var w in g.Warnings.Concat(b.Warnings))
         Console.WriteLine($"WARNING         {w}");
+}
+
+static void PrintSize(string file, SizeReport s, int top)
+{
+    static string Pct(long part, long whole) => whole == 0 ? "-" : $"{100.0 * part / whole:F1}%";
+    string topText = top == 0 ? "all rows" : $"top {top} by bytes";
+    Console.WriteLine($"File            {file}");
+    Console.WriteLine($"On disk         {s.FileSize:N0} bytes (compressed)");
+    Console.WriteLine($"Unpacked        {s.UnpackedSize:N0} bytes, save version {s.SaveVersion}, {s.Plugins} plugins");
+    Console.WriteLine("Sections (bytes unpacked, share of the unpacked save)");
+    foreach (var x in s.Sections)
+        Console.WriteLine($"  {x.Name,-15} {x.Size,12:N0} {Pct(x.Size, s.UnpackedSize),6}  {x.Meaning}");
+    var r = s.ChangeRecords;
+    if (r == null)
+    {
+        Console.WriteLine(SaveBody.SupportedSaveVersions.Contains((byte)s.SaveVersion)
+            ? "Change records  not read (see the warning)"
+            : $"Change records  not read: this reader reads them for save version 153 only (this save is version {s.SaveVersion})");
+        return;
+    }
+    Console.WriteLine($"Change records  {r.Count:N0} records, {r.Bytes:N0} bytes");
+    Console.WriteLine($"  changed       {r.Changed.Count,9:N0} records {r.Changed.Bytes,12:N0} bytes {Pct(r.Changed.Bytes, r.Bytes),6}  forms from plugins that changed during play");
+    Console.WriteLine($"  created       {r.Created.Count,9:N0} records {r.Created.Bytes,12:N0} bytes {Pct(r.Created.Bytes, r.Bytes),6}  objects the game created during play (form IDs FF...)");
+    Console.WriteLine($"By type ({topText})");
+    Console.WriteLine($"  {"bytes",12} {"records",9} {"changed",9} {"bytes",12} {"created",9} {"bytes",12}  type");
+    foreach (var t in r.ByType)
+        Console.WriteLine($"  {t.Bytes,12:N0} {t.Count,9:N0} {t.ChangedCount,9:N0} {t.ChangedBytes,12:N0} {t.CreatedCount,9:N0} {t.CreatedBytes,12:N0}  {t.Type} {t.Record}");
+    Rest(r.ByTypeRest, "types");
+    Console.WriteLine($"By plugin, changed forms ({topText})");
+    Console.WriteLine($"  {"bytes",12} {"records",9}  plugin");
+    foreach (var p in r.ByPlugin) Console.WriteLine($"  {p.Bytes,12:N0} {p.Count,9:N0}  {p.Plugin}");
+    Rest(r.ByPluginRest, "plugins");
+    Console.WriteLine($"Created objects by the plugins they point to ({topText})");
+    Console.WriteLine("  A hint at which mod made them. A record can point to several plugins, so these rows overlap.");
+    Console.WriteLine($"  {"bytes",12} {"records",9}  plugin");
+    foreach (var p in r.CreatedPointsTo) Console.WriteLine($"  {p.Bytes,12:N0} {p.Count,9:N0}  {p.Plugin}");
+    Rest(r.CreatedPointsToRest, "plugins");
+
+    static void Rest(SizeRest? rest, string what)
+    {
+        if (rest != null) Console.WriteLine($"  {rest.Bytes,12:N0} {rest.Count,9:N0}  ({rest.Rows:N0} more {what})");
+    }
 }
 
 static object Describe(SfsContainer c) => new
