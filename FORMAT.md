@@ -215,7 +215,7 @@ After the type directory, the writer adds two more parts and then ends the strea
 **The procedural instance table** follows the string table and runs to the last byte of the save data `[code 0x14180BBC0]` (writer), `[code 0x14180C360]` (loader).
 
 - **Layout:**
-  1. Two u32 that the writer copies from the game's created-FormID fields `[code 0x14180BBC0]`. The first is 0xFF000800 in every save we've read, the start of the range of FormIDs the game gives forms created during play. The second isn't identified.
+  1. Two u32 that the writer copies from the game's created-FormID fields `[code 0x14180BBC0]`. The first is 0xFF000800 in every save we've read, the start of the range of FormIDs the game gives forms created during play. The second is the top of the "baseline" range the game records for created FormIDs at a full reset (a fresh game or a fresh-start load), not the live counter `[code 0x141893DF0]`.
   2. A u32 count of references.
   3. If the count isn't 0, four blocks, each a u32 byte length and then that many bytes. Blocks 1, 2 and 3 each hold a u32 count and then one u32 per reference: together they are a 12-byte key for each reference `[file]`. Block 4 holds the references' FormIDs as runs: a u32 run count, then for each run a u32 first FormID and a u32 length `[file]`.
 - **The key** is the reference's procedural instance data (extra data type 0xEF) `[code 0x140B21590]`, `[public doc: CommonLibSF, ExtraDataTypes.h]`. For a form that isn't loaded, the writer reuses the key it already holds for that FormID `[code 0x14180C1B0]`. The loader rebuilds the map from FormIDs to keys and back `[code 0x14180C360]`.
