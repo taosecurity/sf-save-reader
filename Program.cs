@@ -710,8 +710,31 @@ static void PrintSize(string file, SizeReport s, int top)
     Console.WriteLine($"On disk         {s.FileSize:N0} bytes (compressed)");
     Console.WriteLine($"Unpacked        {s.UnpackedSize:N0} bytes, save version {s.SaveVersion}, {s.Plugins} plugins");
     Console.WriteLine("Sections (bytes unpacked, share of the unpacked save)");
+    int width = Math.Max(15, s.Sections.Max(x => x.Name.Length));
     foreach (var x in s.Sections)
-        Console.WriteLine($"  {x.Name,-15} {x.Size,12:N0} {Pct(x.Size, s.UnpackedSize),6}  {x.Meaning}");
+        Console.WriteLine($"  {x.Name.PadRight(width)} {x.Size,12:N0} {Pct(x.Size, s.UnpackedSize),6}  {x.Meaning}");
+    if (s.GlobalData != null)
+    {
+        Console.WriteLine($"Global data by entry type ({topText} in each table)");
+        Console.WriteLine($"  {"bytes",12} {"type",5}  what it holds");
+        foreach (var t in s.GlobalData)
+        {
+            Console.WriteLine($"  {t.Section}: {t.Entries:N0} entries, {t.Bytes:N0} bytes");
+            foreach (var e in t.ByType) Console.WriteLine($"  {e.Bytes,12:N0} {e.Type,5}  {e.Name}");
+            if (t.ByTypeRest is SizeRest gr) Console.WriteLine($"  {gr.Bytes,12:N0} {"",5}  ({gr.Rows:N0} more types)");
+        }
+    }
+    if (s.StringTable is SizeStringTable st)
+        Console.WriteLine($"String table    {st.Strings:N0} strings, {st.Bytes:N0} bytes");
+    if (s.ProceduralInstances is SizeProcedural pi)
+    {
+        Console.WriteLine($"Procedural instance table  {pi.References:N0} references, {pi.Bytes:N0} bytes");
+        Console.WriteLine("  It probably keeps objects the game placed by procedure on the same FormID when their place is generated again.");
+        if (pi.HighestFormId != null)
+            Console.WriteLine($"  Highest FormID in it: {pi.HighestFormId}" + (pi.RangeShare is double share
+                ? $", {share:F1}% of the way through the range the game gives created objects ({SaveTables.CreatedFirst:X8} to {SaveTables.CreatedLast:X8})"
+                : $", outside the range the game gives created objects ({SaveTables.CreatedFirst:X8} to {SaveTables.CreatedLast:X8})"));
+    }
     var r = s.ChangeRecords;
     if (r == null)
     {

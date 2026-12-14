@@ -5,9 +5,11 @@
 ### What's new
 
 - New command `size` shows what takes the space in a save. It lists each section of the unpacked save with its size, its share, and what it holds in plain words. It then breaks the change records down by type and by plugin, split into forms that changed and objects the game created during play, with record counts and bytes. A third list counts the plugins that the created objects point to, as a hint at which mod made them. Each list keeps its 10 biggest rows (`--top N` changes that, and `--top 0` keeps all) and sums the rest. `--json` writes the same data under `size`.
-- `size` checks its own sums: the sections must add up to the unpacked save, and the change records to the change forms section. A mismatch is a warning (exit code 1). On our saves both checks pass, and the created-object counts match those of the walk.
-- The meaning of global data 3 is labeled "probably mostly script (Papyrus) data": that comes from Fallout 4's save layout, not from this game's code. sf-save-reader still doesn't decode global data.
-- Older saves get the sections only. A damaged save of version 153 gets the sections with a warning (exit code 1).
+- `size` also walks the three global data tables entry by entry and lists each table's entries by type, with bytes and a plain name where the type is known (for example type 5, the instanced forms database, and type 1001, the script (Papyrus) data). What the entries hold isn't decoded.
+- `size` splits the end of the save into its real parts: the slot [1] section, the type directory, the string table (strings and bytes) and the procedural instance table. For that last table it shows how many references it keys, its bytes, the highest FormID in it, and how far that FormID reaches into the range of FormIDs the game gives created objects (FF000800 to FF3FFFFF). The table probably keeps objects the game placed by procedure on the same FormID when their place is generated again. On a save from one of our test sessions it took 43% of the unpacked save. In `size --json`, the `sections` list names these four parts instead of "table 3", and the new keys `globalData`, `stringTable` and `proceduralInstances` hold the details.
+- `size` checks its own sums: the parts must add up to the unpacked save, each global data table must end where the next section starts, and the change records must add up to the change forms section. A mismatch is a warning (exit code 1). On our saves every check passes, and the created-object counts match those of the walk.
+- Older saves get the sections only. A damaged save of version 153 gets the sections with a warning (exit code 1). If the global data or the end of the save doesn't read exactly, the end of the save is shown whole as "table 3", with a warning.
+- FORMAT.md describes the global data entry layout (types 0 and 2 hold a file position, types 1, 3, 101, 102 and 1000 have a list of string indexes before their length, and type 1009 is the type alone), the string table and the procedural instance table.
 
 ### Example
 
@@ -16,8 +18,17 @@
     > sf-save-reader size "Save2283_....sfs" --top 2 --redact
     On disk         46,020,960 bytes (compressed)
     Unpacked        115,689,045 bytes, save version 153, 14 plugins
-      change forms      84,206,688  72.8%  everything the game changed or created during play (the change records)
-      global data 3     10,030,260   8.7%  probably mostly script (Papyrus) data, as in Fallout 4; not decoded
+      change forms                84,206,688  72.8%  everything the game changed or created during play (the change records)
+      global data 3               10,030,260   8.7%  engine state, types 1000 to 1009, with the script (Papyrus) data (listed below)
+      procedural instance table   11,644,924  10.1%  keeps objects the game placed by procedure on the same FormID when their place ...
+      global data 1: 17 entries, 6,283,777 bytes
+         4,486,368     5  instanced forms database (one record per generated object instance)
+           968,248     7  planet manager
+      global data 3: 9 entries, 10,030,260 bytes
+         9,996,315  1001  script (Papyrus) data
+    String table    3,861 strings, 102,022 bytes
+    Procedural instance table  954,540 references, 11,644,924 bytes
+      Highest FormID in it: FF12EE29, 29.5% of the way through the range the game gives created objects (FF000800 to FF3FFFFF)
     Change records  717,331 records, 84,206,688 bytes
       changed         187,858 records   20,008,036 bytes  23.8%  forms from plugins that changed during play
       created         529,473 records   64,198,652 bytes  76.2%  objects the game created during play (form IDs FF...)

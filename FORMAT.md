@@ -1,14 +1,15 @@
 # Starfield save format (.sfs)
 
-This file describes how a Starfield save is laid out, for anyone writing a reader. It covers Starfield 1.16.244 (save version 153, engine version 27): the container, the header, the plugin list, the change forms and the quest state inside quest records. It holds format descriptions only. No game code, pseudocode or disassembly is in it.
+This file describes how a Starfield save is laid out, for anyone writing a reader. It covers Starfield 1.16.244 (save version 153, engine version 27): the container, the header, the plugin list, the change forms, the quest state inside quest records, the global data entries and the tables at the end of the save. It holds format descriptions only. No game code, pseudocode or disassembly is in it.
 
 Each fact carries a tag that says where it came from:
 
 - `[code 0x…]`: read in the game's own save or load code (Starfield.exe 1.16.244, in a read-only Ghidra project). The address is the function or table where the fact can be seen.
 - `[file]`: checked in real save files.
 - `[public doc: …]`: from a public format document or tool. StarfieldSaveTool (Nexus-Mods/StarfieldSaveTool, by insomnious) is credited for the container and the header field names.
+- `[class name]`: the name of a class, taken from the type names that the game program itself carries, in the same read-only project.
 
-Status: written on 2026-11-10 (public-parser plan, wave 2 and the step after it).
+Status: written on 2026-11-10 (public-parser plan, wave 2 and the step after it). The global data entries, the string table and the procedural instance table were added on 2026-12-13.
 
 All numbers are little-endian unless a line says otherwise. A **string** is a u16 byte count followed by that many UTF-8 bytes, with no terminator `[file]`.
 
@@ -117,7 +118,41 @@ After the plugin list comes a table of 25 u32 values. The game writes 100 zero b
 | `[11]` | Start of the type directory | `[code 0x141814220]`, `[code 0x141815620]` |
 | `[12]`–`[24]` | Not written; 0 in every sample | `[code 0x141814220]`, `[file]` |
 
-The sections are written in this order: global data 1, global data 2, change forms, global data 3, the form-ID array, the slot `[1]` section, the type directory, and then more data to the end of the stream that this file doesn't describe `[code 0x141814220]`. That's why slot `[11]` is always slot `[1]` + 8 in the samples.
+The sections are written in this order: global data 1, global data 2, change forms, global data 3, the form-ID array, the slot `[1]` section, the type directory, the string table and the procedural instance table, which ends the stream `[code 0x141814220]`. That's why slot `[11]` is always slot `[1]` + 8 in the samples. The last two have no slot in the location table; global data types 0 and 2 hold their positions (see "Global data entries" and "After the type directory").
+
+## Global data entries (location slots `[2]`, `[3]` and `[5]`)
+
+The three global data tables are written by one function, called three times: for entry types 0 to 16 (global data 1), 100 to 124 (global data 2) and 1000 to 1009 (global data 3) `[code 0x1418237F0]`. A type with nothing to save is left out `[code 0x141824A60]`, so a table can hold fewer entries than its range. Slots `[6]`, `[7]` and `[8]` give the entry counts (17, 21 and 9 in our saves).
+
+Each entry starts with a u32 type. What follows depends on the type `[code 0x1418237F0]`:
+
+| Types | After the type |
+|---|---|
+| 0 and 2 | A u32 file position, filled in when the save is finished: type 0 holds where the string table starts, and type 2 where the procedural instance table starts (see "After the type directory"). There is no length. |
+| 1, 3, 101, 102 and 1000 | A VSVAL count, that many u16 string indexes (into the string table), then a u32 length and that many bytes `[code 0x1418236C0]`. |
+| 1009 | Nothing: the entry is the type alone `[file]`. |
+| every other type | A u32 length and that many bytes. Types 4, 6, 15 and 1001 write their data straight to the file, with the same layout `[code 0x141825820]`. |
+
+So a reader that takes every entry as "type, length, data" gets lost at type 0, which has no length, at the string-index lists, and at type 1009.
+
+What some types hold:
+
+| Type | Holds | Source |
+|---|---|---|
+| 1 | misc stats | `[class name]` |
+| 4 | the galaxy's component data | `[class name]` |
+| 5 | the instanced forms database, a store of forms made as instances | `[code 0x14132BF40]`, `[class name]` |
+| 6 | the galaxy storage (stars and planets) | `[code 0x141822570]`, `[class name]` |
+| 7 | the planet manager's data | `[code 0x1418B1EB0]` |
+| 8 | the global variables | `[class name]` |
+| 15 | the input enable layers | `[code 0x1418237F0]` |
+| 100 and 1000 | the process lists | `[code 0x1418237F0]` |
+| 113 | the menu topic manager | `[code 0x1418237F0]` |
+| 1001 | the script (Papyrus) virtual machine | `[code 0x1418237F0]` |
+
+The loader reads the same entries `[code 0x141824020]` and follows the positions in types 0 and 2 to the string table `[code 0x14140A200]` and the procedural instance table `[code 0x14180C360]`.
+
+`[file]`: in three of our saves (12 MB, 38 MB and 116 MB unpacked), walking each table with these rules reads exactly the slot's entry count and ends exactly where the next section starts. The two biggest entries are type 5 (0.7 MB, 8.0 MB and 4.5 MB) and type 1001 (1.6 MB, 5.4 MB and 10.0 MB). Every other entry stays under 1 MB.
 
 ## VSVAL: variable-size count
 
@@ -167,6 +202,27 @@ The type directory gives each change record its save form type. The change recor
 - The loader reads the directory only for save versions above 0x46 (70). For older saves it gets the types by reading every record header first `[code 0x141815620]`. Save version 153 has a directory.
 - `[file]`: in all 13 sample saves the runs add up exactly to slot `[9]` (57,397 to 57,404 records, 29 groups in Save44).
 
+## After the type directory: the string table and the procedural instance table
+
+After the type directory, the writer adds two more parts and then ends the stream `[code 0x141814220]`. Neither has a location slot. Before writing each one, the writer goes back to the 4-byte position that global data type 0 or type 2 left open, stores the part's start there, and returns to the end.
+
+**The string table** comes first `[code 0x14140A090]` (writer), `[code 0x14140A200]` (loader). It starts right where the type directory ends `[file]`.
+
+- **Layout:** a u16 count, then for each string a u16 length and that many bytes.
+- The string indexes in change records and in global data types 1, 3, 101, 102 and 1000 point into it.
+- `[file]`: 1,682 to 3,861 strings (36 KB to 102 KB) in our saves.
+
+**The procedural instance table** follows the string table and runs to the last byte of the save data `[code 0x14180BBC0]` (writer), `[code 0x14180C360]` (loader).
+
+- **Layout:**
+  1. Two u32 that the writer copies from the game's created-FormID fields `[code 0x14180BBC0]`. The first is 0xFF000800 in every save we've read, the start of the range of FormIDs the game gives forms created during play. The second isn't identified.
+  2. A u32 count of references.
+  3. If the count isn't 0, four blocks, each a u32 byte length and then that many bytes. Blocks 1, 2 and 3 each hold a u32 count and then one u32 per reference: together they are a 12-byte key for each reference `[file]`. Block 4 holds the references' FormIDs as runs: a u32 run count, then for each run a u32 first FormID and a u32 length `[file]`.
+- **The key** is the reference's procedural instance data (extra data type 0xEF) `[code 0x140B21590]`, `[public doc: CommonLibSF, ExtraDataTypes.h]`. For a form that isn't loaded, the writer reuses the key it already holds for that FormID `[code 0x14180C1B0]`. The loader rebuilds the map from FormIDs to keys and back `[code 0x14180C360]`.
+- **What it is for** isn't proven. The likely reading: it keeps objects that the game placed by procedure on the same FormID when their place is generated again, since the key comes from how the object was generated and the map works both ways.
+- **The created-FormID range** is 0xFF000800 to 0xFF3FFFFF, 4,192,256 IDs, set after the plugins load `[code 0x1405994A0]`. It is shared by everything the game creates during play, so the highest FormID in the runs shows how much of that range the procedurally placed objects reach.
+- `[file]`: in three of our saves, the runs cover exactly the reference count (128,738, 954,540 and 1,343,749 references), and the table ends at the last byte of the save data. Its highest FormIDs are 0xFF03A8B2, 0xFF12EE29 and 0xFF182AA2: about 6%, 30% and 38% of the created-FormID range. In the save with 1,343,749 references the table takes 16.2 MB, 43% of the unpacked save, while the save has only 48,018 change records.
+
 ## Save form types (fact 13)
 
 The u8 in the type directory is a save form type, not the engine's form-type number. The loader turns it into an engine form type through a fixed table of 59 entries `[code table 0x144A53290]`. Values 0x3B and above map to "none". The writer uses the reverse table, which the game fills at startup. The names come from CommonLibSF's `FormType` enum, which uses the same engine numbers.
@@ -209,7 +265,7 @@ There are slot `[9]` records, one after another, from slot `[4]` to exactly slot
 6. If flag bit 4 (0x10): **VSVAL string count**. If absent, 0.
 7. If flag bit 5 (0x20): **VSVAL data size**. If absent, 0.
 8. The **references**: reference-count refids, 3 bytes each `[code 0x141863E00]`.
-9. The **string indexes**: string-count u16 values `[code 0x141863E00]`. They point into the save's string table, which is held in global data type 0.
+9. The **string indexes**: string-count u16 values `[code 0x141863E00]`. They point into the save's string table, whose position global data type 0 holds (see "After the type directory").
 10. The **data**: data-size bytes. For save version 153 the data is stored as is. The loader has a decompression path, but the version-153 header has no field for an uncompressed size `[code 0x141864B20]`.
 
 Other flag bits:
@@ -276,10 +332,10 @@ An angle the save leaves out is 0. After the block, a record with flag bit 3 or 
 
 ## Not in this file
 
-- Global data entries (left out of public 0.1). One lead, not checked: the loader treats global data type 0 as the string table and type 2 as the form-ID remap table, and neither has the usual length field `[code 0x141824020]`. That would explain the odd "length" seen for type 0 on 2026-10-21.
+- What the global data entries hold, beyond their layout and the owners named above.
 - The data inside records of other types (ships, inventories), and of placed objects beyond the position block.
-- The data after the type directory.
+- The 8 bytes of the slot `[1]` section, and the meaning of the procedural instance keys.
 
 ## Credits
 
-GhidraSQL v0.0.8 (Elias Bachaalany) was used read-only to query the Ghidra project. Engine form-type names: CommonLibSF. Container and header field names: StarfieldSaveTool (insomnious). VSVAL and refid scheme for the older games: UESP.
+GhidraSQL v0.0.8 (Elias Bachaalany) was used read-only to query the Ghidra project. Engine form-type names and the name of extra data type 0xEF: CommonLibSF. Container and header field names: StarfieldSaveTool (insomnious). VSVAL and refid scheme for the older games: UESP.

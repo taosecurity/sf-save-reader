@@ -143,7 +143,7 @@ The format is written up in [FORMAT.md](FORMAT.md), with where each fact came fr
 | `records <save> [--type N] [--plugin NAME] [--limit N] [--data [DIR]] [--lang CODE] [--json]` | Change records, numbered from 0. `--plugin` keeps one plugin's records; `--type 8` keeps quests. |
 | `quests <save> [--data [DIR]] [--lang CODE] [--filter TEXT] [--details] [--json]` | Quest state. `--details` adds the stage list (`*` = done) and objective states. |
 | `positions <save> [--plugin NAME] [--filter TEXT] [--limit N] [--data [DIR]] [--placed] [--lang CODE] [--json]` | Where the save holds each placed object and actor that moved or changed: x, y, z, angles (degrees) and cell. `--placed` (needs `--data`) adds where the plugin places it and the distance. |
-| `size <save> [--top N] [--json]` | What takes the space in the save: each section with its share and what it holds, and the change records by type and by plugin, split into forms that changed and objects the game created during play. Each list keeps its N biggest rows (default 10, `--top 0` keeps all) and sums the rest. The change records need version 153; older saves get the sections only. |
+| `size <save> [--top N] [--json]` | What takes the space in the save: each section with its share and what it holds, the global data entries by type, the string table and the procedural instance table, and the change records by type and by plugin, split into forms that changed and objects the game created during play. Each list keeps its N biggest rows (default 10, `--top 0` keeps all) and sums the rest. The global data, the tables at the end and the change records need version 153; older saves get the sections only. |
 | `compare <a.sfs> <b.sfs>` | Header fields, plugins and sections that differ between two saves. |
 | `extract <save> <out.bin>` | Writes the decompressed save data to a new file (it never overwrites a file, and it refuses the same names as `--log`). |
 
@@ -184,7 +184,7 @@ Limits of `positions`: `--placed` reads overrides only from plugins that are in 
 
 ### `size`: what makes a save big
 
-`size` adds up what `dump` and `walk` already read. This run is on a save of a level-61 character with 62 plugins (lines marked `...` were left out):
+`size` adds up the parts of the save by size, and reads the change records as `walk` does. This run is on a save of a level-61 character with 62 plugins (lines marked `...` were left out):
 
 ```
 > sf-save-reader size "Save44_....sfs" --top 3 --redact
@@ -192,11 +192,32 @@ File            (redacted)
 On disk         4,783,200 bytes (compressed)
 Unpacked        11,625,464 bytes, save version 153, 62 plugins
 Sections (bytes unpacked, share of the unpacked save)
-  header+plugins         5,269   0.0%  the save header (character, place, play time) and the plugin list
+  header+plugins                   5,269   0.0%  the save header (character, place, play time) and the plugin list
+  location table                     100   0.0%  where each section starts
+  global data 1                  934,862   8.0%  engine state, types 0 to 16 (listed below)
   ...
-  change forms       7,157,901  61.6%  everything the game changed or created during play (the change records)
-  global data 3      1,609,352  13.8%  probably mostly script (Papyrus) data, as in Fallout 4; not decoded
+  change forms                 7,157,901  61.6%  everything the game changed or created during play (the change records)
+  global data 3                1,609,352  13.8%  engine state, types 1000 to 1009, with the script (Papyrus) data (listed below)
   ...
+  string table                    37,027   0.3%  the strings that change records and global data point to by number
+  procedural instance table    1,609,504  13.8%  keeps objects the game placed by procedure on the same FormID when their place is generated again; probably
+Global data by entry type (top 3 by bytes in each table)
+         bytes  type  what it holds
+  global data 1: 17 entries, 934,862 bytes
+       662,988     5  instanced forms database (one record per generated object instance)
+       124,060     6  galaxy storage (stars and planets)
+       109,285     7  planet manager
+        38,529        (14 more types)
+  ...
+  global data 3: 9 entries, 1,609,352 bytes
+     1,603,143  1001  script (Papyrus) data
+         3,138  1000  process lists, second part
+         1,547  1007  type 1007
+         1,524        (6 more types)
+String table    1,573 strings, 37,027 bytes
+Procedural instance table  124,717 references, 1,609,504 bytes
+  It probably keeps objects the game placed by procedure on the same FormID when their place is generated again.
+  Highest FormID in it: FF03B7A8, 5.8% of the way through the range the game gives created objects (FF000800 to FF3FFFFF)
 Change records  57,397 records, 7,157,901 bytes
   changed          21,937 records    2,968,957 bytes  41.5%  forms from plugins that changed during play
   created          35,460 records    4,188,944 bytes  58.5%  objects the game created during play (form IDs FF...)
@@ -210,7 +231,13 @@ By type (top 3 by bytes)
 
 The record bytes count each record whole (its header, its reference and string lists, and its data), so they add up to the change forms section; `size` warns if they don't. Two more lists follow. "By plugin, changed forms" says which plugins' forms the save holds changes for. "Created objects by the plugins they point to" is a hint at which mod made the objects created during play: such an object has no plugin of its own, so the list counts the plugins named in its references (usually the base object it was made from, and also its cell and keywords). One record can point to several plugins, so those rows overlap.
 
-What the sections hold: the change records are read, and the meanings of the other sections come from their place in the save. "Global data 3" is probably mostly script (Papyrus) data, by analogy with Fallout 4; sf-save-reader doesn't decode it. Created objects are usually the biggest part of a big save: in our saves they made up 58% of the change records of a 4.8 MB save and 76% of a 46 MB one.
+What the sections hold: the change records are read, and the meanings of the other sections come from the game's save code (FORMAT.md). The three global data tables are walked entry by entry and listed by entry type, with a plain name where the type is known. What the entries hold isn't decoded.
+
+The last section, which `dump` and `compare` call "table 3", is split into the slot [1] section, the type directory, the string table and the procedural instance table. That last table holds a key for every object the game placed by procedure and gave a FormID, so it grows as more places are generated. "Highest FormID" shows how far those objects reach into the range of FormIDs the game gives created objects (FF000800 to FF3FFFFF, about 4.2 million). In one of our saves, the table took 43% of a 38 MB unpacked save and reached 38% of that range.
+
+Created objects are usually the biggest part of the change records: in our saves they made up 58% of the change records of a 4.8 MB save and 76% of a 46 MB one.
+
+For an older save, `size` shows the sections only. If the global data or the tables at the end don't read exactly to where the next part starts, `size` says so in a warning (exit code 1) and shows "table 3" whole.
 
 ### `dump --json --no-records`: the header only
 
@@ -306,7 +333,7 @@ var game = new GameData(@"C:\...\Starfield\Data") { Log = Console.Error.WriteLin
 ## Limits
 
 - Read-only: it opens saves for reading only, shared, and writes only the files you name (`--log`, `extract`).
-- It doesn't read global data, inventories, ships or the other record data inside a save (see FORMAT.md, "Not in this file").
+- It doesn't decode what the global data entries hold (`size` only measures them by type), nor inventories, ships or the other record data inside a save (see FORMAT.md, "Not in this file").
 - Change records and quests: save version 153 only (above).
 - It doesn't run the game's scripts, so "running" may still be "starting" for a quest that just began (FORMAT.md, "Quest state").
 - `dump --json` on a damaged version-153 save prints the header and plugin list with `body` null and a warning in `save.Warnings`, and ends with exit code 1.

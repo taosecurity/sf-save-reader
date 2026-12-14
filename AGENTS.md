@@ -65,9 +65,9 @@ Steam saves are in `%USERPROFILE%\Documents\My Games\Starfield\Saves`. Quote eve
 11. Where the save holds moved objects and actors (x, y, z, angles in degrees, cell); `--placed` adds the plugin's own position and the distance (needs `--data`):
     `sf-save-reader positions "<save.sfs>" --data --placed --plugin "<Plugin.esm>"`
     Example output line (made-up save): `00000812 Starfield.esm:812 ... x 1.50  y -2.25  z 10.00  angles x - y - z 90.0  cell 00000800 Starfield.esm:800`
-12. What makes a save big: each section with its share, and the change records by type and by plugin, split into forms that changed and objects created during play (`--top N` rows per list, default 10, 0 = all; `--json` for the data):
+12. What makes a save big: each section with its share, the global data entries by type (type 5 is the instanced forms database, type 1001 the script (Papyrus) data), the string table, the procedural instance table (references, highest FormID and its share of the created-FormID range), and the change records by type and by plugin, split into forms that changed and objects created during play (`--top N` rows per list, default 10, 0 = all; `--json` for the data, with the keys `sections`, `globalData`, `stringTable`, `proceduralInstances` and `changeRecords`):
     `sf-save-reader size "<save.sfs>"`
-    "Created objects by the plugins they point to" is a hint at which mod made them (rows overlap). "Global data 3" is probably mostly script (Papyrus) data; it isn't decoded.
+    "Created objects by the plugins they point to" is a hint at which mod made them (rows overlap). Global data entries are sized by type, not decoded. If the global data or the end of the save doesn't read exactly, a warning says so (exit 1) and the last section is shown whole as "table 3".
 
 ## 6. Inputs and outputs
 
@@ -94,7 +94,7 @@ No log file unless asked for. `--verbose` writes `[verbose]` lines to stderr; `-
 1. It never changes, moves or locks a save, and never uploads anything. It doesn't use the network.
 2. Change records and quests are read for save version 153 (Starfield 1.16.244) only. Older saves: `dump` works (header and plugin list) and `size` shows the sections; `walk`, `records`, `quests` and `positions` exit 3. Newer save versions are refused by `dump`, `walk`, `records`, `quests`, `positions`, `size` and `compare` (`extract` only unpacks the container).
 3. A quest with no done stage has no current stage (`stage -` in text, `"stage": null` in JSON).
-4. It doesn't decode global data, inventories, ships or other record contents.
+4. It doesn't decode what global data entries, inventories, ships or other record contents hold (`size` only measures global data entries by type).
 5. Under Mod Organizer 2, run it from MO2 so `--data` sees the mods' plugins (README).
 6. The format description is [FORMAT.md](FORMAT.md). Don't add facts to it from guesses.
 7. `dump --json` on a damaged version-153 save prints the header and plugin list with `body` null and a warning in `save.Warnings` (exit 1).

@@ -16,6 +16,31 @@ sealed class FakeSave
     public List<byte[]> Records = [];
     /// <summary>Added to the true slot [5] value, to test the end check.</summary>
     public int Slot5Shift;
+    /// <summary>Write the global data entries and the tail (string table and procedural instance table) as the game
+    /// does. False gives the older made-up layout: empty global data and 16 bytes after the type directory.</summary>
+    public bool Tables = true;
+
+    /// <summary>The procedural instance table's FormID runs (first FormID, length) when <see cref="Tables"/> is set.</summary>
+    public List<(uint First, uint Count)> ProceduralRuns = [(0xFF000800, 2), (0xFF000A00, 1)];
+
+    /// <summary>The made-up global data entries: (table 1, 2 or 3, the entry's bytes). Types 0 and 2 get their
+    /// file positions filled in when the tail is written.</summary>
+    static readonly (int Table, byte[] Bytes)[] Entries =
+    [
+        (1, new Writer().U32(0).U32(0).ToArray()),                                                   // where the string table starts
+        (1, new Writer().U32(1).Vsval(2).U16(0).U16(1).U32(3).Bytes([1, 2, 3]).ToArray()),            // string list, then length
+        (1, new Writer().U32(2).U32(0).ToArray()),                                                   // where the procedural table starts
+        (1, new Writer().U32(5).U32(10).Bytes(new byte[10]).ToArray()),                              // length and data
+        (2, new Writer().U32(100).U32(2).Bytes([7, 7]).ToArray()),
+        (2, new Writer().U32(101).Vsval(0).U32(0).ToArray()),                                        // an empty string list
+        (3, new Writer().U32(1000).Vsval(1).U16(1).U32(4).Bytes([9, 9, 9, 9]).ToArray()),
+        (3, new Writer().U32(1001).U32(20).Bytes(new byte[20]).ToArray()),
+        (3, new Writer().U32(1009).ToArray()),                                                       // the type word alone
+    ];
+
+    /// <summary>The made-up global data entry bytes of one table, for the tests' expected sizes.</summary>
+    public static IEnumerable<(uint Type, int Bytes)> EntriesOf(int table) =>
+        Entries.Where(e => e.Table == table).Select(e => (BitConverter.ToUInt32(e.Bytes, 0), e.Bytes.Length));
 
     public byte[] Build()
     {
@@ -38,11 +63,27 @@ sealed class FakeSave
         long table = w.Length;
         for (int i = 0; i < 25; i++) w.U32(0);
         var slots = new uint[25];
-        slots[2] = (uint)w.Length; // global data 1, empty
-        slots[3] = (uint)w.Length; // global data 2, empty
+        long stringSlot = 0, procSlot = 0;
+        void Table(int n)
+        {
+            if (!Tables) return;
+            foreach (var (t, bytes) in Entries.Where(e => e.Table == n))
+            {
+                uint type = BitConverter.ToUInt32(bytes, 0);
+                if (type == 0) stringSlot = w.Length + 4;
+                if (type == 2) procSlot = w.Length + 4;
+                w.Bytes(bytes);
+                slots[5 + n]++;                       // slots [6], [7], [8]: entries in global data 1, 2, 3
+            }
+        }
+        slots[2] = (uint)w.Length; // global data 1
+        Table(1);
+        slots[3] = (uint)w.Length; // global data 2
+        Table(2);
         slots[4] = (uint)w.Length;
         foreach (var r in Records) w.Bytes(r);
         slots[5] = (uint)(w.Length + Slot5Shift);
+        Table(3);
         slots[0] = (uint)w.Length;
         w.U32((uint)FormIds.Count); foreach (var id in FormIds) w.U32(id);
         slots[1] = (uint)w.Length;
@@ -51,10 +92,31 @@ sealed class FakeSave
         w.Vsval((uint)Groups.Count);
         foreach (var (type, count) in Groups) { w.U8(type); w.Vsval(count); }
         slots[9] = (uint)Records.Count;
-        w.Bytes(new byte[16]); // trailing data the reader doesn't describe
+        long stringAt = 0, procAt = 0;
+        if (Tables)
+        {
+            stringAt = w.Length;                      // the string table: u16 count, then u16 length and bytes
+            w.U16(2).Str("ab").Str("cde");
+            procAt = w.Length;                        // the procedural instance table
+            uint n = (uint)ProceduralRuns.Sum(x => x.Count);
+            w.U32(0xFF000800).U32(0xFF000900).U32(n);
+            for (int b = 0; b < 3; b++)
+            {
+                w.U32(4 + 4 * n).U32(n);
+                for (int i = 0; i < n; i++) w.U32((uint)(b * 100 + i));
+            }
+            w.U32((uint)(4 + 8 * ProceduralRuns.Count)).U32((uint)ProceduralRuns.Count);
+            foreach (var (first, count) in ProceduralRuns) w.U32(first).U32(count);
+        }
+        else w.Bytes(new byte[16]); // trailing data the reader doesn't describe
 
         var d = w.ToArray();
         for (int i = 0; i < 25; i++) BitConverter.GetBytes(slots[i]).CopyTo(d, table + 4 * i);
+        if (Tables)
+        {
+            BitConverter.GetBytes((uint)stringAt).CopyTo(d, stringSlot);
+            BitConverter.GetBytes((uint)procAt).CopyTo(d, procSlot);
+        }
         return d;
     }
 

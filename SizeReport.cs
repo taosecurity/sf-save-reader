@@ -23,9 +23,25 @@ public sealed record SizeRecords(
     IReadOnlyList<SizePluginRow> ByPlugin, SizeRest? ByPluginRest,
     IReadOnlyList<SizePluginRow> CreatedPointsTo, SizeRest? CreatedPointsToRest);
 
+/// <summary>One global data entry type: its number, a plain name and its bytes (type word included).</summary>
+public sealed record SizeGlobalEntry(uint Type, string Name, long Bytes);
+
+/// <summary>One global data table (global data 1, 2 or 3): its entries by bytes, the biggest first.</summary>
+public sealed record SizeGlobalTable(string Section, long Offset, long Bytes, int Entries,
+                                     IReadOnlyList<SizeGlobalEntry> ByType, SizeRest? ByTypeRest);
+
+/// <summary>The save string table: how many strings and the bytes it takes.</summary>
+public sealed record SizeStringTable(long Offset, long Bytes, int Strings);
+
+/// <summary>The procedural instance table: how many references it keys, its bytes, the highest FormID in its runs and
+/// that FormID's share (percent) of the created-FormID range FF000800 to FF3FFFFF.</summary>
+public sealed record SizeProcedural(long Offset, long Bytes, long References, long Runs, long FormIdsInRuns,
+                                    string? HighestFormId, double? RangeShare, string HeaderFirst, string HeaderSecond);
+
 /// <summary>
-/// What takes the space in a save: the size on disk and unpacked, each section, and the change records by type and by
-/// plugin. It only adds up what <see cref="SaveGame"/> and <see cref="SaveBody"/> already read; nothing new is decoded.
+/// What takes the space in a save: the size on disk and unpacked, each section, the global data entries by type, the
+/// parts after the form-ID array, and the change records by type and by plugin. Entries are counted by type and size;
+/// what they hold isn't decoded.
 /// </summary>
 public sealed class SizeReport
 {
@@ -38,24 +54,58 @@ public sealed class SizeReport
     public IReadOnlyList<SizeSection> Sections { get; init; } = [];
     /// <summary>Null when the change records weren't read (another save version, or a damaged body).</summary>
     public SizeRecords? ChangeRecords { get; init; }
+    /// <summary>Global data 1, 2 and 3 by entry type; null when they weren't walked (another save version, or a
+    /// table that didn't read to its end).</summary>
+    public IReadOnlyList<SizeGlobalTable>? GlobalData { get; init; }
+    /// <summary>Null when the tail wasn't read; then the sections end with "table 3".</summary>
+    public SizeStringTable? StringTable { get; init; }
+    public SizeProcedural? ProceduralInstances { get; init; }
     /// <summary>Whether the sections add up to the unpacked size, and the change records to their section.</summary>
     public bool SectionsAddUp { get; init; }
     public bool? RecordsAddUp { get; init; }
     public List<string> Warnings { get; } = [];
 
-    /// <summary>What each section holds, in plain words. "Probably" marks a meaning taken from Fallout 4's layout
-    /// (FORMAT.md, "Not in this file"), not from this game's code.</summary>
-    public static string Meaning(string section) => section switch
+    /// <summary>What each section holds, in plain words. <paramref name="walked"/> says whether the global data and
+    /// the tail were walked (save version 153); without that, "probably" marks a meaning taken from Fallout 4's layout.</summary>
+    public static string Meaning(string section, bool walked = false) => section switch
     {
         "header+plugins" => "the save header (character, place, play time) and the plugin list",
         "location table" => "where each section starts",
-        "global data 1" => "engine state tables; not decoded",
-        "global data 2" => "more engine state tables; not decoded",
+        "global data 1" => walked ? "engine state, types 0 to 16 (listed below)" : "engine state tables; not decoded",
+        "global data 2" => walked ? "more engine state, types 100 to 124 (listed below)" : "more engine state tables; not decoded",
         "change forms" => "everything the game changed or created during play (the change records)",
-        "global data 3" => "probably mostly script (Papyrus) data, as in Fallout 4; not decoded",
+        "global data 3" => walked ? "engine state, types 1000 to 1009, with the script (Papyrus) data (listed below)"
+                                  : "probably mostly script (Papyrus) data, as in Fallout 4; not decoded",
         "form ID array" => "the form IDs that the change records point to",
         "table 3" => "the record type list and data this reader doesn't decode",
+        "slot [1] section" => "a small section after the form ID array; not decoded",
+        "type directory" => "the record type of each run of change records",
+        "string table" => "the strings that change records and global data point to by number",
+        "procedural instance table" => ProceduralMeaning,
         _ => "",
+    };
+
+    /// <summary>What the procedural instance table is for (FORMAT.md: a strong guess from the code that writes it).</summary>
+    public const string ProceduralMeaning =
+        "keeps objects the game placed by procedure on the same FormID when their place is generated again; probably";
+
+    /// <summary>Plain names of the global data entry types that FORMAT.md names; others are "type N".</summary>
+    public static string GlobalTypeName(uint type) => type switch
+    {
+        0 => "where the string table starts",
+        1 => "misc stats",
+        2 => "where the procedural instance table starts",
+        4 => "galaxy component data",
+        5 => "instanced forms database (one record per generated object instance)",
+        6 => "galaxy storage (stars and planets)",
+        7 => "planet manager",
+        8 => "global variables",
+        15 => "input enable layers",
+        100 => "process lists",
+        113 => "menu topic manager",
+        1000 => "process lists, second part",
+        1001 => "script (Papyrus) data",
+        _ => $"type {type}",
     };
 
     /// <summary>Save form types (FORMAT.md, "Save form types"): the record each type number stands for.</summary>
@@ -79,12 +129,34 @@ public sealed class SizeReport
     public static SizeReport Build(SfsContainer c, SaveGame g, SaveBody? body, int top)
     {
         long unpacked = c.Inner.LongLength;
-        var sections = g.Sections.Select(s => new SizeSection(s.Name, s.Offset, s.Size,
-            unpacked == 0 ? 0 : Math.Round(100.0 * s.Size / unpacked, 2), Meaning(s.Name))).ToList();
+        var warnings = new List<string>();
+        // The global data entries and the parts after the form-ID array (save version 153). A part that doesn't end
+        // where the next one starts is a warning, and the report falls back to the sections alone.
+        SaveTables? tables = null;
+        try { tables = SaveTables.Read(c.Inner, g); }
+        catch (InvalidDataException e)
+        {
+            warnings.Add($"the global data and the end of the save can't be walked ({e.Message}); only the sections are shown for them");
+        }
+        var parts = g.Sections.Select(s => (s.Name, s.Offset, s.Size)).ToList();
+        if (tables != null)
+        {
+            // Split "table 3" (slot [1] to the end) into its four parts.
+            int i = parts.FindIndex(s => s.Name == "table 3");
+            parts.RemoveAt(i);
+            parts.InsertRange(i,
+            [
+                ("slot [1] section", tables.SlotOneOffset, tables.SlotOneSize),
+                ("type directory", tables.TypeDirectoryOffset, tables.TypeDirectorySize),
+                ("string table", tables.StringTable.Offset, tables.StringTable.Size),
+                ("procedural instance table", tables.ProceduralTable.Offset, tables.ProceduralTable.Size),
+            ]);
+        }
+        var sections = parts.Select(s => new SizeSection(s.Name, s.Offset, s.Size,
+            unpacked == 0 ? 0 : Math.Round(100.0 * s.Size / unpacked, 2), Meaning(s.Name, tables != null))).ToList();
         long sectionSum = sections.Sum(s => s.Size);
         SizeRecords? records = body == null ? null : Records(body, top);
         bool? recordsAddUp = null;
-        var warnings = new List<string>();
         if (sectionSum != unpacked)
             warnings.Add($"the sections add up to {sectionSum:N0} bytes, but the unpacked save is {unpacked:N0} bytes");
         if (records != null)
@@ -99,6 +171,10 @@ public sealed class SizeReport
         {
             FileSize = c.FileSize, UnpackedSize = unpacked, SaveVersion = g.SaveVersion, Plugins = g.Plugins.Count,
             Sections = sections, ChangeRecords = records, SectionsAddUp = sectionSum == unpacked, RecordsAddUp = recordsAddUp,
+            GlobalData = tables == null ? null : Global(g, tables, top),
+            StringTable = tables == null ? null
+                : new SizeStringTable(tables.StringTable.Offset, tables.StringTable.Size, tables.StringTable.Count),
+            ProceduralInstances = tables == null ? null : Procedural(tables.ProceduralTable),
         };
         report.Warnings.AddRange(warnings);
         return report;
@@ -152,6 +228,29 @@ public sealed class SizeReport
         return new SizeRecords(recs.Count, size.Sum(), new SizeCount(changedN, changedB), new SizeCount(createdN, createdB),
                                typeTop, typeRest, pluginTop, pluginRest, pointTop, pointRest);
     }
+
+    static List<SizeGlobalTable> Global(SaveGame g, SaveTables tables, int top)
+    {
+        var list = new List<SizeGlobalTable>();
+        for (int i = 0; i < tables.GlobalData.Count; i++)
+        {
+            string name = $"global data {i + 1}";
+            var entries = tables.GlobalData[i];
+            // Bytes by type (a type appears once per table in every save we've seen; a repeat is summed).
+            var rows = entries.GroupBy(e => e.Type)
+                .Select(x => new SizeGlobalEntry(x.Key, GlobalTypeName(x.Key), x.Sum(e => e.Size)))
+                .OrderByDescending(x => x.Bytes).ThenBy(x => x.Type).ToList();
+            var (kept, rest) = Cut(rows, top, x => (1L, x.Bytes));
+            var s = g.Sections.Single(x => x.Name == name);
+            list.Add(new SizeGlobalTable(name, s.Offset, s.Size, entries.Count, kept, rest));
+        }
+        return list;
+    }
+
+    static SizeProcedural Procedural(ProceduralTableInfo p) => new(
+        p.Offset, p.Size, p.References, p.Runs, p.FormIdsInRuns,
+        p.HighestFormId is uint h ? $"{h:X8}" : null, SaveTables.RangeShare(p.HighestFormId),
+        $"{p.HeaderFirst:X8}", $"{p.HeaderSecond:X8}");
 
     static List<SizePluginRow> Rows(Dictionary<string, long[]> d) =>
         d.OrderByDescending(x => x.Value[1]).ThenBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
