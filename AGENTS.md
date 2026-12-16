@@ -11,7 +11,7 @@ Don't use it to edit or repair a save: it never writes to a save.
 ## 2. Prerequisites
 
 1. Windows 10 or 11 (Linux works for the commands; `--data auto` then checks `~/.steam/steam` only).
-2. To run the release zip: the .NET 9 runtime or later. To build from source: the .NET SDK 9.0 or later (tested with 10.0.404, building for net9.0) and Git. Check with `dotnet --version`.
+2. To run the release zip: the .NET 10 runtime (a newer .NET alone doesn't run it). To build from source: the .NET SDK 10.0 or later (tested with 10.0.405, building for net10.0) and Git. Check with `dotnet --version`.
 3. For names (`--data`): an installed copy of Starfield (Steam or Game Pass).
 
 ## 3. Install
@@ -26,7 +26,7 @@ cd sf-save-reader
 dotnet build -c Release
 ```
 
-The program is then `bin\Release\net9.0\sf-save-reader.exe`. The commands below call it `sf-save-reader`; use the full path, or add the folder to PATH.
+The program is then `bin\Release\net10.0\sf-save-reader.exe`. The commands below call it `sf-save-reader`; use the full path, or add the folder to PATH.
 
 ## 4. Prove the install works
 

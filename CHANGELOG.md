@@ -10,6 +10,7 @@
 - `size` checks its own sums: the parts must add up to the unpacked save, each global data table must end where the next section starts, and the change records must add up to the change forms section. A mismatch is a warning (exit code 1). On our saves every check passes, and the created-object counts match those of the walk.
 - Older saves get the sections only. A damaged save of version 153 gets the sections with a warning (exit code 1). If the global data or the end of the save doesn't read exactly, the end of the save is shown whole as "table 3", with a warning.
 - FORMAT.md describes the global data entry layout (types 0 and 2 hold a file position, types 1, 3, 101, 102 and 1000 have a list of string indexes before their length, and type 1009 is the type alone), the string table and the procedural instance table.
+- The program now runs on .NET 10 instead of .NET 9, whose support from Microsoft ended on 2026-11-10. Install the ".NET Runtime 10" if it says .NET is missing. Earlier versions said a newer .NET would also run them; that was wrong, and 0.3.0 needs .NET 9 itself.
 
 ### Example
 

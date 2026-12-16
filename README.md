@@ -101,9 +101,9 @@ Quest records   597
 3. Open the `sf-save-reader-<version>` folder inside it in File Explorer, click the address bar at the top, type `cmd` and press Enter. A Command Prompt window opens in that folder, ready for the commands in this README.
 4. Run `sf-save-reader --version`. It should print the version number.
 
-The program needs the .NET 9 runtime (or a newer .NET). If it says .NET is missing, install the ".NET Runtime 9" from [dot.net](https://dotnet.microsoft.com/download/dotnet/9.0). The SHA-256 checksum of each zip is in the `.zip.sha256` file next to it on the Releases page; check it with `certutil -hashfile sf-save-reader-<version>.zip SHA256` if you like.
+The program needs the .NET 10 runtime; a newer .NET alone doesn't run it. If it says .NET is missing, install the ".NET Runtime 10" from [dot.net](https://dotnet.microsoft.com/download/dotnet/10.0). The SHA-256 checksum of each zip is in the `.zip.sha256` file next to it on the Releases page; check it with `certutil -hashfile sf-save-reader-<version>.zip SHA256` if you like.
 
-**From source (for developers):** you need Git and the .NET SDK 9 or later.
+**From source (for developers):** you need Git and the .NET SDK 10 or later.
 
 ```
 git clone https://github.com/taosecurity/sf-save-reader
@@ -111,7 +111,7 @@ cd sf-save-reader
 dotnet build -c Release
 ```
 
-The program is then `bin\Release\net9.0\sf-save-reader.exe`.
+The program is then `bin\Release\net10.0\sf-save-reader.exe`.
 
 ## Words used here
 

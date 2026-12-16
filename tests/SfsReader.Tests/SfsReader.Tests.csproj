@@ -3,7 +3,7 @@
   <!-- Fragment tests: every input is a made-up byte fragment built in the test itself. No real saves, and no bytes
        cut from real saves, ever go in this folder. -->
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
