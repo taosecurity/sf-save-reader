@@ -203,6 +203,8 @@ int Run()
                 }
                 if (noRecords) Log("--no-records: header and plugin list only (change records not read)");
                 else if (!SaveBody.SupportedSaveVersions.Contains(g.SaveVersion)) Log($"save version {g.SaveVersion}: header and plugin list only (no change records)");
+                // A header float that isn't a number (NaN, infinity) is written as a string ("NaN"), as positions
+                // does, rather than stopping the output.
                 var node = JsonSerializer.SerializeToNode(new
                 {
                     schemaVersion = SchemaVersion, tool,
@@ -212,7 +214,7 @@ int Run()
                         formIds = body.FormIds.Length, typeGroups = body.TypeGroups, changeFormsEnd = body.ChangeFormsEnd,
                         warnings = body.Warnings, records = body.Records.Select(RecordJson),
                     },
-                })!;
+                }, new JsonSerializerOptions { NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals })!;
                 if (redact) node["save"]!["PlayerName"] = "(redacted)";
                 rawOut.WriteLine(node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
                 return g.Warnings.Count + (body?.Warnings.Count ?? 0) == 0 ? 0 : 1;

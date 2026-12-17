@@ -16,6 +16,8 @@ sealed class FakeSave
     public List<byte[]> Records = [];
     /// <summary>Added to the true slot [5] value, to test the end check.</summary>
     public int Slot5Shift;
+    /// <summary>The header's experience float (a damaged save can hold NaN or infinity here).</summary>
+    public float Experience = 10;
     /// <summary>Write the global data entries and the tail (string table and procedural instance table) as the game
     /// does. False gives the older made-up layout: empty global data and 16 bytes after the type directory.</summary>
     public bool Tables = true;
@@ -49,7 +51,7 @@ sealed class FakeSave
         var header = new Writer();
         header.U32(27); header.U8(SaveVersion); header.U32(7); header.Str(Player); header.U32(3);
         header.Str("Nowhere"); header.Str("0d.1h.2m.0 days.1 hours.2 minutes"); header.Str("Human"); header.U16(1);
-        header.F32(10); header.F32(100); header.U64(0x01DB000000000000);
+        header.F32(Experience); header.F32(100); header.U64(0x01DB000000000000);
         w.U32((uint)header.Length); w.Bytes(header.ToArray());
         w.U8(SaveVersion); w.Str("9.9.9.0"); w.Str("9.9.9.0");
 

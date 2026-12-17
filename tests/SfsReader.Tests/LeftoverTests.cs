@@ -204,6 +204,26 @@ public class LeftoverTests(Xunit.Abstractions.ITestOutputHelper output)
         finally { Directory.Delete(folder, true); }
     }
 
+    // ---- 0.3.0 leftovers (fixed in 0.4.0) ----
+
+    [Fact]
+    public void Dump_json_writes_a_header_float_that_is_not_a_number()
+    {
+        var save = PositionTests.Save();
+        save.Experience = float.NaN;
+        string path = ToolRunner.WriteSfs(save.Build());
+        try
+        {
+            // Before: System.Text.Json refused NaN, so dump --json stopped with an error and wrote nothing.
+            var (code, text, _) = ToolRunner.Run(output, "dump", path, "--json", "--no-records");
+            Assert.Equal(0, code);
+            using var doc = JsonDocument.Parse(text);
+            Assert.Equal("NaN", doc.RootElement.GetProperty("save").GetProperty("Experience").GetString());
+            Assert.Equal(100, doc.RootElement.GetProperty("save").GetProperty("ExperienceRequired").GetSingle());
+        }
+        finally { File.Delete(path); }
+    }
+
     // ---- escapes ----
 
     [Fact]
