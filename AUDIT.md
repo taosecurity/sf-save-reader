@@ -2,6 +2,13 @@
 
 Backfilled on 2026-12-04 from our review notes; each review ran on the date in its heading.
 
+## Release review of 0.4.0 (2026-12-17)
+
+- Both reviews covered the whole release diff, `e5a47c0..be1d540` (public main against the reviewed commit).
+- `/code-review high` took 6 rounds. Rounds 1 to 5 each found 1 blocking finding, and each was fixed with a test before the next round: round 1 and round 2 found that the "a guess" note on `positions --placed` could name a plugin that could not win (fixed in e17723e and 3f0bfa5), round 3 found that the order within a kind was read from current plugin headers instead of the save's own grouping (8885b65), and rounds 4 and 5 found that `--redact` still showed the output name of `extract` in the log, first in the command line and then when the command was typed in another letter case (a18d381 and be1d540). Round 6 was clean on be1d540.
+- `/security-review` round 1 was clean on be1d540, with no finding.
+- Round 6's one finding, the cap of 8 times the file size on a claimed unpacked size, was judged not blocking: real saves run 1.7 to 3.4 times, and none is near 8. It stays as it is.
+
 ## Release review of 0.3.0 (2026-12-11)
 
 - Both reviews covered the whole release diff, `v0.2.0..350a6ab` against public main `4a71031` (9 commits), run as headless sessions with ToolReviews\run_reviews.py: `/code-review high` and `/security-review`, 10 passes each (passes 2 to 7 saw a wrong base because the review clone's origin/HEAD followed `git pull`; passes 8 to 10 are on the exact range and have the receipts).
