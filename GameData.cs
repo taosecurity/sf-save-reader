@@ -56,9 +56,9 @@ public sealed class GameData(string dataDir, string language = "en")
         e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or OverflowException
             or IndexOutOfRangeException;
 
-    /// <summary>The save's plugins in load order (names, as in the save's plugin list). Needed by
-    /// <see cref="ResolveOverrides"/> only; null = unknown.</summary>
-    public IReadOnlyList<string>? LoadOrder { get; set; }
+    /// <summary>The save's plugins in load order: each name and the kind the save files it under (full, light or
+    /// medium), as in the save's plugin list. Needed by <see cref="ResolveOverrides"/> only; null = unknown.</summary>
+    public IReadOnlyList<(string Name, string Kind)>? LoadOrder { get; set; }
 
     /// <summary>Whether the folder holds a file with this name, in any spelling (for checks before a GameData exists,
     /// such as "does this folder hold Starfield.esm").</summary>
@@ -487,10 +487,9 @@ public sealed class GameData(string dataDir, string language = "en")
         var origins = targets.Keys.Select(k => k.Plugin).ToHashSet();
         var winners = new Dictionary<(string, uint), List<(string Plugin, Placement Where)>>();   // every overrider of a reference, in list order
         var masterSets = new Dictionary<string, HashSet<string>>();
-        var kinds = new Dictionary<string, string>();   // full, light or medium, from each plugin's header flags
         var clock = System.Diagnostics.Stopwatch.StartNew();
         int scanned = 0;
-        foreach (string p in order)
+        foreach (var (p, _) in order)
         {
             if (!HasPlugin(p)) continue;
             // An override lists the plugin it overrides as a master, which also means it loads after it. (The save's
@@ -499,11 +498,9 @@ public sealed class GameData(string dataDir, string language = "en")
             HashSet<string> mine;
             try
             {
-                var header = ReadHeader(PluginPath(p));
-                var masters = header.Masters.Select(m => m.ToLowerInvariant()).ToHashSet();
+                var masters = ReadHeader(PluginPath(p)).Masters.Select(m => m.ToLowerInvariant()).ToHashSet();
                 mine = origins.Where(masters.Contains).ToHashSet();
                 masterSets[p.ToLowerInvariant()] = masters;
-                kinds[p.ToLowerInvariant()] = PluginKind(header.Flags);
             }
             catch (Exception e) when (IsDamage(e))
             {
@@ -522,13 +519,13 @@ public sealed class GameData(string dataDir, string language = "en")
             }
         }
         // The save's list groups full, light and medium plugins, so it orders plugins only within a kind: each plugin
-        // loads after the one of its own kind listed before it, and after its masters.
+        // loads after the one of its own kind listed before it, and after its masters. The kind is the save's own, not
+        // the plugin's header now: a plugin made light or medium since the save is still in the save's full group.
         var prevSameKind = new Dictionary<string, string>();
         var lastOfKind = new Dictionary<string, string>();
-        foreach (string p in order)
+        foreach (var (p, kind) in order)
         {
             string k = p.ToLowerInvariant();
-            if (!kinds.TryGetValue(k, out var kind)) continue;
             if (lastOfKind.TryGetValue(kind, out var prev) && prev != k) prevSameKind[k] = prev;
             lastOfKind[kind] = k;
         }

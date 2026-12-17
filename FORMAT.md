@@ -28,6 +28,7 @@ The file is a `BCPS` container holding the save data in zlib chunks `[file]`, `[
 | 0x38 | u32 | alignment: 16 |
 | 0x44 | 4 bytes | compression tag `ZIP ` (zlib) |
 
+- sf-save-reader refuses a file whose total size at 0x20 is more than 8 times the file's own size (real saves unpack to 1.7 to 3.4 times their size), before it reserves any memory.
 - The chunk-size table holds one u32 per chunk: the chunk's compressed size. The number of chunks is the total size divided by the chunk size, rounded up.
 - Each chunk is a zlib stream that decompresses to 256 KB (the last one to whatever is left). The next chunk starts at the next 16-byte boundary after the previous one ends.
 - **Stored chunks.** A chunk whose size in the table equals its full uncompressed size (256 KB, or what is left for the last one) and which isn't a zlib stream is stored as is: copy it straight into the save data `[file]`. The game does this when zlib can't make the chunk smaller, which happens for data that is already compressed inside the save. Seen in 4 of 1,010 archive saves (all large version-153 saves from one playthrough, 27 or 28 stored chunks each, all inside the last large section). Checks: no zlib chunk in the archive is full size; the stored chunks hold random-looking data (8.00 bits per byte); with them copied, each save rebuilds to exactly the size at 0x20 and the header, plugin list and section table read without warnings. A full-size chunk is tried as zlib only when its first two bytes are a valid zlib header (RFC 1950), and falls back to stored if that fails.
@@ -267,7 +268,6 @@ There are slot `[9]` records, one after another, from slot `[4]` to exactly slot
 8. The **references**: reference-count refids, 3 bytes each `[code 0x141863E00]`.
 9. The **string indexes**: string-count u16 values `[code 0x141863E00]`. They point into the save's string table, whose position global data type 0 holds (see "After the type directory").
 10. The **data**: data-size bytes. For save version 153 the data is stored as is. The loader has a decompression path, but the version-153 header has no field for an uncompressed size `[code 0x141864B20]`.
-    sf-save-reader refuses a file whose header claims more than 8 times the file's own size of save data (real saves unpack to 1.7 to 3.4 times their size), before it reserves any memory.
 
 Other flag bits:
 

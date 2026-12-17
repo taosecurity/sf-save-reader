@@ -49,6 +49,8 @@ public class ClaimedSizeTests(Xunit.Abstractions.ITestOutputHelper output)
             Assert.StartsWith("the container claims", e.Message);
             Assert.Contains("2,000,000,000 bytes", e.Message);
             Assert.Contains("100-byte file", e.Message);
+            // The ratio is not rounded into the text: a claim of 8.3 times read "8 times ... the limit is 8".
+            Assert.Contains("more than 8 times its size", e.Message);
         });
     }
 

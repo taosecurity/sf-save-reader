@@ -364,13 +364,18 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         Plugin("MoverB.esp", 0x0, ["Starfield.esm"], Group("CELL", Record("REFR", 0x00000901, Sub("DATA", Floats(20, 0, 0, 0, 0, 0)), compress: true)));
     }
 
+    /// <summary>A save's plugin list for <see cref="GameData.LoadOrder"/>: "light:" or "medium:" before a name files it
+    /// under that kind, as the save does; any other name is full.</summary>
+    static List<(string Name, string Kind)> Order(params string[] names) =>
+        names.Select(n => n.Split(':') is [var kind, var name] ? (name, kind) : (n, "full")).ToList();
+
     [Fact]
     public void The_winning_override_in_the_load_order_gives_the_placed_position()
     {
         OverridePlugins();
         var forms = new[] { Ref("Starfield.esm", 0x901), Ref("Starfield.esm", 0x902) };
 
-        var gd = new GameData(dir) { LoadOrder = ["Starfield.esm", "MoverA.esp", "MoverB.esp"] };
+        var gd = new GameData(dir) { LoadOrder = Order("Starfield.esm", "MoverA.esp", "MoverB.esp") };
         gd.LoadMany(forms);
         Assert.Equal(1f, gd.Get(forms[0])!.Placed!.X);   // before ResolveOverrides: the plugin's own position
         gd.ResolveOverrides(forms);
@@ -380,12 +385,12 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         Assert.Equal("", gd.Get(forms[1])!.PlacedFrom);
 
         // The other order: MoverA loads last and wins; a plugin that isn't in the load order is ignored.
-        gd = new GameData(dir) { LoadOrder = ["Starfield.esm", "MoverB.esp", "MoverA.esp"] };
+        gd = new GameData(dir) { LoadOrder = Order("Starfield.esm", "MoverB.esp", "MoverA.esp") };
         gd.LoadMany(forms);
         gd.ResolveOverrides(forms);
         Assert.Equal(10f, gd.Get(forms[0])!.Placed!.X);
         Assert.Equal("MoverA.esp", gd.Get(forms[0])!.PlacedFrom);
-        gd = new GameData(dir) { LoadOrder = ["Starfield.esm", "MoverA.esp"] };
+        gd = new GameData(dir) { LoadOrder = Order("Starfield.esm", "MoverA.esp") };
         gd.LoadMany(forms);
         gd.ResolveOverrides(forms);
         Assert.Equal(10f, gd.Get(forms[0])!.Placed!.X);
@@ -405,7 +410,7 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         // listing the master is what makes a plugin an override.
         OverridePlugins();
         var forms = new[] { Ref("Starfield.esm", 0x901) };
-        var gd = new GameData(dir) { LoadOrder = ["MoverA.esp", "Starfield.esm"] };
+        var gd = new GameData(dir) { LoadOrder = Order("MoverA.esp", "Starfield.esm") };
         gd.LoadMany(forms);
         gd.ResolveOverrides(forms);
         Assert.Equal(10f, gd.Get(forms[0])!.Placed!.X);
@@ -420,18 +425,18 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         OverridePlugins();
         Plugin("MoverC.esp", 0x0, ["Starfield.esm", "MoverA.esp"], Group("CELL", Record("REFR", 0x00000901, Sub("DATA", Floats(30, 0, 0, 0, 0, 0)))));
         var forms = new[] { Ref("Starfield.esm", 0x901) };
-        var gd = new GameData(dir) { LoadOrder = ["MoverC.esp", "Starfield.esm", "MoverA.esp"] };
+        var gd = new GameData(dir) { LoadOrder = Order("MoverC.esp", "Starfield.esm", "MoverA.esp") };
         gd.LoadMany(forms);
         gd.ResolveOverrides(forms);
         Assert.Equal(30f, gd.Get(forms[0])!.Placed!.X);
         Assert.Equal("MoverC.esp", gd.Get(forms[0])!.PlacedFrom);
 
         // Three overriders: B (unrelated, listed last) doesn't beat C, which depends on A; and A is beaten by C.
-        gd = new GameData(dir) { LoadOrder = ["MoverC.esp", "Starfield.esm", "MoverA.esp", "MoverB.esp"] };
+        gd = new GameData(dir) { LoadOrder = Order("MoverC.esp", "Starfield.esm", "MoverA.esp", "MoverB.esp") };
         gd.LoadMany(forms);
         gd.ResolveOverrides(forms);
         Assert.Equal("MoverB.esp", gd.Get(forms[0])!.PlacedFrom);   // B and C are unrelated: the later in the list wins
-        gd = new GameData(dir) { LoadOrder = ["MoverB.esp", "MoverC.esp", "Starfield.esm", "MoverA.esp"] };
+        gd = new GameData(dir) { LoadOrder = Order("MoverB.esp", "MoverC.esp", "Starfield.esm", "MoverA.esp") };
         gd.LoadMany(forms);
         gd.ResolveOverrides(forms);
         Assert.Equal("MoverC.esp", gd.Get(forms[0])!.PlacedFrom);   // A is last in the list but C lists it as a master
@@ -439,7 +444,7 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         // A dependency through a plugin that overrides nothing: D lists C, C lists A. A is last in the list; D wins.
         Plugin("MoverD.esp", 0x0, ["Starfield.esm", "MoverE.esp"], Group("CELL", Record("REFR", 0x00000901, Sub("DATA", Floats(40, 0, 0, 0, 0, 0)))));
         Plugin("MoverE.esp", 0x0, ["Starfield.esm", "MoverA.esp"], Group("MISC", Record("MISC", 0x00000950, Sub("EDID", Z("Unrelated")))));
-        gd = new GameData(dir) { LoadOrder = ["MoverD.esp", "MoverE.esp", "Starfield.esm", "MoverA.esp"] };
+        gd = new GameData(dir) { LoadOrder = Order("MoverD.esp", "MoverE.esp", "Starfield.esm", "MoverA.esp") };
         gd.LoadMany(forms);
         gd.ResolveOverrides(forms);
         Assert.Equal("MoverD.esp", gd.Get(forms[0])!.PlacedFrom);
@@ -474,7 +479,7 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         OverridePlugins();
         Plugin("MoverL.esm", 0x100, ["Starfield.esm"], Group("CELL", Record("REFR", 0x00000901, Sub("DATA", Floats(50, 0, 0, 0, 0, 0)))));
         var forms = new[] { Ref("Starfield.esm", 0x901) };
-        var gd = new GameData(dir) { LoadOrder = ["Starfield.esm", "MoverA.esp", "MoverB.esp", "MoverL.esm"] };
+        var gd = new GameData(dir) { LoadOrder = Order("Starfield.esm", "MoverA.esp", "MoverB.esp", "light:MoverL.esm") };
         gd.LoadMany(forms);
         gd.ResolveOverrides(forms);
         Assert.Equal("MoverL.esm", gd.Get(forms[0])!.PlacedFrom);
@@ -482,7 +487,7 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         Assert.Equal(["MoverB.esp"], gd.Get(forms[0])!.PlacedMayAlsoWin);
 
         // Two unrelated full overriders: the save's list orders them, so the winner is certain.
-        gd = new GameData(dir) { LoadOrder = ["Starfield.esm", "MoverA.esp", "MoverB.esp"] };
+        gd = new GameData(dir) { LoadOrder = Order("Starfield.esm", "MoverA.esp", "MoverB.esp") };
         gd.LoadMany(forms);
         gd.ResolveOverrides(forms);
         Assert.Equal("MoverB.esp", gd.Get(forms[0])!.PlacedFrom);
@@ -490,7 +495,7 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
 
         // A full patch that lists the light plugin as a master wins for certain.
         Plugin("MoverP.esp", 0x0, ["Starfield.esm", "MoverL.esm"], Group("CELL", Record("REFR", 0x00000901, Sub("DATA", Floats(60, 0, 0, 0, 0, 0)))));
-        gd = new GameData(dir) { LoadOrder = ["Starfield.esm", "MoverP.esp", "MoverL.esm"] };
+        gd = new GameData(dir) { LoadOrder = Order("Starfield.esm", "MoverP.esp", "light:MoverL.esm") };
         gd.LoadMany(forms);
         gd.ResolveOverrides(forms);
         Assert.Equal("MoverP.esp", gd.Get(forms[0])!.PlacedFrom);
@@ -505,7 +510,7 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         OverridePlugins();
         Plugin("MoverM.esm", 0x400, ["Starfield.esm", "MoverB.esp"], Group("CELL", Record("REFR", 0x00000901, Sub("DATA", Floats(30, 0, 0, 0, 0, 0)))));
         var forms = new[] { Ref("Starfield.esm", 0x901) };
-        var gd = new GameData(dir) { LoadOrder = ["Starfield.esm", "MoverA.esp", "MoverB.esp", "MoverM.esm"] };
+        var gd = new GameData(dir) { LoadOrder = Order("Starfield.esm", "MoverA.esp", "MoverB.esp", "medium:MoverM.esm") };
         gd.LoadMany(forms);
         gd.ResolveOverrides(forms);
         Assert.Equal("MoverM.esm", gd.Get(forms[0])!.PlacedFrom);
@@ -514,18 +519,42 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         // The same through a master that doesn't override the reference: MoverN.esm needs MoverC.esp, listed after A.
         Plugin("MoverC.esp", 0x0, ["Starfield.esm"], Group("MISC", Record("MISC", 0x00000950, Sub("EDID", Z("Unrelated")))));
         Plugin("MoverN.esm", 0x400, ["Starfield.esm", "MoverC.esp"], Group("CELL", Record("REFR", 0x00000901, Sub("DATA", Floats(40, 0, 0, 0, 0, 0)))));
-        gd = new GameData(dir) { LoadOrder = ["Starfield.esm", "MoverA.esp", "MoverC.esp", "MoverN.esm"] };
+        gd = new GameData(dir) { LoadOrder = Order("Starfield.esm", "MoverA.esp", "MoverC.esp", "medium:MoverN.esm") };
         gd.LoadMany(forms);
         gd.ResolveOverrides(forms);
         Assert.Equal("MoverN.esm", gd.Get(forms[0])!.PlacedFrom);
         Assert.Empty(gd.Get(forms[0])!.PlacedMayAlsoWin);
 
         // With C listed before A, that link says nothing about A, so the choice stays a guess.
-        gd = new GameData(dir) { LoadOrder = ["Starfield.esm", "MoverC.esp", "MoverA.esp", "MoverN.esm"] };
+        gd = new GameData(dir) { LoadOrder = Order("Starfield.esm", "MoverC.esp", "MoverA.esp", "medium:MoverN.esm") };
         gd.LoadMany(forms);
         gd.ResolveOverrides(forms);
         Assert.Equal("MoverN.esm", gd.Get(forms[0])!.PlacedFrom);
         Assert.Equal(["MoverA.esp"], gd.Get(forms[0])!.PlacedMayAlsoWin);
+    }
+
+    [Fact]
+    public void A_plugin_made_light_since_the_save_is_ordered_by_the_save_kind()
+    {
+        // MoverX.esp is light now, but the save files it under full, so the save's list doesn't order it against the
+        // light MoverL.esm: the choice is a guess. Before: X was chained before L by its header kind, and L was shown
+        // as the certain winner.
+        OverridePlugins();
+        Plugin("MoverX.esp", 0x100, ["Starfield.esm"], Group("CELL", Record("REFR", 0x00000901, Sub("DATA", Floats(70, 0, 0, 0, 0, 0)))));
+        Plugin("MoverL.esm", 0x100, ["Starfield.esm"], Group("CELL", Record("REFR", 0x00000901, Sub("DATA", Floats(50, 0, 0, 0, 0, 0)))));
+        var forms = new[] { Ref("Starfield.esm", 0x901) };
+        var gd = new GameData(dir) { LoadOrder = Order("Starfield.esm", "MoverX.esp", "light:MoverL.esm") };
+        gd.LoadMany(forms);
+        gd.ResolveOverrides(forms);
+        Assert.Equal("MoverL.esm", gd.Get(forms[0])!.PlacedFrom);
+        Assert.Equal(["MoverX.esp"], gd.Get(forms[0])!.PlacedMayAlsoWin);
+
+        // Filed under light in the save, X is listed before L in the same group, so L wins for certain.
+        gd = new GameData(dir) { LoadOrder = Order("Starfield.esm", "light:MoverX.esp", "light:MoverL.esm") };
+        gd.LoadMany(forms);
+        gd.ResolveOverrides(forms);
+        Assert.Equal("MoverL.esm", gd.Get(forms[0])!.PlacedFrom);
+        Assert.Empty(gd.Get(forms[0])!.PlacedMayAlsoWin);
     }
 
     [Fact]

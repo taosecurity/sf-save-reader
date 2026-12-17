@@ -67,7 +67,7 @@ public sealed class SfsContainer
         if (usize > MaxRatio * (ulong)data.LongLength)
             throw new InvalidDataException(
                 $"the container claims {usize:N0} bytes of save data from a {data.LongLength:N0}-byte file, " +
-                $"{(double)usize / data.LongLength:N0} times its size (real saves unpack to under 3.5 times; the limit is {MaxRatio})");
+                $"more than {MaxRatio} times its size, the most this reader accepts (real saves unpack to under 3.5 times)");
         if (usize == 0 || usize > (ulong)Array.MaxLength)
             throw new InvalidDataException($"the container says the save data is {usize:N0} bytes, which this reader can't hold");
         int count = (int)((usize + chunk - 1) / chunk);

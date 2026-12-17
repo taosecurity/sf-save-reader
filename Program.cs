@@ -341,7 +341,7 @@ int Run()
                 game.LoadMany(toLoad.Select(r => r.Form).Concat(toLoad.Where(r => r.References.Count > 0).Select(r => r.References[0])));
                 if (placedToo)
                 {
-                    game.LoadOrder = g.Plugins.Select(pl => pl.Name).ToList();
+                    game.LoadOrder = g.Plugins.Select(pl => (pl.Name, pl.Kind)).ToList();
                     game.ResolveOverrides(toLoad.Select(r => r.Form));
                 }
             }
