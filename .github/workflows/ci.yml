@@ -24,8 +24,8 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: "10.0.x"
       - name: Tests
@@ -72,12 +72,15 @@ jobs:
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [test]
-    runs-on: ubuntu-latest
+    runs-on: windows-latest   # a Windows runner, so the exe carries its version details (Properties > Details)
+    defaults:
+      run:
+        shell: bash
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: "10.0.x"
       - name: Build the Windows zip and its checksum
@@ -93,7 +96,8 @@ jobs:
             cp "pub/$f" "stage/$top/"
           done
           cp README.md AGENTS.md LICENSE FORMAT.md PRIVACY.md "stage/$top/"
-          (cd stage && zip -r -X "../dist/$top.zip" "$top")
+          # Git Bash on the Windows runner has no zip: python's zipfile makes it (same folder, same files)
+          (cd stage && python -c "import sys,os,zipfile; z=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED); [z.write(os.path.join(d,f)) for d,_,fs in sorted(os.walk(sys.argv[2])) for f in sorted(fs)]; z.close()" "../dist/$top.zip" "$top")
           (cd dist && sha256sum "$top.zip" > "$top.zip.sha256")
       - name: Check the checksums
         working-directory: dist
