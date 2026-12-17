@@ -224,8 +224,10 @@ public class LeftoverTests(Xunit.Abstractions.ITestOutputHelper output)
         finally { File.Delete(path); }
     }
 
-    [Fact]
-    public void Extract_with_redact_hides_the_output_name()
+    [Theory]
+    [InlineData("extract")]
+    [InlineData("Extract")] // commands are read in any case, so the log check must be too
+    public void Extract_with_redact_hides_the_output_name(string command)
     {
         string path = ToolRunner.WriteSfs(PositionTests.Save().Build());
         string target = Path.Combine(Path.GetTempPath(), $"sfsreader-test-Test-Pilot-{Guid.NewGuid():N}.bin");
@@ -234,12 +236,12 @@ public class LeftoverTests(Xunit.Abstractions.ITestOutputHelper output)
         {
             // Before: "wrote N bytes to <the output path>", which often holds the save's name.
             // And the log's "command:" line named the output, since it didn't exist yet and isn't a .sfs.
-            var (code, text, err) = ToolRunner.Run(output, "extract", path, target, "--redact", "--verbose", "--log", log);
+            var (code, text, err) = ToolRunner.Run(output, command, path, target, "--redact", "--verbose", "--log", log);
             Assert.Equal(0, code);
             Assert.True(File.Exists(target));
             Assert.Contains("bytes to (file)", text);
             string logText = File.ReadAllText(log);
-            Assert.Contains("command: extract (save) (save)", logText);
+            Assert.Contains($"command: {command} (save) (save)", logText);
             Assert.DoesNotContain("Test-Pilot", text + err + logText);
         }
         finally { File.Delete(path); File.Delete(target); File.Delete(log); }

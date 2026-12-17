@@ -119,7 +119,7 @@ Log($"{tool} on .NET {Environment.Version}, {System.Runtime.InteropServices.Runt
 // (a .sfs name, or any argument that is an existing file) is hidden wherever it could appear.
 // extract's output file doesn't exist yet when the command is logged, and its name is often the save's.
 bool IsFileArg(string a, int i) => i > 0 && !a.StartsWith("--")
-    && (a.EndsWith(".sfs", StringComparison.OrdinalIgnoreCase) || File.Exists(a) || (i == 2 && args[0] == "extract"));
+    && (a.EndsWith(".sfs", StringComparison.OrdinalIgnoreCase) || File.Exists(a) || (i == 2 && args[0].Equals("extract", StringComparison.OrdinalIgnoreCase)));
 string Scrub(string text)
 {
     if (!redact) return text;
