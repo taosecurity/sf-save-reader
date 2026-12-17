@@ -39,6 +39,7 @@
 - A file whose header claims more than 8 times its own size of save data is refused before anything is allocated (exit code 3). The error names the claimed size and the file size, and the fix line says the file is not a Starfield save, or a damaged one. Before, a 100-byte made-up file that claimed 2 GB made the reader reserve 2 GB. Real saves unpack to 1.7 to 3.4 times their size.
 - `dump --json` no longer stops when a header float (experience or experience required) isn't a number: it writes `"NaN"` or `"Infinity"` as a string there, as `positions --json` already does. Before, it printed an error and no JSON.
 - `extract --redact` says `wrote N bytes to (file)` instead of naming the output file, which often carries the save's name. Before, it printed the output path.
+- A character outside the basic plane that should be escaped (for example the invisible tag characters U+E0001 to U+E007F) is now escaped even when its two halves reach the output in separate writes. Before, each half was checked alone and the character went out as it was.
 
 ## 0.3.0 (2026-12-10)
 

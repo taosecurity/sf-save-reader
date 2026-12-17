@@ -253,4 +253,23 @@ public class LeftoverTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal("lone \uD83D end", SafeText.OneLine("lone \uD83D end"));       // a lone surrogate has no category to escape
         Assert.Equal("x\\n\\ty", SafeText.OneLine("x\n\ty"));
     }
+
+    [Fact]
+    public void A_surrogate_pair_split_across_writes_is_escaped_as_one_code_point()
+    {
+        // Before: Write(char) looked at each half alone (category Surrogate, not Format), so a tag character written
+        // char by char, or split between two writes, went out unescaped.
+        static string Through(Action<SafeText.Writer> write)
+        {
+            var sw = new StringWriter();
+            using (var w = new SafeText.Writer(sw)) write(w);
+            return sw.ToString();
+        }
+        Assert.Equal("a\\U000e0001b", Through(w => { w.Write('a'); w.Write('\uDB40'); w.Write('\uDC01'); w.Write('b'); }));
+        Assert.Equal("x\\U000e0041y", Through(w => { w.Write("x\uDB40"); w.Write("\uDC41y"); }));
+        Assert.Equal("p\\U000e0001" + Environment.NewLine, Through(w => { w.Write("p\uDB40"); w.WriteLine("\uDC01"); }));
+        Assert.Equal("grin \U0001F600", Through(w => { w.Write("grin "); w.Write('\uD83D'); w.Write('\uDE00'); }));
+        Assert.Equal("lone \uD83Dz", Through(w => { w.Write("lone "); w.Write('\uD83D'); w.Write('z'); }));   // kept, as OneLine does
+        Assert.Equal("end \uD83D", Through(w => { w.Write("end "); w.Write('\uD83D'); }));                       // written at the end
+    }
 }

@@ -48,25 +48,43 @@ public static class SafeText
     }
 
     /// <summary>A writer that escapes everything written to it with <see cref="OneLine"/>; only its own WriteLine
-    /// ends a line. The command line puts one in front of the console's output and error streams and the log file.</summary>
+    /// ends a line. The command line puts one in front of the console's output and error streams and the log file.
+    /// A write that ends in the first half of a surrogate pair keeps that half until the next write, so a pair split
+    /// between two writes (char by char, or at a StringBuilder chunk edge) is checked as one code point.</summary>
     public sealed class Writer(TextWriter inner) : TextWriter
     {
+        char? pending;
+
         public override Encoding Encoding => inner.Encoding;
         public override IFormatProvider FormatProvider => inner.FormatProvider;
-        public override void Write(char value)
+
+        /// <summary>The held half (if any) in front of <paramref name="value"/>.</summary>
+        string Take(string? value)
         {
-            if (IsRaw(value)) inner.Write(OneLine(value.ToString()));
-            else inner.Write(value);
+            if (pending is not char high) return value ?? "";
+            pending = null;
+            return high + (value ?? "");
         }
-        public override void Write(string? value) => inner.Write(OneLine(value));
+
+        public override void Write(char value) => Write(value.ToString());
+        public override void Write(string? value)
+        {
+            string s = Take(value);
+            if (s.Length > 0 && char.IsHighSurrogate(s[^1])) { pending = s[^1]; s = s[..^1]; }
+            if (s.Length > 0) inner.Write(OneLine(s));
+        }
         public override void Write(char[] buffer, int index, int count) => Write(new string(buffer, index, count));
-        public override void WriteLine() => inner.WriteLine();
-        public override void WriteLine(string? value) => inner.WriteLine(OneLine(value));
-        public override void Flush() => inner.Flush();
+        public override void WriteLine() => inner.WriteLine(OneLine(Take(null)));
+        public override void WriteLine(string? value) => inner.WriteLine(OneLine(Take(value)));
+        public override void Flush() => inner.Flush();   // a held half stays held: the next write may complete it
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) inner.Dispose();
+            if (disposing)
+            {
+                if (pending != null) inner.Write(OneLine(Take(null)));
+                inner.Dispose();
+            }
             base.Dispose(disposing);
         }
     }
