@@ -16,7 +16,12 @@ namespace SfsReader;
 /// otherwise the name of the later plugin whose override of the reference wins in the load order
 /// (<see cref="GameData.ResolveOverrides"/>).</param>
 public sealed record PluginRecord(string Plugin, uint LocalId, uint FileFormId, string Signature, string EditorId, string Name,
-                                  string BasePlugin = "", uint BaseLocalId = 0, Placement? Placed = null, string PlacedFrom = "");
+                                  string BasePlugin = "", uint BaseLocalId = 0, Placement? Placed = null, string PlacedFrom = "")
+{
+    /// <summary>Other overriders that may win instead of <see cref="PlacedFrom"/>: unrelated to it and of another kind
+    /// (full, light or medium), so the save's plugin list can't order them. Empty when the winner is certain.</summary>
+    public IReadOnlyList<string> PlacedMayAlsoWin { get; init; } = [];
+}
 
 /// <summary>A placed reference's position and rotation in its plugin: the DATA subrecord, six little-endian floats
 /// (x, y, z, then the x, y and z angles in radians; public plugin docs: UESP, xEdit).</summary>
@@ -482,6 +487,7 @@ public sealed class GameData(string dataDir, string language = "en")
         var origins = targets.Keys.Select(k => k.Plugin).ToHashSet();
         var winners = new Dictionary<(string, uint), List<(string Plugin, Placement Where)>>();   // every overrider of a reference, in list order
         var masterSets = new Dictionary<string, HashSet<string>>();
+        var kinds = new Dictionary<string, string>();   // full, light or medium, from each plugin's header flags
         var clock = System.Diagnostics.Stopwatch.StartNew();
         int scanned = 0;
         foreach (string p in order)
@@ -493,9 +499,11 @@ public sealed class GameData(string dataDir, string language = "en")
             HashSet<string> mine;
             try
             {
-                var masters = ReadHeader(PluginPath(p)).Masters.Select(m => m.ToLowerInvariant()).ToHashSet();
+                var header = ReadHeader(PluginPath(p));
+                var masters = header.Masters.Select(m => m.ToLowerInvariant()).ToHashSet();
                 mine = origins.Where(masters.Contains).ToHashSet();
                 masterSets[p.ToLowerInvariant()] = masters;
+                kinds[p.ToLowerInvariant()] = PluginKind(header.Flags);
             }
             catch (Exception e) when (IsDamage(e))
             {
@@ -516,11 +524,15 @@ public sealed class GameData(string dataDir, string language = "en")
         foreach (var (key, list) in winners)
         {
             // A plugin that another overrider lists as a master loses to it, whatever their places in the save's list
-            // (the list groups full, light and medium plugins); of the rest the last in the list wins.
+            // (the list groups full, light and medium plugins); of the rest the last in the list wins. That is certain
+            // only among plugins of the same kind: the list doesn't say how the kinds interleave, so the others of
+            // another kind may win instead and are named with the winner.
             var left = list.Where(c => !list.Any(d => DependsOn(d.Plugin.ToLowerInvariant(), c.Plugin.ToLowerInvariant(), masterSets))).ToList();
             var w = (left.Count > 0 ? left : list)[^1];
+            string KindIn(string plugin) => kinds.GetValueOrDefault(plugin.ToLowerInvariant(), "full");
+            var rivals = left.Where(c => KindIn(c.Plugin) != KindIn(w.Plugin)).Select(c => c.Plugin).ToList();
             var r = targets[key];
-            asked[r.Plugin][r.LocalId] = r with { Placed = w.Where, PlacedFrom = w.Plugin };
+            asked[r.Plugin][r.LocalId] = r with { Placed = w.Where, PlacedFrom = w.Plugin, PlacedMayAlsoWin = rivals };
         }
         Log?.Invoke($"overrides: {scanned} plugin(s) read, {winners.Count} of {targets.Count} placed reference(s) overridden, {clock.ElapsedMilliseconds} ms");
     }

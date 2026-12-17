@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.IO.Compression;
 using System.Text;
 
@@ -461,6 +462,62 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
             Assert.Contains(lines, l => l.Contains("placed x       7.00") && !l.Contains("override"));
             (_, text, _) = ToolRunner.Run(output, "positions", path, "--data", dir, "--placed", "--json");
             Assert.Contains("\"placedFrom\": \"Made-Up-Full.esm\"", text);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void Unrelated_overriders_of_different_kinds_mark_the_winner_as_uncertain()
+    {
+        // The save lists full plugins, then light, then medium, and doesn't say how they interleave in the load
+        // order, so between an unrelated full and light overrider the choice is a guess. Before: shown as certain.
+        OverridePlugins();
+        Plugin("MoverL.esm", 0x100, ["Starfield.esm"], Group("CELL", Record("REFR", 0x00000901, Sub("DATA", Floats(50, 0, 0, 0, 0, 0)))));
+        var forms = new[] { Ref("Starfield.esm", 0x901) };
+        var gd = new GameData(dir) { LoadOrder = ["Starfield.esm", "MoverA.esp", "MoverB.esp", "MoverL.esm"] };
+        gd.LoadMany(forms);
+        gd.ResolveOverrides(forms);
+        Assert.Equal("MoverL.esm", gd.Get(forms[0])!.PlacedFrom);
+        Assert.Equal(["MoverA.esp", "MoverB.esp"], gd.Get(forms[0])!.PlacedMayAlsoWin);
+
+        // Two unrelated full overriders: the save's list orders them, so the winner is certain.
+        gd = new GameData(dir) { LoadOrder = ["Starfield.esm", "MoverA.esp", "MoverB.esp"] };
+        gd.LoadMany(forms);
+        gd.ResolveOverrides(forms);
+        Assert.Equal("MoverB.esp", gd.Get(forms[0])!.PlacedFrom);
+        Assert.Empty(gd.Get(forms[0])!.PlacedMayAlsoWin);
+
+        // A full patch that lists the light plugin as a master wins for certain.
+        Plugin("MoverP.esp", 0x0, ["Starfield.esm", "MoverL.esm"], Group("CELL", Record("REFR", 0x00000901, Sub("DATA", Floats(60, 0, 0, 0, 0, 0)))));
+        gd = new GameData(dir) { LoadOrder = ["Starfield.esm", "MoverP.esp", "MoverL.esm"] };
+        gd.LoadMany(forms);
+        gd.ResolveOverrides(forms);
+        Assert.Equal("MoverP.esp", gd.Get(forms[0])!.PlacedFrom);
+        Assert.Empty(gd.Get(forms[0])!.PlacedMayAlsoWin);
+    }
+
+    [Fact]
+    public void Positions_placed_says_when_the_override_is_a_guess()
+    {
+        OverridePlugins();   // the made-up save lists Starfield.esm, Made-Up-Full.esm, then the light MadeUpLight0.esm
+        Plugin("Made-Up-Full.esm", 0x0, ["Starfield.esm"], Group("CELL", Record("REFR", 0x00000812, Sub("DATA", Floats(100, 0, 0, 0, 0, 0)))));
+        Plugin("MadeUpLight0.esm", 0x100, ["Starfield.esm"], Group("CELL", Record("REFR", 0x00000812, Sub("DATA", Floats(200, 0, 0, 0, 0, 0)))));
+        Plugin("Starfield.esm", 0x1, [], Group("CELL", Record("REFR", 0x00000812, Sub("DATA", Floats(1.5f, -2.25f, 10, 0, 0, 0))),
+                                                     Record("REFR", 0x00000814, Sub("DATA", Floats(7, 8, 9, 0, 0, 0)))));
+        string path = ToolRunner.WriteSfs(PositionTests.Save().Build());
+        try
+        {
+            var (code, text, _) = ToolRunner.Run(output, "positions", path, "--data", dir, "--placed");
+            Assert.Equal(0, code);
+            var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Assert.Contains(lines, l => l.Contains("placed x     200.00") && l.Contains("(override in MadeUpLight0.esm, a guess: Made-Up-Full.esm may win instead)"));
+            Assert.Contains(lines, l => l.Contains("placed x       7.00") && !l.Contains("override"));
+            (_, text, _) = ToolRunner.Run(output, "positions", path, "--data", dir, "--placed", "--json");
+            using var doc = JsonDocument.Parse(text);
+            var rows = doc.RootElement.GetProperty("positions").EnumerateArray().ToList();
+            var guessed = rows.Single(r => r.GetProperty("placedFrom").GetString() == "MadeUpLight0.esm");
+            Assert.Equal("Made-Up-Full.esm", guessed.GetProperty("placedMayAlsoWin").EnumerateArray().Single().GetString());
+            Assert.Equal(0, rows.Single(r => r.GetProperty("placedFrom").GetString() == "Starfield.esm").GetProperty("placedMayAlsoWin").GetArrayLength());
         }
         finally { File.Delete(path); }
     }

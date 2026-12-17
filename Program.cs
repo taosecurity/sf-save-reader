@@ -376,6 +376,8 @@ int Run()
                         },
                         distance = apart,
                         placedFrom = placed == null ? null : placedFrom.Length > 0 ? placedFrom : placedRec!.Plugin,
+                        // Overriders that may win instead (the save doesn't order full, light and medium plugins).
+                        placedMayAlsoWin = placed == null ? null : placedRec!.PlacedMayAlsoWin,
                     });
                 else
                 {
@@ -387,7 +389,9 @@ int Run()
                             ? "    placed: not found (created during play, the plugin isn't in the Data folder, or the form isn't a placed reference)"
                             : $"    placed x {placed.X,10:F2}  y {placed.Y,10:F2}  z {placed.Z,10:F2}  " +
                               $"{AnglesText(placed.AngleX, placed.AngleY, placed.AngleZ)}  apart {apart:F2}" +
-                              (placedFrom.Length > 0 ? $"  (override in {placedFrom})" : ""));
+                              (placedFrom.Length == 0 ? ""
+                               : placedRec!.PlacedMayAlsoWin.Count == 0 ? $"  (override in {placedFrom})"
+                               : $"  (override in {placedFrom}, a guess: {string.Join(" or ", placedRec.PlacedMayAlsoWin)} may win instead)"));
                 }
             }
             if (json)

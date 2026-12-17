@@ -40,6 +40,8 @@
 - `dump --json` no longer stops when a header float (experience or experience required) isn't a number: it writes `"NaN"` or `"Infinity"` as a string there, as `positions --json` already does. Before, it printed an error and no JSON.
 - `extract --redact` says `wrote N bytes to (file)` instead of naming the output file, which often carries the save's name. Before, it printed the output path.
 - A character outside the basic plane that should be escaped (for example the invisible tag characters U+E0001 to U+E007F) is now escaped even when its two halves reach the output in separate writes. Before, each half was checked alone and the character went out as it was.
+- `positions --placed` says when its choice of override is a guess. The save lists full, then light, then medium plugins and doesn't say how they interleave in the load order, so between two unrelated overriders of different kinds the reader can't know which one wins. The line then reads `(override in A.esm, a guess: B.esp may win instead)`, and `--json` lists those plugins in the new key `placedMayAlsoWin` (empty when the choice is certain). Before, a guess was shown as certain.
+- README "Limits" now also names four known limits: BA2 archives whose names differ only in letter case, the time `--placed` can take with many large mods, a plugin record over 256 MB, and the colon refused in output names on every system.
 
 ## 0.3.0 (2026-12-10)
 
