@@ -545,6 +545,8 @@ string Fix(Exception e)
             "this account can't read the file; copy the save to a folder you own and run the reader on the copy",
         IOException when m.StartsWith("output path") => "give extract a new output file name",
         IOException => "close the program that has the file open (the game, an editor), or copy the save first",
+        InvalidDataException when m.StartsWith("the container claims") =>
+            "this file is not a Starfield save, or a damaged one; try another save, or copy it again from the game's Saves folder",
         InvalidDataException when m.Contains("newer than this reader") =>
             "look for a newer sf-save-reader release; this one knows saves up to Starfield 1.16.244",
         InvalidDataException when m.StartsWith("save version") && m.Contains("isn't supported") =>

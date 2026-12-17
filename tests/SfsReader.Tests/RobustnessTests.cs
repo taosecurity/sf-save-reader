@@ -90,7 +90,8 @@ public class RobustnessTests
     public void A_chunk_table_past_the_end_is_refused()
     {
         var file = new Writer();
-        file.Ascii("BCPS").U32(1).U64(0x10000).U64(0).U64(0x100).U64(0x100000).U64(0).U32(0x40000).U32(0).U32(16).U32(0)
+        // 0x800 bytes claimed from a 0x100-byte file: inside the claimed-size cap, so the table check is the one that refuses.
+        file.Ascii("BCPS").U32(1).U64(0x10000).U64(0).U64(0x100).U64(0x800).U64(0).U32(0x40000).U32(0).U32(16).U32(0)
             .U32(0).Ascii("ZIP ");
         file.Bytes(new byte[0x100 - file.Length]);
         WithFile(file.ToArray(), path =>
@@ -104,7 +105,8 @@ public class RobustnessTests
     public void A_cut_off_last_chunk_is_refused()
     {
         var file = new Writer();
-        file.Ascii("BCPS").U32(1).U64(0x48).U64(0).U64(0x100).U64(0x1000).U64(0).U32(0x40000).U32(0).U32(16).U32(0)
+        // 0x800 bytes claimed from a 0x120-byte file: inside the claimed-size cap, so the chunk check is the one that refuses.
+        file.Ascii("BCPS").U32(1).U64(0x48).U64(0).U64(0x100).U64(0x800).U64(0).U32(0x40000).U32(0).U32(16).U32(0)
             .U32(0).Ascii("ZIP ");
         file.U32(0x800);
         file.Bytes(new byte[0x100 - file.Length]);

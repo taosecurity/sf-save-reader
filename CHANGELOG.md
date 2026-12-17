@@ -34,6 +34,10 @@
       changed         187,858 records   20,008,036 bytes  23.8%  forms from plugins that changed during play
       created         529,473 records   64,198,652 bytes  76.2%  objects the game created during play (form IDs FF...)
 
+### Fixes
+
+- A file whose header claims more than 8 times its own size of save data is refused before anything is allocated (exit code 3). The error names the claimed size and the file size, and the fix line says the file is not a Starfield save, or a damaged one. Before, a 100-byte made-up file that claimed 2 GB made the reader reserve 2 GB. Real saves unpack to 1.7 to 3.4 times their size.
+
 ## 0.3.0 (2026-12-10)
 
 ### What's new

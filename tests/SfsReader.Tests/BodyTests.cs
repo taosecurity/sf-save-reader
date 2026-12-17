@@ -270,6 +270,8 @@ public class BodyTests
         var data = new byte[chunk + 64];
         inner.CopyTo(data, 0);
         var rnd = new Random(1234);
+        // Random bytes in the padding keep chunk 0 from packing to under an eighth of the save (the claimed-size cap).
+        rnd.NextBytes(data.AsSpan(chunk - 0x8000, 0x8000));
         var tail = new byte[64];
         rnd.NextBytes(tail);
         tail[0] = 0x00; // not a zlib header

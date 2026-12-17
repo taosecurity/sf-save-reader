@@ -11,6 +11,8 @@ namespace SfsReader;
 public sealed class SfsContainer
 {
     public const string Magic = "BCPS";
+    /// <summary>The most save data a container may claim, as a multiple of the file size (real saves: 1.7 to 3.4).</summary>
+    public const ulong MaxRatio = 8;
 
     public uint Version { get; private init; }
     public ulong ChunkTableOffset { get; private init; }
@@ -60,6 +62,12 @@ public sealed class SfsContainer
         if (chunk == 0 || align == 0)
             throw new InvalidDataException("chunk size or alignment is zero");
 
+        // A claim far bigger than the file is a damaged or made-up header: refuse it before any array is made, so a
+        // tiny file can't make the reader reserve gigabytes. Real saves unpack to 1.7 to 3.4 times their size.
+        if (usize > MaxRatio * (ulong)data.LongLength)
+            throw new InvalidDataException(
+                $"the container claims {usize:N0} bytes of save data from a {data.LongLength:N0}-byte file, " +
+                $"{(double)usize / data.LongLength:N0} times its size (real saves unpack to under 3.5 times; the limit is {MaxRatio})");
         if (usize == 0 || usize > (ulong)Array.MaxLength)
             throw new InvalidDataException($"the container says the save data is {usize:N0} bytes, which this reader can't hold");
         int count = (int)((usize + chunk - 1) / chunk);
