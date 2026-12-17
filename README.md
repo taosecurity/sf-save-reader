@@ -243,7 +243,7 @@ For an older save, `size` shows the sections only. If the global data or the tab
 
 ### `dump --json --no-records`: the header only
 
-`dump --json --no-records` writes the JSON header, container and plugin list without reading any change record, so `body` is `null` (as for an older save). Use it to check a save's plugin list quickly. Without `--json` the option does nothing.
+`dump --json --no-records` writes the JSON header, container and plugin list without reading any change record, so `body` is `null` (as for an older save). Use it to check a save's plugin list quickly. Without `--json` it is a usage error (exit code 2).
 
 ### `compare`: what differs between two saves
 
