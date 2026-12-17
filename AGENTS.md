@@ -16,7 +16,7 @@ Don't use it to edit or repair a save: it never writes to a save.
 
 ## 3. Install
 
-From the release: download `sf-save-reader-<version>.zip` (latest 0.4.0) from https://github.com/taosecurity/sf-save-reader/releases and unzip it into an empty folder. The program is `sf-save-reader.exe` in the `sf-save-reader-<version>` folder inside it. The checksum is in `sf-save-reader-<version>.zip.sha256`.
+From the release: download `sf-save-reader-<version>.zip` (latest 0.4.0; 0.3.0 was the one before) from https://github.com/taosecurity/sf-save-reader/releases and unzip it into an empty folder. The program is `sf-save-reader.exe` in the `sf-save-reader-<version>` folder inside it. The checksum is in `sf-save-reader-<version>.zip.sha256`.
 
 From source:
 

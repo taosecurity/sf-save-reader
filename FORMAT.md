@@ -267,6 +267,7 @@ There are slot `[9]` records, one after another, from slot `[4]` to exactly slot
 8. The **references**: reference-count refids, 3 bytes each `[code 0x141863E00]`.
 9. The **string indexes**: string-count u16 values `[code 0x141863E00]`. They point into the save's string table, whose position global data type 0 holds (see "After the type directory").
 10. The **data**: data-size bytes. For save version 153 the data is stored as is. The loader has a decompression path, but the version-153 header has no field for an uncompressed size `[code 0x141864B20]`.
+    sf-save-reader refuses a file whose header claims more than 8 times the file's own size of save data (real saves unpack to 1.7 to 3.4 times their size), before it reserves any memory.
 
 Other flag bits:
 
