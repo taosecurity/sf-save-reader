@@ -521,18 +521,33 @@ public sealed class GameData(string dataDir, string language = "en")
                 Warn($"{p}: can't read its records for overrides ({e.Message})");
             }
         }
+        // The save's list groups full, light and medium plugins, so it orders plugins only within a kind: each plugin
+        // loads after the one of its own kind listed before it, and after its masters.
+        var prevSameKind = new Dictionary<string, string>();
+        var lastOfKind = new Dictionary<string, string>();
+        foreach (string p in order)
+        {
+            string k = p.ToLowerInvariant();
+            if (!kinds.TryGetValue(k, out var kind)) continue;
+            if (lastOfKind.TryGetValue(kind, out var prev) && prev != k) prevSameKind[k] = prev;
+            lastOfKind[kind] = k;
+        }
+        var known = new Dictionary<(string, string), bool>();
+        bool Before(string a, string b) => known.TryGetValue((a, b), out bool v) ? v : known[(a, b)] = LoadsBefore(a, b, masterSets, prevSameKind);
         foreach (var (key, list) in winners)
         {
-            // A plugin that another overrider lists as a master loses to it, whatever their places in the save's list
-            // (the list groups full, light and medium plugins); of the rest the last in the list wins. That is certain
-            // only among plugins of the same kind: the list doesn't say how the kinds interleave, so the last of each
-            // other kind may win instead and is named with the winner (an earlier one of that kind loses to it).
+            // A plugin that another overrider lists as a master loses to it, whatever their places in the save's list.
+            // Of the rest, one that certainly loads before another (through master lists and the order within a kind)
+            // loses too. One left wins for certain; with more (unrelated plugins of different kinds) the last in the
+            // list is shown and the others are named as possible winners.
             var left = list.Where(c => !list.Any(d => DependsOn(d.Plugin.ToLowerInvariant(), c.Plugin.ToLowerInvariant(), masterSets))).ToList();
-            var w = (left.Count > 0 ? left : list)[^1];
-            string KindIn(string plugin) => kinds.GetValueOrDefault(plugin.ToLowerInvariant(), "full");
-            var rivals = left.Where((c, i) => KindIn(c.Plugin) != KindIn(w.Plugin)
-                                              && !left.Skip(i + 1).Any(d => KindIn(d.Plugin) == KindIn(c.Plugin)))
-                             .Select(c => c.Plugin).ToList();
+            var free = left.Where(c => !left.Any(d =>
+            {
+                string a = c.Plugin.ToLowerInvariant(), b = d.Plugin.ToLowerInvariant();
+                return a != b && Before(a, b) && !Before(b, a);
+            })).ToList();
+            var w = (free.Count > 0 ? free : left.Count > 0 ? left : list)[^1];
+            var rivals = free.Where(c => !c.Plugin.Equals(w.Plugin, StringComparison.OrdinalIgnoreCase)).Select(c => c.Plugin).ToList();
             var r = targets[key];
             asked[r.Plugin][r.LocalId] = r with { Placed = w.Where, PlacedFrom = w.Plugin, PlacedMayAlsoWin = rivals };
         }
@@ -551,6 +566,26 @@ public sealed class GameData(string dataDir, string language = "en")
                 if (m == other) return true;
                 if (seen.Add(m)) todo.Push(m);
             }
+        return false;
+    }
+
+    /// <summary>Whether <paramref name="a"/> certainly loads before <paramref name="b"/>: <paramref name="b"/> reaches it
+    /// through master lists and, within a kind, the plugin listed before it in the save (names in lower case).</summary>
+    static bool LoadsBefore(string a, string b, Dictionary<string, HashSet<string>> masters, Dictionary<string, string> prevSameKind)
+    {
+        var seen = new HashSet<string> { b };
+        var todo = new Stack<string>([b]);
+        while (todo.Count > 0)
+        {
+            string x = todo.Pop();
+            IEnumerable<string> earlier = masters.GetValueOrDefault(x) ?? [];
+            if (prevSameKind.TryGetValue(x, out var prev)) earlier = earlier.Append(prev);
+            foreach (var m in earlier)
+            {
+                if (m == a) return true;
+                if (seen.Add(m)) todo.Push(m);
+            }
+        }
         return false;
     }
 

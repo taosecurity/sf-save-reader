@@ -498,6 +498,37 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
     }
 
     [Fact]
+    public void A_plugin_that_loads_before_the_winner_through_a_master_is_not_named_as_a_guess()
+    {
+        // The medium MoverM.esm lists MoverB.esp as a master, and B is listed after A (both full), so A loads before
+        // M and can't win. Before: "a guess: MoverA.esp may win instead".
+        OverridePlugins();
+        Plugin("MoverM.esm", 0x400, ["Starfield.esm", "MoverB.esp"], Group("CELL", Record("REFR", 0x00000901, Sub("DATA", Floats(30, 0, 0, 0, 0, 0)))));
+        var forms = new[] { Ref("Starfield.esm", 0x901) };
+        var gd = new GameData(dir) { LoadOrder = ["Starfield.esm", "MoverA.esp", "MoverB.esp", "MoverM.esm"] };
+        gd.LoadMany(forms);
+        gd.ResolveOverrides(forms);
+        Assert.Equal("MoverM.esm", gd.Get(forms[0])!.PlacedFrom);
+        Assert.Empty(gd.Get(forms[0])!.PlacedMayAlsoWin);
+
+        // The same through a master that doesn't override the reference: MoverN.esm needs MoverC.esp, listed after A.
+        Plugin("MoverC.esp", 0x0, ["Starfield.esm"], Group("MISC", Record("MISC", 0x00000950, Sub("EDID", Z("Unrelated")))));
+        Plugin("MoverN.esm", 0x400, ["Starfield.esm", "MoverC.esp"], Group("CELL", Record("REFR", 0x00000901, Sub("DATA", Floats(40, 0, 0, 0, 0, 0)))));
+        gd = new GameData(dir) { LoadOrder = ["Starfield.esm", "MoverA.esp", "MoverC.esp", "MoverN.esm"] };
+        gd.LoadMany(forms);
+        gd.ResolveOverrides(forms);
+        Assert.Equal("MoverN.esm", gd.Get(forms[0])!.PlacedFrom);
+        Assert.Empty(gd.Get(forms[0])!.PlacedMayAlsoWin);
+
+        // With C listed before A, that link says nothing about A, so the choice stays a guess.
+        gd = new GameData(dir) { LoadOrder = ["Starfield.esm", "MoverC.esp", "MoverA.esp", "MoverN.esm"] };
+        gd.LoadMany(forms);
+        gd.ResolveOverrides(forms);
+        Assert.Equal("MoverN.esm", gd.Get(forms[0])!.PlacedFrom);
+        Assert.Equal(["MoverA.esp"], gd.Get(forms[0])!.PlacedMayAlsoWin);
+    }
+
+    [Fact]
     public void Positions_placed_says_when_the_override_is_a_guess()
     {
         OverridePlugins();   // the made-up save lists Starfield.esm, Made-Up-Full.esm, then the light MadeUpLight0.esm
