@@ -470,7 +470,8 @@ int Run()
             var c = SfsContainer.Load(args[1]);
             using (var fs = new FileStream(args[2], FileMode.CreateNew, FileAccess.Write))
                 fs.Write(c.Inner);
-            Console.WriteLine($"wrote {c.Inner.LongLength:N0} bytes to {args[2]}");
+            // --redact: the output name is often the save's name, so it is hidden too.
+            Console.WriteLine($"wrote {c.Inner.LongLength:N0} bytes to {(redact ? "(file)" : args[2])}");
             return 0;
         }
         default:

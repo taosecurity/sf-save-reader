@@ -224,6 +224,23 @@ public class LeftoverTests(Xunit.Abstractions.ITestOutputHelper output)
         finally { File.Delete(path); }
     }
 
+    [Fact]
+    public void Extract_with_redact_hides_the_output_name()
+    {
+        string path = ToolRunner.WriteSfs(PositionTests.Save().Build());
+        string target = Path.Combine(Path.GetTempPath(), $"sfsreader-test-Test-Pilot-{Guid.NewGuid():N}.bin");
+        try
+        {
+            // Before: "wrote N bytes to <the output path>", which often holds the save's name.
+            var (code, text, err) = ToolRunner.Run(output, "extract", path, target, "--redact");
+            Assert.Equal(0, code);
+            Assert.True(File.Exists(target));
+            Assert.Contains("bytes to (file)", text);
+            Assert.DoesNotContain("Test-Pilot", text + err);
+        }
+        finally { File.Delete(path); File.Delete(target); }
+    }
+
     // ---- escapes ----
 
     [Fact]
