@@ -525,12 +525,14 @@ public sealed class GameData(string dataDir, string language = "en")
         {
             // A plugin that another overrider lists as a master loses to it, whatever their places in the save's list
             // (the list groups full, light and medium plugins); of the rest the last in the list wins. That is certain
-            // only among plugins of the same kind: the list doesn't say how the kinds interleave, so the others of
-            // another kind may win instead and are named with the winner.
+            // only among plugins of the same kind: the list doesn't say how the kinds interleave, so the last of each
+            // other kind may win instead and is named with the winner (an earlier one of that kind loses to it).
             var left = list.Where(c => !list.Any(d => DependsOn(d.Plugin.ToLowerInvariant(), c.Plugin.ToLowerInvariant(), masterSets))).ToList();
             var w = (left.Count > 0 ? left : list)[^1];
             string KindIn(string plugin) => kinds.GetValueOrDefault(plugin.ToLowerInvariant(), "full");
-            var rivals = left.Where(c => KindIn(c.Plugin) != KindIn(w.Plugin)).Select(c => c.Plugin).ToList();
+            var rivals = left.Where((c, i) => KindIn(c.Plugin) != KindIn(w.Plugin)
+                                              && !left.Skip(i + 1).Any(d => KindIn(d.Plugin) == KindIn(c.Plugin)))
+                             .Select(c => c.Plugin).ToList();
             var r = targets[key];
             asked[r.Plugin][r.LocalId] = r with { Placed = w.Where, PlacedFrom = w.Plugin, PlacedMayAlsoWin = rivals };
         }

@@ -478,7 +478,8 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         gd.LoadMany(forms);
         gd.ResolveOverrides(forms);
         Assert.Equal("MoverL.esm", gd.Get(forms[0])!.PlacedFrom);
-        Assert.Equal(["MoverA.esp", "MoverB.esp"], gd.Get(forms[0])!.PlacedMayAlsoWin);
+        // Only B is named: A and B are both full, and B comes after A in the list, so A can't win. Before: A and B.
+        Assert.Equal(["MoverB.esp"], gd.Get(forms[0])!.PlacedMayAlsoWin);
 
         // Two unrelated full overriders: the save's list orders them, so the winner is certain.
         gd = new GameData(dir) { LoadOrder = ["Starfield.esm", "MoverA.esp", "MoverB.esp"] };
