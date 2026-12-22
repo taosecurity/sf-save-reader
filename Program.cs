@@ -634,6 +634,7 @@ int Run()
             }
             if (Path.GetFullPath(args[2]).Equals(Path.GetFullPath(args[1]), StringComparison.OrdinalIgnoreCase))
                 throw new IOException("output path is the input save");
+            MustExist(args[1]);
             var c = SfsContainer.Load(args[1]);
             writing = true;
             using (var fs = new FileStream(args[2], FileMode.CreateNew, FileAccess.Write))
@@ -649,11 +650,17 @@ int Run()
     }
 }
 
+// Its message doesn't hold the path, as .NET's own does: --redact can't tell that a mistyped name is a save's.
+void MustExist(string path)
+{
+    if (!File.Exists(path))
+        throw new FileNotFoundException($"no such file{(Directory.Exists(path) ? " (it is a folder; give one .sfs file)" : "")}", path);
+}
+
 (SfsContainer, SaveGame) Load(string path)
 {
     current = path;
-    if (!File.Exists(path))
-        throw new FileNotFoundException($"no such file{(Directory.Exists(path) ? " (it is a folder; give one .sfs file)" : "")}", path);
+    MustExist(path);
     var t = clock.ElapsedMilliseconds;
     var (c, g) = SaveFile.Open(path);
     Log($"{(redact ? Hidden(path) : Path.GetFileName(path))}: {c.FileSize:N0} bytes, BCPS v{c.Version}, {c.ChunkSizes.Length} chunks " +

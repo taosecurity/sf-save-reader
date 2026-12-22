@@ -69,6 +69,30 @@ public class LeftoverTests(Xunit.Abstractions.ITestOutputHelper output)
         finally { File.Delete(path); File.Delete(log); }
     }
 
+    // A mistyped save name (no ".sfs", no such file) or a folder: nothing says that it is a save's name.
+    [Theory]
+    [InlineData("extract", false)]
+    [InlineData("extract", true)]
+    [InlineData("dump", false)]
+    [InlineData("dump", true)]
+    public void Redact_hides_a_mistyped_save_name(string command, bool folder)
+    {
+        string name = $"Save1_Secretname{Guid.NewGuid():N}";
+        string path = Path.Combine(Path.GetTempPath(), name);
+        string log = Path.Combine(Path.GetTempPath(), $"sfsreader-test-{Guid.NewGuid():N}.log");
+        if (folder) Directory.CreateDirectory(path);
+        try
+        {
+            string[] files = command == "extract" ? [path, path + ".bin"] : [path];
+            var (code, _, err) = ToolRunner.Run(output, [command, .. files, "--log", log, "--redact"]);
+            string logged = File.ReadAllText(log);
+            Assert.Equal(3, code);
+            Assert.Contains("error: (save): no such file" + (folder ? " (it is a folder" : ""), err);
+            Assert.DoesNotContain(name, err + logged);   // before: extract showed the full path in both
+        }
+        finally { if (folder) Directory.Delete(path); File.Delete(log); }
+    }
+
     [Fact]
     public void Help_words_count_only_in_option_position()
     {

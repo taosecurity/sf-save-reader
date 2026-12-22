@@ -23,6 +23,7 @@ Made-up saves. `Save3.sfs` is not a save:
 Older versions than 0.6.0 weren't tested for these.
 
 - `--redact`: a save given as the `--data` folder by mistake showed its path and file name in the error. 0.6.0 has this.
+- `extract --redact`: a save's name typed without its `.sfs` ending, or a folder given as the save, showed its full path in the error and the log. 0.6.0 has this.
 - `outposts --data`: the warning about plugins missing from the Data folder said "record(s)" but counted kinds of object, so 500 walls of one kind read as 1. 0.6.0 has this.
 - An empty `--plugin` name listed the objects created during play. It is now a usage error. 0.6.0 has this.
 - `compare --good --bad`: a save given twice in one group counted as two saves that agree; it is now refused. 0.6.0 has this.
