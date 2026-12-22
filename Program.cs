@@ -610,6 +610,7 @@ int Run()
             Compare.Print(args[1], ca, a, args[2], cb, b, redact);
             foreach (var w in a.Warnings) Console.Error.WriteLine($"warning: A: {w}");
             foreach (var w in b.Warnings) Console.Error.WriteLine($"warning: B: {w}");
+            if (args.Contains("--data")) Console.Error.WriteLine("note: --data does nothing here: compare shows names only with --quests or --plugin");
             return a.Warnings.Count + b.Warnings.Count > 0 ? 1 : 0;
         }
         case "extract" when args.Length >= 3:

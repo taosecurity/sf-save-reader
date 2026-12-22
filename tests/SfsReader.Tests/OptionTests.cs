@@ -221,6 +221,27 @@ public class OptionTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Fact]
+    public void Compare_says_that_data_does_nothing_without_quests_or_plugin()
+    {
+        const string note = "note: --data does nothing here: compare shows names only with --quests or --plugin";
+        string path = ToolRunner.WriteSfs(PositionTests.Save().Build());
+        try
+        {
+            var (plainCode, plain, plainErr) = ToolRunner.Run(output, "compare", path, path);
+            Assert.DoesNotContain("--data", plainErr);
+            foreach (string[] data in new[] { new[] { "--data" }, ["--data", Path.GetTempPath()] })
+            {
+                var (code, text, err) = ToolRunner.Run(output, ["compare", path, path, .. data]);
+                Assert.Equal(plainCode, code);
+                Assert.Equal(plain, text);
+                Assert.Contains(note, err);
+            }
+            Assert.DoesNotContain(note, ToolRunner.Run(output, "compare", path, path, "--quests", "--data", Path.GetTempPath()).Err);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void Help_after_other_arguments_shows_the_help()
     {
         string path = ToolRunner.WriteSfs(PositionTests.Save().Build());
