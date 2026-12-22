@@ -10,6 +10,22 @@
 - `size` counts the references of the procedural instance table by the kind of their key, such as objects placed on a planet's surface. In `--json` this is the new key `keyKinds` under `proceduralInstances`.
 - FORMAT.md describes where a save keeps the player's ships and outposts, which object a created reference was made from, the script (Papyrus) data up to the running scripts, and the kinds of key in the procedural instance table.
 
+### Example
+
+`ships` on a save of a level-61 character, and one outpost of another save (lines left out):
+
+    > sf-save-reader ships "Save44_....sfs" --redact
+    Owned ships     3
+      00180F16 Starfield.esm:180F16  (previous home ship)
+        made from a template its plugin names (--data shows it)
+      FF028566 (created)  (home ship)
+        made from Starfield.esm:F31CE
+    > sf-save-reader outposts "Save12_....sfs" --redact
+    Outposts        6
+      beacon FF07C0F7 in cell FF069235, location FF092695
+              558  linked objects in 1 cell(s): 558 in FF069235
+                 31  Starfield.esm:18246D
+
 ### Fixes
 
 - `records --limit 0` and `positions --limit 0` list everything, as leaving `--limit` out does. Before, they printed nothing and gave no message.

@@ -58,6 +58,8 @@ public class ReleaseFilesTests
     [InlineData("quests")]     // quests --json
     [InlineData("positions")]  // positions --json
     [InlineData("size")]       // size --json
+    [InlineData("ships")]      // ships --json
+    [InlineData("outposts")]   // outposts --json
     public void The_readme_names_each_json_data_key(string key)
     {
         string text = File.ReadAllText(Repo("README.md"));
@@ -66,6 +68,14 @@ public class ReleaseFilesTests
         int end = text.IndexOf("\n## ", start + 3, StringComparison.Ordinal);
         string section = end < 0 ? text[start..] : text[start..end];
         Assert.Contains($"`{key}`", section);
+    }
+
+    // AGENTS.md tells an assistant which version the install check prints, so it moves with the project's version.
+    [Fact]
+    public void The_agents_doc_expects_this_version()
+    {
+        string version = typeof(SaveFile).Assembly.GetName().Version!.ToString(3);
+        Assert.Contains($"Expected output: `sf-save-reader {version}`", File.ReadAllText(Repo("AGENTS.md")));
     }
 
     // bash -e ignores a failing command that isn't the last of an && list, so two tests may not share a line.

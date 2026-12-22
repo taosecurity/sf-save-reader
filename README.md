@@ -1,6 +1,6 @@
 # sf-save-reader
 
-sf-save-reader reads a Starfield save (`.sfs`) and tells you what is in it: the character, the game version, the plugins (mods) the save depends on, and the state of every quest. Use it to see what a save remembers about a mod you removed, or to compare two saves.
+sf-save-reader reads a Starfield save (`.sfs`) and tells you what is in it: the character, the game version, the plugins (mods) the save depends on, the state of every quest, and the player's ships and outposts. Use it to see what a save remembers about a mod you removed, or to compare two saves.
 
 It only reads. It never changes, moves or locks a save, and it never uploads anything. C# authors can also use it as a library for tools that check saves.
 
@@ -128,7 +128,7 @@ The program is then `bin\Release\net10.0\sf-save-reader.exe`.
 ## What it reads
 
 - **Every save version:** the container, the header (player name, level, location, play time, game version) and the plugin list (full, medium and light plugins, with each Creation's name).
-- **Save version 153 only (saves written by Starfield 1.16.244):** the change records and the quest state. This release reads change records for save version 153 only. For older saves `dump` shows the header and plugin list, `size` shows the sections, and `walk`, `records`, `quests` and `positions` refuse the save (exit code 3). Load an old save in the current game and save again to get a version-153 save.
+- **Save version 153 only (saves written by Starfield 1.16.244):** the change records and the quest state. This release reads change records for save version 153 only. For older saves `dump` shows the header and plugin list, `size` shows the sections, and `walk`, `records`, `quests`, `positions`, `ships` and `outposts` refuse the save (exit code 3). Load an old save in the current game and save again to get a version-153 save.
 - A save version newer than 153 is refused, because its layout may have changed. Look for a newer release then.
 - A quest with no done stage has no current stage: the text output shows `stage -` and the JSON shows `"stage": null`.
 
@@ -144,12 +144,14 @@ The format is written up in [FORMAT.md](FORMAT.md), with where each fact came fr
 | `quests <save> [--data [DIR]] [--lang CODE] [--filter TEXT] [--details] [--json]` | Quest state. `--details` adds the stage list (`*` = done) and objective states. |
 | `positions <save> [--plugin NAME] [--filter TEXT] [--limit N] [--data [DIR]] [--placed] [--lang CODE] [--json]` | Where the save holds each placed object and actor that moved or changed: x, y, z, angles (degrees) and cell. `--placed` (needs `--data`) adds where the plugin places it and the distance. |
 | `size <save> [--top N] [--json]` | What takes the space in the save: each section with its share and what it holds, the global data entries by type, the string table and the procedural instance table, and the change records by type and by plugin, split into forms that changed and objects the game created during play. Each list keeps its N biggest rows (default 10, `--top 0` keeps all) and sums the rest. The global data, the tables at the end and the change records need version 153; older saves get the sections only. |
+| `ships <save> [--data [DIR]] [--lang CODE] [--json]` | The ships the player owns, the home ship and the one before it, and the template each was made from (named with `--data`), then how many scripted ship parts the whole save holds. |
+| `outposts <save> [--data [DIR]] [--lang CODE] [--json]` | The outpost beacons, and for each one its location, the objects linked to it by cell, and the 5 most common kinds (named with `--data`; `--json` lists every kind). |
 | `compare <a.sfs> <b.sfs>` | Header fields, plugins and sections that differ between two saves. |
 | `extract <save> <out.bin>` | Writes the decompressed save data to a new file (it never overwrites a file, and it refuses the same names as `--log`). |
 
 Options for every command: `--verbose`, `--log <file>`, `--redact` (below), `--help` and `--version`. `--lang <code>` picks the language of names (default `en`; a value that is not a language code is a usage error). `--no-records` goes only with `dump --json`.
 
-The Example above shows `dump`, `quests` and `walk`. Here are `records`, `positions`, `size` and `compare`.
+The Example above shows `dump`, `quests` and `walk`. Here are `records`, `positions`, `ships`, `outposts`, `size` and `compare`.
 
 ### `records`: one plugin's change records
 
@@ -184,6 +186,50 @@ Limits of `positions`: `--placed` reads overrides only from plugins that are in 
 
 Also for `positions`: an override's deleted and initially disabled flags aren't looked at; the saved and the placed position may be in different cells; the first reference is called "cell" although it can be a worldspace; and the second reference and the bytes after the position block aren't identified.
 
+### `ships`: the player's ships
+
+`ships` lists the ships the player owns, marks the home ship and the one before it, and shows the template each was made from. `--data` adds the names. This run is without it:
+
+```
+> sf-save-reader ships "Save44_....sfs" --redact
+Owned ships     3
+  00180F16 Starfield.esm:180F16  (previous home ship)
+    made from a template its plugin names (--data shows it)
+  0003F7E8 Starfield.esm:3F7E8
+    made from a template its plugin names (--data shows it)
+  FF028566 (created)  (home ship)
+    made from Starfield.esm:F31CE
+Scripted ship parts in the whole save
+        151  ArmillaryScript: armillaries (part of a ship's grav drive)
+      2,770  TrapPressurizedTankScript: pressurized tanks
+Note: ...
+```
+
+The name shown for a template is the template's, not the name the player gave the ship, and it can read oddly: a template can be called "Ecliptic Combat A01" and be a Crimson Fleet ship. The output says the two other things it can't tell: whether a ship was changed in the ship builder, and which ship a scripted part belongs to (the part counts are for the whole save, other people's ships too).
+
+### `outposts`: beacons and what is linked to them
+
+`outposts` lists each outpost beacon with its location, the objects linked to it by cell, and the 5 most common kinds (`--data` names them; `--json` lists every kind). This excerpt is one of 6 outposts in a save, without `--data`:
+
+```
+> sf-save-reader outposts "Save12_....sfs" --redact
+Outposts        6
+  ...
+  beacon FF07C0F7 in cell FF069235, location FF092695
+          558  linked objects in 1 cell(s): 558 in FF069235
+             31  Starfield.esm:18246D
+             26  Starfield.esm:332540
+             25  Starfield.esm:43
+             20  Starfield.esm:1824A9
+             18  Starfield.esm:2BC9D6
+            438  of 238 other kinds
+            0  other created objects in the beacon's cell
+  ...
+Note: ...
+```
+
+The counts are a floor: an object is counted when its record names the beacon, and some objects near a beacon don't. The save also doesn't show which planet an outpost is on, or who placed its beacon. Outpost locations that no beacon leads to, such as a quest's, are listed at the end.
+
 ### `size`: what makes a save big
 
 `size` adds up the parts of the save by size, and reads the change records as `walk` does. This run is on a save of a level-61 character with 62 plugins (lines marked `...` were left out):
@@ -216,10 +262,35 @@ Global data by entry type (top 3 by bytes in each table)
          3,138  1000  process lists, second part
          1,547  1007  type 1007
          1,524        (6 more types)
+Script (Papyrus) data  1,603,143 bytes
+         bytes  share     count  part
+            10   0.0%         1  header: the entry's type and length, and the script data's version
+        83,872   5.2%     3,473  strings: script, variable and state names, and text
+        31,624   2.0%     1,043  types: the variables of each script type and struct type
+       840,884  52.5%    42,044  object table: one row for each script object: its script and the form it is attached to
+            28   0.0%         2  detached objects: script objects that aren't attached to a form
+        53,728   3.4%     4,477  struct table: one row for each struct
+        15,442   1.0%       922  array table: one row for each array
+             8   0.0%         0  stack table: one row for each running script
+       328,453  20.5%    16,272  object data: the variables of the script objects
+       158,595   9.9%     4,477  struct data: the members of the structs
+        75,065   4.7%       922  array data: the elements of the arrays
+        15,434   1.0%            the rest: running scripts, queues and event registrations; not decoded
+Script types (top 3 by bytes): their script objects, with the variables, structs and arrays those hold
+         bytes  share   objects  script
+       217,292  13.6%       151  armillaryscript
+       102,490   6.4%     2,770  TrapPressurizedTankScript
+        96,580   6.0%     4,829  ReferenceAlias
+     1,055,813  65.9%    34,296  (1,209 more script types)
 String table    1,573 strings, 37,027 bytes
 Procedural instance table  124,717 references, 1,609,504 bytes
   It probably keeps objects the game placed by procedure on the same FormID when their place is generated again.
   Highest FormID in it: FF03B7A8, 5.8% of the way through the range the game gives created objects (FF000800 to FF3FFFFF)
+  References by the kind of their key:
+       106,417  85.3%  parent: a key made from the object's parent, such as the pieces of something the game spawned
+         8,759   7.0%  other: a number whose meaning isn't known
+         8,012   6.4%  generated: a key made new for one object, such as a ship
+  ...
 Change records  57,397 records, 7,157,901 bytes
   changed          21,937 records    2,968,957 bytes  41.5%  forms from plugins that changed during play
   created          35,460 records    4,188,944 bytes  58.5%  objects the game created during play (form IDs FF...)
@@ -233,9 +304,11 @@ By type (top 3 by bytes)
 
 The record bytes count each record whole (its header, its reference and string lists, and its data), so they add up to the change forms section; `size` warns if they don't. Two more lists follow. "By plugin, changed forms" says which plugins' forms the save holds changes for. "Created objects by the plugins they point to" is a hint at which mod made the objects created during play: such an object has no plugin of its own, so the list counts the plugins named in its references (usually the base object it was made from, and also its cell and keywords). One record can point to several plugins, so those rows overlap.
 
-What the sections hold: the change records are read, and the meanings of the other sections come from the game's save code (FORMAT.md). The three global data tables are walked entry by entry and listed by entry type, with a plain name where the type is known. What the entries hold isn't decoded.
+What the sections hold: the change records are read, and the meanings of the other sections come from the game's save code (FORMAT.md). The three global data tables are walked entry by entry and listed by entry type, with a plain name where the type is known. Of what the entries hold, only the script (Papyrus) data is broken down.
 
-The last section, which `dump` and `compare` call "table 3", is split into the slot [1] section, the type directory, the string table and the procedural instance table. That last table holds a key for every object the game placed by procedure and gave a FormID, so it grows as more places are generated. "Highest FormID" shows how far those objects reach into the range of FormIDs the game gives created objects (FF000800 to FF3FFFFF, about 4.2 million). In one of our saves, the table took 43% of a 38 MB unpacked save and reached 38% of that range.
+**Script data:** the list of parts (strings, types, the tables of script objects, structs and arrays, and their data) adds up to the whole entry; what isn't decoded, such as the running scripts, is "the rest". The script types follow, by the bytes of their script objects with the variables, structs and arrays those hold. `--top` works on that list too. A part that doesn't read is a warning (exit code 1) and is counted in the rest.
+
+The last section, which `dump` and `compare` call "table 3", is split into the slot [1] section, the type directory, the string table and the procedural instance table. That last table holds a key for every object the game placed by procedure and gave a FormID, so it grows as more places are generated. The references are also counted by the kind of their key, such as objects placed on a planet's surface; what each kind stands for is our reading of the game. "Highest FormID" shows how far those objects reach into the range of FormIDs the game gives created objects (FF000800 to FF3FFFFF, about 4.2 million). In one of our saves, the table took 43% of a 38 MB unpacked save and reached 38% of that range.
 
 Created objects are usually the biggest part of the change records: in our saves they made up 58% of the change records of a 4.8 MB save and 76% of a 46 MB one.
 
@@ -277,7 +350,7 @@ Note: the save type (Autosave/Quicksave/Save/Exitsave) is in the file name only;
 
 ### Names from the game's plugins: `--data`
 
-With `--data <folder>`, `records` and `quests` add each form's name and editor ID, read from the plugins in that folder (localized names from `Strings\` or the plugins' BA2 archives). `--data` alone (or `--data auto`) looks for the folder in this order:
+With `--data <folder>`, `records`, `quests`, `positions`, `ships` and `outposts` add names and editor IDs, read from the plugins in that folder (localized names from `Strings\` or the plugins' BA2 archives). `--data` alone (or `--data auto`) looks for the folder in this order:
 
 1. the `STARFIELD_DATA` environment variable;
 2. every Steam library: `...\steamapps\common\Starfield\Data`;
@@ -306,7 +379,7 @@ A save's file name holds the character ID and the player name (in hex), and the 
 
 ```
 error: Save12.sfs: save version 143 (game 1.14.74.0) isn't supported; this reader reads save version 153 only
-fix: sf-save-reader 0.4.0 reads change records for save version 153 (Starfield 1.16.244) only; ...
+fix: sf-save-reader 0.5.0 reads change records for save version 153 (Starfield 1.16.244) only; ...
 ```
 
 For a bug report, run the command again with `--log sf-save-reader.log --redact` and attach the log.
@@ -315,7 +388,7 @@ Exit codes: 0 = done; 1 = done with warnings (or some quest or position records 
 
 ## JSON output
 
-`dump --json`, `records --json`, `quests --json`, `positions --json` and `size --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.4.0), `tool` (name and version), `file` and the data (`save` and `body`, `records`, `quests`, `positions`, or `size`). A new field may be added without a new schema version; a field that is renamed or removed raises it.
+`dump --json`, `records --json`, `quests --json`, `positions --json`, `size --json`, `ships --json` and `outposts --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.5.0), `tool` (name and version), `file` and the data (`save` and `body`, `records`, `quests`, `positions`, `size`, `ships` with `scriptedParts` and `notes`, or `outposts` with `otherOutpostLocations` and `notes`). `size` holds the script data under `scriptData` and the key kinds under `proceduralInstances.keyKinds`. A new field may be added without a new schema version; a field that is renamed or removed raises it.
 
 ## Using it as a library
 
@@ -335,7 +408,8 @@ var game = new GameData(@"C:\...\Starfield\Data") { Log = Console.Error.WriteLin
 ## Limits
 
 - Read-only: it opens saves for reading only, shared, and writes only the files you name (`--log`, `extract`).
-- It doesn't decode what the global data entries hold (`size` only measures them by type), nor inventories, ships or the other record data inside a save (see FORMAT.md, "Not in this file").
+- Of what the global data entries hold, only the script (Papyrus) data is broken down (`size`). It doesn't decode inventories, the parts a ship is built from, or most other record data (see FORMAT.md, "Not in this file").
+- `ships` shows the template a ship was made from, not its name or its parts now. `outposts` counts are a floor, and neither says which planet an outpost is on.
 - Change records and quests: save version 153 only (above).
 - It doesn't run the game's scripts, so "running" may still be "starting" for a quest that just began (FORMAT.md, "Quest state").
 - `dump --json` on a damaged version-153 save prints the header and plugin list with `body` null and a warning in `save.Warnings`, and ends with exit code 1.

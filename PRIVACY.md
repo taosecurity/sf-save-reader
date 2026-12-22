@@ -14,7 +14,7 @@ sf-save-reader runs on your own computer. It collects no data and sends nothing 
 - the save you name (`.sfs`), which it opens for reading only;
 - with `--data` (or `--data auto`), the game's Data folder, to turn names and form IDs into readable names: the
   plugins' headers and records and their string tables (loose `.strings` files, or the plugin's own `.ba2`
-  archives). `positions --placed` uses `--data` the same way, to read where the plugins placed each reference. The
+  archives). `positions --placed` uses `--data` the same way, to read where the plugins placed each reference, and `ships` to read the template of a ship that a plugin placed. The
   automatic search looks at the `STARFIELD_DATA` environment variable, Steam's `libraryfolders.vdf` and
   the Game Pass folders, only to find a folder that holds `Starfield.esm`.
 
@@ -30,7 +30,7 @@ It prints its results to the console. Nothing else is written unless you ask:
   refuses the same names as `--log`. That file
   holds everything in the save, including the player's name, so treat it like the save itself.
 
-The output and the log name the save file, the player's name, the plugins in the save and your quest and location
+The output and the log name the save file, the player's name, the plugins in the save and your quest, location, ship and outpost
 data. The log also lists the paths it used, so it can include your Windows user name. Without `--redact`, read them
 before you share them.
 

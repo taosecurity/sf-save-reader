@@ -4,7 +4,7 @@ Instructions for AI assistants (and people) using sf-save-reader. Every command 
 
 ## 1. What it is for
 
-sf-save-reader reads Starfield `.sfs` save files, read-only. Use it to answer questions about a save: which plugins (mods) it depends on, the game version that wrote it, the player's level and location, the state of each quest (status, current stage, stages done, objectives), and which change records belong to a plugin. It is also a C# library (namespace `SfsReader`) for tools that check saves.
+sf-save-reader reads Starfield `.sfs` save files, read-only. Use it to answer questions about a save: which plugins (mods) it depends on, the game version that wrote it, the player's level and location, the state of each quest (status, current stage, stages done, objectives), which change records belong to a plugin, which ships the player owns, what is linked to each outpost beacon, and what takes the space in the save. It is also a C# library (namespace `SfsReader`) for tools that check saves.
 
 Don't use it to edit or repair a save: it never writes to a save.
 
@@ -16,7 +16,7 @@ Don't use it to edit or repair a save: it never writes to a save.
 
 ## 3. Install
 
-From the release: download `sf-save-reader-<version>.zip` (latest 0.4.0; 0.3.0 was the one before) from https://github.com/taosecurity/sf-save-reader/releases and unzip it into an empty folder. The program is `sf-save-reader.exe` in the `sf-save-reader-<version>` folder inside it. The checksum is in `sf-save-reader-<version>.zip.sha256`.
+From the release: download `sf-save-reader-<version>.zip` (latest 0.5.0; 0.4.0 was the one before) from https://github.com/taosecurity/sf-save-reader/releases and unzip it into an empty folder. The program is `sf-save-reader.exe` in the `sf-save-reader-<version>` folder inside it. The checksum is in `sf-save-reader-<version>.zip.sha256`.
 
 From source:
 
@@ -34,7 +34,7 @@ The program is then `bin\Release\net10.0\sf-save-reader.exe`. The commands below
 sf-save-reader --version
 ```
 
-Expected output: `sf-save-reader 0.4.0`, exit code 0.
+Expected output: `sf-save-reader 0.5.0`, exit code 0.
 
 To run the fragment tests (made-up data only, no saves needed): `dotnet test tests\SfsReader.Tests -c Release` (expect all tests passed).
 
@@ -65,9 +65,13 @@ Steam saves are in `%USERPROFILE%\Documents\My Games\Starfield\Saves`. Quote eve
 11. Where the save holds moved objects and actors (x, y, z, angles in degrees, cell); `--placed` adds the plugin's own position and the distance (needs `--data`):
     `sf-save-reader positions "<save.sfs>" --data --placed --plugin "<Plugin.esm>"`
     Example output line (made-up save): `00000812 Starfield.esm:812 ... x 1.50  y -2.25  z 10.00  angles x - y - z 90.0  cell 00000800 Starfield.esm:800`
-12. What makes a save big: each section with its share, the global data entries by type (type 5 is the instanced forms database, type 1001 the script (Papyrus) data), the string table, the procedural instance table (references, highest FormID and its share of the created-FormID range), and the change records by type and by plugin, split into forms that changed and objects created during play (`--top N` rows per list, default 10, 0 = all; `--json` for the data, with the keys `sections`, `globalData`, `stringTable`, `proceduralInstances` and `changeRecords`):
+12. What makes a save big: each section with its share, the global data entries by type (type 5 is the instanced forms database, type 1001 the script (Papyrus) data), the script data by part and by script type, the string table, the procedural instance table (references, highest FormID and its share of the created-FormID range, and references by the kind of their key), and the change records by type and by plugin, split into forms that changed and objects created during play (`--top N` rows per list, default 10, 0 = all; `--json` for the data, with the keys `sections`, `globalData`, `stringTable`, `proceduralInstances` (with `keyKinds`), `scriptData` and `changeRecords`):
     `sf-save-reader size "<save.sfs>"`
-    "Created objects by the plugins they point to" is a hint at which mod made them (rows overlap). Global data entries are sized by type, not decoded. If the global data or the end of the save doesn't read exactly, a warning says so (exit 1) and the last section is shown whole as "table 3".
+    "Created objects by the plugins they point to" is a hint at which mod made them (rows overlap). Global data entries are sized by type; only the script data is broken down. If the global data or the end of the save doesn't read exactly, a warning says so (exit 1) and the last section is shown whole as "table 3".
+13. The player's ships: which are owned, the home ship, and the template each was made from (the template's name, not the ship's own; `--json` for the data):
+    `sf-save-reader ships "<save.sfs>" --data`
+14. The outposts: each beacon, its location, and the objects linked to it (the counts are a floor; `--json` lists every kind):
+    `sf-save-reader outposts "<save.sfs>" --data`
 
 ## 6. Inputs and outputs
 
@@ -92,12 +96,12 @@ No log file unless asked for. `--verbose` writes `[verbose]` lines to stderr; `-
 ## 9. Limits
 
 1. It never changes, moves or locks a save, and never uploads anything. It doesn't use the network.
-2. Change records and quests are read for save version 153 (Starfield 1.16.244) only. Older saves: `dump` works (header and plugin list) and `size` shows the sections; `walk`, `records`, `quests` and `positions` exit 3. Newer save versions are refused by `dump`, `walk`, `records`, `quests`, `positions`, `size` and `compare` (`extract` only unpacks the container).
+2. Change records and quests are read for save version 153 (Starfield 1.16.244) only. Older saves: `dump` works (header and plugin list) and `size` shows the sections; `walk`, `records`, `quests`, `positions`, `ships` and `outposts` exit 3. Newer save versions are refused by `dump`, `walk`, `records`, `quests`, `positions`, `size`, `ships`, `outposts` and `compare` (`extract` only unpacks the container).
 3. A quest with no done stage has no current stage (`stage -` in text, `"stage": null` in JSON).
-4. It doesn't decode what global data entries, inventories, ships or other record contents hold (`size` only measures global data entries by type).
+4. Of what global data entries hold, only the script data is broken down. It doesn't decode inventories, the parts a ship is built from, or most other record contents.
 5. Under Mod Organizer 2, run it from MO2 so `--data` sees the mods' plugins (README).
 6. The format description is [FORMAT.md](FORMAT.md). Don't add facts to it from guesses.
 7. `dump --json` on a damaged version-153 save prints the header and plugin list with `body` null and a warning in `save.Warnings` (exit 1).
 8. With `--data`, a plugin or BA2 archive that can't be read is skipped with a warning (or a log line for an archive) that names it.
-9. `records`, `quests` and `positions` with `--data` print a warning (exit 1) when records belong to plugins that aren't in the Data folder. A `--plugin` name the save doesn't list gives a warning and exit 1.
+9. `records`, `quests`, `positions`, `ships` and `outposts` with `--data` print a warning (exit 1) when records belong to plugins that aren't in the Data folder. A `--plugin` name the save doesn't list gives a warning and exit 1.
 10. `positions --placed` reads the winning override (from plugins in the Data folder that list the reference's plugin as a master; a plugin that lists another as a master wins over it, else the later one in the save's plugin list); the order between unrelated full, light and medium plugins isn't in the save; the saved and placed positions may be in different cells; the second reference and the bytes after the position block aren't identified.

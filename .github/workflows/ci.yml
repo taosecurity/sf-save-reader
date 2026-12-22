@@ -13,6 +13,12 @@ on:
 permissions:
   contents: read
 
+env:
+  # The one SDK every dotnet command here uses. The runner images also carry a newer SDK (.NET 11), which dotnet picks
+  # when no global.json says otherwise. The global.json is made here, not kept in the repo, so a build from source
+  # still works with any .NET 10 or newer SDK.
+  DOTNET_SDK_VERSION: "10.0.405"
+
 jobs:
   test:
     strategy:
@@ -25,9 +31,13 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Pin the .NET SDK (global.json)
+        run: printf '{"sdk":{"version":"%s","rollForward":"disable"}}\n' "$DOTNET_SDK_VERSION" > global.json
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
-          dotnet-version: "10.0.x"
+          dotnet-version: ${{ env.DOTNET_SDK_VERSION }}
+      - name: The pinned SDK is the one in use
+        run: v=$(dotnet --version); [ "$v" = "$DOTNET_SDK_VERSION" ] || { echo "dotnet uses SDK $v, not $DOTNET_SDK_VERSION"; exit 1; }
       - name: Tests
         run: dotnet test tests/SfsReader.Tests -c Release
       - name: Release publish (what the zip is made from)
@@ -81,9 +91,16 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Pin the .NET SDK (global.json)
+        run: printf '{"sdk":{"version":"%s","rollForward":"disable"}}\n' "$DOTNET_SDK_VERSION" > global.json
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
-          dotnet-version: "10.0.x"
+          dotnet-version: ${{ env.DOTNET_SDK_VERSION }}
+      - name: The pinned SDK is the one in use
+        run: v=$(dotnet --version); [ "$v" = "$DOTNET_SDK_VERSION" ] || { echo "dotnet uses SDK $v, not $DOTNET_SDK_VERSION"; exit 1; }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
       - name: Build the Windows zip and its checksum
         run: |
           set -eu

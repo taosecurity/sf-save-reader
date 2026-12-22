@@ -441,9 +441,9 @@ The links below are pairs in a record's reference list: a Starfield.esm keyword 
 
 ## Not in this file
 
-- What the global data entries hold, beyond their layout and the owners named above.
-- The data inside records of other types (ships, inventories), and of placed objects beyond the position block.
-- The 8 bytes of the slot `[1]` section, and the meaning of the procedural instance keys.
+- What the global data entries hold, beyond their layout, the owners named above and the script (Papyrus) data up to the running scripts.
+- The data inside records of other types (inventories, the parts a ship is built from), and of placed objects beyond the position block.
+- The 8 bytes of the slot `[1]` section, and what the procedural instance keys hold beyond their kind.
 
 ## Credits
 
