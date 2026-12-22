@@ -717,11 +717,15 @@ GameData? Game(string[] a)
         throw new DirectoryNotFoundException("the --data folder doesn't exist");
     }
     Log($"--data: {dir}");
-    string? documents = DataFolder.InDocuments(dir);
-    // The path holds the Windows user name, and nobody typed it, so --redact leaves it out of the log.
-    if (documents != null)
-        Log($"masters that aren't there are looked for in {(redact ? @"Documents\My Games\Starfield\Data" : documents)}");
-    var game = new GameData(dir, Opt(a, "--lang") ?? "en", documents) { Log = Log };
+    string? SecondFolder()
+    {
+        string? documents = DataFolder.InDocuments(dir);
+        // The path holds the Windows user name, and nobody typed it, so --redact leaves it out of the log.
+        if (documents != null)
+            Log($"masters that aren't there are looked for in {(redact ? @"Documents\My Games\Starfield\Data" : documents)}");
+        return documents;
+    }
+    var game = new GameData(dir, Opt(a, "--lang") ?? "en") { Log = Log, FindMastersDir = SecondFolder };
     // Printed with the other warnings at the end, and counted in the exit code like them.
     if (!GameData.HasFile(dir, "Starfield.esm"))
         game.Warnings.Add($"{dir} has no Starfield.esm; is it the game's Data folder?");

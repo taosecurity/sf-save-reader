@@ -173,6 +173,22 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
     }
 
     [Fact]
+    public void The_second_folder_is_looked_for_once_and_only_when_a_master_is_missing()
+    {
+        Masters();
+        Plugin("Child.esm", 0x1, ["MadeUpMaster.esm"], Group("MISC", Record("MISC", 0x01000900, Sub("EDID", Z("ChildThing")))));
+        Plugin("Other.esm", 0x1, ["GoneA.esm", "GoneLight.esm"], Group("MISC", Record("MISC", 0x01000900, Sub("EDID", Z("OtherThing")))));
+        Plugin("GoneLight.esm", 0x101, []);
+        string second = SecondFolder("GoneLight.esm");
+        int looked = 0;
+        var gd = new GameData(dir) { FindMastersDir = () => { looked++; return second; } };
+        Assert.Equal("(no name)  [ChildThing]", gd.Describe(Ref("Child.esm", 0x900)));
+        Assert.Equal(0, looked);
+        Assert.Equal("(no name)  [OtherThing]", gd.Describe(Ref("Other.esm", 0x900)));
+        Assert.Equal(1, looked);
+    }
+
+    [Fact]
     public void A_damaged_master_in_the_second_folder_is_named_with_the_folder()
     {
         Child("Damaged.esm", fullMaster: true);
@@ -582,9 +598,11 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
             Assert.DoesNotContain(home, err);
             Assert.Equal(second != null, err.Contains(@"are looked for in Documents\My Games\Starfield\Data"));
 
-            // The same folder as --data isn't a second one.
-            (_, _, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", documents, "--verbose");
-            Assert.Equal(OperatingSystem.IsWindows() && second != null, err.Contains("are looked for in"));
+            // With every master in the --data folder, no second folder is looked for.
+            Plugin("Starfield.esm", 0x1, [], Group("CELL", Record("REFR", 0x00000901, Sub("EDID", Z("MadeUpRef")))));
+            (code, _, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", dir, "--verbose");
+            Assert.Equal(0, code);
+            Assert.DoesNotContain("are looked for in", err);
         }
         finally { File.Delete(path); }
     }

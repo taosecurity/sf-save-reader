@@ -47,7 +47,10 @@ public sealed class GameData(string dataDir, string language = "en", string? mas
     /// <summary>A second folder, looked in only for a plugin's master that <see cref="DataDir"/> lacks, and only to read
     /// that master's header: its kind (full, light or medium) decides how the plugin numbers its own records. No record
     /// or name comes from there. Null = none.</summary>
-    public string? MastersDir { get; } = string.IsNullOrWhiteSpace(mastersDir) ? null : mastersDir;
+    public string? MastersDir { get; private set; } = string.IsNullOrWhiteSpace(mastersDir) ? null : mastersDir;
+    /// <summary>Finds <see cref="MastersDir"/> when it wasn't given: called once, for the first master that
+    /// <see cref="DataDir"/> lacks, so a run that misses none never looks for a second folder.</summary>
+    public Func<string?>? FindMastersDir { get; init; }
     public string Language { get; } = string.IsNullOrWhiteSpace(language) ? "en"
         : IsLanguageCode(language)
             ? language
@@ -343,6 +346,7 @@ public sealed class GameData(string dataDir, string language = "en", string? mas
     {
         string? path = HasPlugin(master) ? PluginPath(master) : null;
         string from = "";
+        if (path == null) LookForMastersDir();
         if (path == null && MastersDir != null && IsPluginName(master) && (path = FindFile(MastersDir, master)) != null)
             from = $" in {MastersDir}";
         if (path == null)
@@ -361,6 +365,14 @@ public sealed class GameData(string dataDir, string language = "en", string? mas
             Warn($"{forPlugin}: can't read the header of its master {master}{from} ({e.Message}); counted as a full plugin");
             return "full";
         }
+    }
+
+    bool lookedForMastersDir;
+    void LookForMastersDir()
+    {
+        if (lookedForMastersDir) return;
+        lookedForMastersDir = true;
+        MastersDir ??= FindMastersDir?.Invoke();
     }
 
     /// <summary>Plugin kind from the TES4 header flags: medium (0x400), light (0x100) or full.</summary>
