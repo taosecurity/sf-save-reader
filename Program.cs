@@ -78,7 +78,7 @@ Console.SetError(new SafeText.Writer(rawErr));
 // Help and version words count only in command position (so `--filter help` still filters); --help, -h and /?
 // anywhere after the command ask for help too, and --version for the version, as the usage lists both among the
 // options for every command.
-if (args.Length >= 1 && (args[0] is "--version" or "version" && args.Skip(1).All(a => a is "--verbose" or "--redact")
+if (args.Length >= 1 && (args[0] is "--version" or "version" && OnlyForEveryCommand(args[1..])
                          || args.Skip(1).Contains("--version")))
 {
     Console.WriteLine(tool);
@@ -835,6 +835,17 @@ string Fix(Exception e)
         FormatException => "--type, --limit and --top take whole numbers, for example --type 8 or --limit 100",
         _ => "run again with --verbose (or --log <file>) to see what was read",
     };
+}
+
+/// <summary>Whether these are only --verbose, --redact and --log with its file. No log is written for --version.</summary>
+static bool OnlyForEveryCommand(string[] a)
+{
+    for (int i = 0; i < a.Length; i++)
+    {
+        if (a[i] == "--log" && i + 1 < a.Length && !a[i + 1].StartsWith("--")) i++;
+        else if (a[i] is not ("--verbose" or "--redact")) return false;
+    }
+    return true;
 }
 
 /// <summary>Whether --help, -h or /? stands in option position after the command. -h and /? don't count as the value

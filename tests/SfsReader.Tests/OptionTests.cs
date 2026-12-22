@@ -318,6 +318,35 @@ public class OptionTests(Xunit.Abstractions.ITestOutputHelper output)
         finally { File.Delete(path); }
     }
 
+    [Theory]
+    [InlineData("--version", "--log", "x.log")]
+    [InlineData("version", "--log", "x.log")]
+    [InlineData("--version", "--redact", "--log", "x.log", "--verbose")]
+    [InlineData("--log", "x.log", "--version")]
+    public void Version_with_a_log_shows_the_version(params string[] args)
+    {
+        string log = Path.Combine(Path.GetTempPath(), $"sfsreader-test-{Guid.NewGuid():N}.log");
+        try
+        {
+            var (code, text, err) = ToolRunner.Run(output, [.. args.Select(a => a == "x.log" ? log : a)]);
+            Assert.Equal(0, code);
+            Assert.StartsWith("sf-save-reader ", text);
+            Assert.Equal("", err);
+        }
+        finally { File.Delete(log); }
+    }
+
+    [Theory]
+    [InlineData("--version", "foo")]
+    [InlineData("--version", "--log")]                    // --log with no file name
+    [InlineData("--version", "--log", "--redact")]
+    public void Version_with_a_real_mistake_stays_an_error(params string[] args)
+    {
+        var (code, text, _) = ToolRunner.Run(output, args);
+        Assert.Equal(2, code);
+        Assert.Equal("", text);
+    }
+
     [Fact]
     public void The_log_holds_the_stack_trace_one_frame_per_line()
     {
