@@ -55,9 +55,15 @@ public sealed record RecordDifference(IReadOnlyList<(string Label, SavedRecord? 
     public FormRef Form => First.Concat(Second).First(x => x.Record != null).Record!.Form;
     public bool InFirstOnly => First.All(x => x.Record != null) && Second.All(x => x.Record == null);
     public bool InSecondOnly => First.All(x => x.Record == null) && Second.All(x => x.Record != null);
-    /// <summary>The parts that differ between a record of the first group and one of the second.</summary>
-    public IReadOnlyList<string> Parts =>
-        [.. First.SelectMany(x => Second.SelectMany(y => x.Record != null && y.Record != null ? x.Record.DiffersIn(y.Record) : [])).Distinct()];
+    /// <summary>The parts that differ between the records of the two groups: in every pair of a first and a second
+    /// save that both have a record, or in some of those pairs only (such a part doesn't tell the groups apart).</summary>
+    public (IReadOnlyList<string> Every, IReadOnlyList<string> Some) Parts()
+    {
+        var pairs = First.Where(x => x.Record != null)
+            .SelectMany(x => Second.Where(y => y.Record != null).Select(y => x.Record!.DiffersIn(y.Record!).ToList())).ToList();
+        var counts = pairs.SelectMany(p => p).GroupBy(p => p).ToList();
+        return ([.. counts.Where(c => c.Count() == pairs.Count).Select(c => c.Key)], [.. counts.Where(c => c.Count() < pairs.Count).Select(c => c.Key)]);
+    }
 }
 
 /// <summary>Compares one plugin's change records between two saves, or between good and bad saves (compare --plugin).</summary>
@@ -96,7 +102,9 @@ public static class RecordCompare
                 Console.WriteLine($"  {r.Form}{(name(r.Form) is { Length: > 0 } n ? "  " + n : "")}");
                 foreach (var (label, record) in r.First.Concat(r.Second))
                     if (record != null || !r.InFirstOnly && !r.InSecondOnly) Console.WriteLine($"    {label}: {record?.ToString() ?? "no record"}");
-                if (r.Parts.Count > 0) Console.WriteLine($"    differs in: {string.Join(", ", r.Parts)}");
+                var (every, some) = r.Parts();
+                if (every.Count > 0) Console.WriteLine($"    differs in: {string.Join(", ", every)}");
+                if (some.Count > 0) Console.WriteLine($"    differs between some of the saves only: {string.Join(", ", some)}");
             }
             Console.WriteLine();
         }

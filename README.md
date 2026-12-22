@@ -432,7 +432,7 @@ Records in both that differ: 27
   ...
 ```
 
-It works with `--good` and `--bad` too: a record is then listed when no good save's record equals any bad save's, and having no record counts as a state of its own. If none of the saves lists the plugin, a warning says so (exit code 1). If only some do, each save's line shows it.
+It works with `--good` and `--bad` too: a record is then listed when no good save's record equals any bad save's, and having no record counts as a state of its own. `differs in` then names the parts that differ between every good and every bad save that has a record, and `differs between some of the saves only` names the others. If none of the saves lists the plugin, a warning says so (exit code 1). If only some do, each save's line shows it.
 
 `--quests` and `--plugin` can't be used together, and `compare` has no `--json`.
 

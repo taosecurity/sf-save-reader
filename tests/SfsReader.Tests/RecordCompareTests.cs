@@ -123,6 +123,29 @@ public class RecordCompareTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Fact]
+    public void Parts_that_only_some_good_and_bad_saves_differ_in_are_named_apart()
+    {
+        // 801: the data differs in every pair, the change flags only from Bad 2's. 802: no part differs in every pair.
+        FakeSave good = Save(Ids, Rec(1, 2, [1]), Rec(2, 2, [1]));
+        FakeSave[] bad = [Save(Ids, Rec(1, 2, [8]), Rec(2, 6, [1])), Save(Ids, Rec(1, 6, [9]), Rec(2, 2, [2]))];
+        var (code, text, _) = Compare([good], bad, true, "--plugin", "Made-Up-Full.esm", "--redact");
+        Assert.Equal(0, code);
+        Assert.EndsWith(Lines(
+            "Other records that differ between every good save and every bad one: 2",
+            "  01000801 Made-Up-Full.esm:801",
+            "    Bad 1: type 0, change 0x00000002, 0 refs, 0 strings, 1 bytes",
+            "    Bad 2: type 0, change 0x00000006, 0 refs, 0 strings, 1 bytes",
+            "    Good 1: type 0, change 0x00000002, 0 refs, 0 strings, 1 bytes",
+            "    differs in: data",
+            "    differs between some of the saves only: change flags",
+            "  01000802 Made-Up-Full.esm:802",
+            "    Bad 1: type 0, change 0x00000006, 0 refs, 0 strings, 1 bytes",
+            "    Bad 2: type 0, change 0x00000002, 0 refs, 0 strings, 1 bytes",
+            "    Good 1: type 0, change 0x00000002, 0 refs, 0 strings, 1 bytes",
+            "    differs between some of the saves only: change flags, data", "", ""), Unix(text));
+    }
+
+    [Fact]
     public void Quests_and_plugin_together_are_a_usage_error()
     {
         var (code, _, err) = ToolRunner.Run(output, "compare", "a.sfs", "b.sfs", "--quests", "--plugin", "Made-Up-Full.esm");
