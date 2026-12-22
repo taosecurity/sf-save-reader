@@ -10,7 +10,11 @@ public sealed record StringTableInfo(long Offset, long Size, int Count);
 /// <summary>The procedural instance table (FORMAT.md, "The procedural instance table"). <see cref="HighestFormId"/>
 /// is the highest FormID its runs cover (null when it has none).</summary>
 public sealed record ProceduralTableInfo(long Offset, long Size, uint HeaderFirst, uint HeaderSecond, uint References,
-                                         uint Runs, long FormIdsInRuns, uint? HighestFormId);
+                                         uint Runs, long FormIdsInRuns, uint? HighestFormId)
+{
+    /// <summary>How many references have a key of each kind (<see cref="SaveTables.KeyKind"/>).</summary>
+    public IReadOnlyDictionary<string, long> KeyKinds { get; init; } = new Dictionary<string, long>();
+}
 
 /// <summary>
 /// The global data tables and everything after the form-ID array, walked by entry and part without decoding what the
@@ -142,9 +146,20 @@ public sealed class SaveTables
         uint runs = 0;
         long covered = 0;
         uint? highest = null;
+        var kinds = new Dictionary<string, long>();
         if (n != 0)
         {
-            for (int b = 0; b < 3; b++) cur.Skip(cur.U32(), $"procedural instance block {b + 1}");
+            // Block 1 holds the word of each key that says what kind of key it is.
+            uint len1 = cur.U32(), words = cur.U32();
+            if (words != n || len1 != 4 + 4L * n)
+                throw new InvalidDataException($"procedural instance block 1 is {len1} bytes with {words} words, which doesn't fit {n} references");
+            cur.Need(4L * n, "procedural instance block 1");
+            for (uint i = 0; i < n; i++)
+            {
+                string kind = KeyKind(cur.U32());
+                kinds[kind] = kinds.GetValueOrDefault(kind) + 1;
+            }
+            for (int b = 2; b <= 3; b++) cur.Skip(cur.U32(), $"procedural instance block {b}");
             uint len = cur.U32();
             long blockEnd = cur.Pos + len;
             cur.Need(len, "procedural instance block 4");
@@ -166,7 +181,19 @@ public sealed class SaveTables
             if (covered != n)
                 throw new InvalidDataException($"the procedural instance runs cover {covered} FormIDs, but the table has {n} references");
         }
-        return new ProceduralTableInfo(start, cur.Pos - start, first, second, n, runs, covered, highest);
+        return new ProceduralTableInfo(start, cur.Pos - start, first, second, n, runs, covered, highest) { KeyKinds = kinds };
+    }
+
+    /// <summary>The kind of a procedural key, from its first word (FORMAT.md, "The procedural instance table"): "parent"
+    /// (0), "generated" (top four bits 0xA), the tag itself (four lower-case letters), or "other".</summary>
+    public static string KeyKind(uint word)
+    {
+        if (word == 0) return "parent";
+        if (word >> 28 == 0xA) return "generated";
+        Span<char> tag = [(char)(word & 0xFF), (char)(word >> 8 & 0xFF), (char)(word >> 16 & 0xFF), (char)(word >> 24)];
+        foreach (char c in tag)
+            if (c is < 'a' or > 'z') return "other";
+        return new string(tag);
     }
 
     /// <summary>The share (percent) of the created-FormID range used up to <paramref name="formId"/>; null outside it.</summary>

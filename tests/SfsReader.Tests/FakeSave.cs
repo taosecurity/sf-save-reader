@@ -25,7 +25,10 @@ sealed class FakeSave
     /// <summary>The procedural instance table's FormID runs (first FormID, length) when <see cref="Tables"/> is set.</summary>
     public List<(uint First, uint Count)> ProceduralRuns = [(0xFF000800, 2), (0xFF000A00, 1)];
 
-    /// <summary>The script data (global data type 1001) to write instead of the 20 zero bytes in <see cref="Entries"/>.</summary>
+    /// <summary>The first word of each reference's key, instead of the numbers 0, 1, 2 and so on.</summary>
+    public uint[]? KeyWords;
+
+    /// <summary>The script data (global data type 1001) to write instead of the empty one in <see cref="Entries"/>.</summary>
     public byte[]? ScriptData;
 
     /// <summary>The made-up global data entries: (table 1, 2 or 3, the entry's bytes). Types 0 and 2 get their
@@ -39,7 +42,7 @@ sealed class FakeSave
         (2, new Writer().U32(100).U32(2).Bytes([7, 7]).ToArray()),
         (2, new Writer().U32(101).Vsval(0).U32(0).ToArray()),                                        // an empty string list
         (3, new Writer().U32(1000).Vsval(1).U16(1).U32(4).Bytes([9, 9, 9, 9]).ToArray()),
-        (3, new Writer().U32(1001).U32(20).Bytes(new byte[20]).ToArray()),
+        (3, new Writer().U32(1001).U32(50).U16(10).Bytes(new byte[48]).ToArray()),                   // script data: version 10, no scripts
         (3, new Writer().U32(1009).ToArray()),                                                       // the type word alone
     ];
 
@@ -109,7 +112,7 @@ sealed class FakeSave
             for (int b = 0; b < 3; b++)
             {
                 w.U32(4 + 4 * n).U32(n);
-                for (int i = 0; i < n; i++) w.U32((uint)(b * 100 + i));
+                for (int i = 0; i < n; i++) w.U32(b == 0 && KeyWords is { } k ? k[i] : (uint)(b * 100 + i));
             }
             w.U32((uint)(4 + 8 * ProceduralRuns.Count)).U32((uint)ProceduralRuns.Count);
             foreach (var (first, count) in ProceduralRuns) w.U32(first).U32(count);

@@ -157,7 +157,7 @@ The loader reads the same entries `[code 0x141824020]` and follows the positions
 
 ### The script (Papyrus) data
 
-The data of the type 1001 entry starts with the parts below. Every name is a u32 index into the entry's own string table, not into the save's.
+The data of the type 1001 entry holds the parts below, in this order. Every name is a u32 index into the entry's own string table, not into the save's.
 
 | Part | Layout |
 |---|---|
@@ -165,10 +165,32 @@ The data of the type 1001 entry starts with the parts below. Every name is a u32
 | string table | u32 count, then for each string a u16 length and that many bytes |
 | type table | u32 script type count, u32 struct type count. For each script type: name, parent name, u32 variable count and that many (name, type name) pairs, u32 guard count and that many names. For each struct type: name, u32 member count and that many (name, type name) pairs |
 | object table | u32 count, then for each script object: u64 object ID, script type name, the form it is attached to (u16 kind, u16, a 3-byte refid) and a u8. An object whose kind is 3 has one more byte |
+| detached objects | u32 count, then for each object that isn't attached to a form: u64 object ID, script type name |
+| struct table | u32 count, then for each struct: u64 struct ID, struct type name |
+| array table | u32 count, then for each array: u64 array ID, u8 element type (1 to 7, as in the variable types below), the type name (element types 1 and 7 only), u32 length |
+| stack table | u32 (the next stack ID), u32 count, then for each running script: u32 stack ID and a u8 |
+| object data | u32 count, then for each object that has data: u64 object ID, u8 flags, the state name (only when flag 0x20 is clear), a u32 (only with flag 0x40), a u32 (only with flag 0x04), u32 variable count and that many variables, and with flag 0x80 the guards: u32 count, then for each one a u32 and two lists, each a u32 count and that many u32 |
+| struct data | for each struct of the struct table: u64 struct ID, a u8, u32 member count and that many variables |
+| array data | for each array of the array table: u64 array ID and its elements as variables; the array table has the length |
 
-The rest of the entry (the objects' variables and what follows) isn't described here.
+The struct data and the array data have no count of their own.
 
-`[file]`: checked on five of our own save-version-153 saves from four characters: each script object's type is a string of the table.
+**A variable** is a u8 type and its value:
+
+| Type | Value |
+|---|---|
+| 0 | nothing (an empty variable) |
+| 1 | an object: script type name, u64 object ID |
+| 2 | a string: a u32 index into the entry's string table |
+| 3, 4 | an int, a float: 4 bytes |
+| 5 | a bool: 1 byte |
+| 6 | a Var: the variable it holds follows, with its own type byte |
+| 7 | a struct: struct type name, u64 struct ID |
+| 11 to 17 | an array of the type 10 lower: the type name (11 and 17 only), then the u64 array ID |
+
+What follows the array data (the running scripts themselves, queues and event registrations) isn't described here.
+
+`[file]`: checked on seven of our own save-version-153 saves from five characters, with 1.0 MB to 10.0 MB of script data. Every part reads to its end, each script object's type is a string of the table, and every object, struct and array ID in the three data parts is in its table. What is left after the array data is 0.5% to 1.7% of the entry. In the biggest one, half of the entry belongs to one script, `ArmillaryScript`: 3,485 objects with their structs and arrays.
 
 ## VSVAL: variable-size count
 
@@ -235,6 +257,19 @@ After the type directory, the writer adds two more parts and then ends the strea
   2. A u32 count of references.
   3. If the count isn't 0, four blocks, each a u32 byte length and then that many bytes. Blocks 1, 2 and 3 each hold a u32 count and then one u32 per reference: together they are a 12-byte key for each reference `[file]`. Block 4 holds the references' FormIDs as runs: a u32 run count, then for each run a u32 first FormID and a u32 length `[file]`.
 - **The key** is the reference's procedural instance data (extra data type 0xEF) `[code 0x140B21590]`, `[public doc: CommonLibSF, ExtraDataTypes.h]`. For a form that isn't loaded, the writer reuses the key it already holds for that FormID `[code 0x14180C1B0]`. The loader rebuilds the map from FormIDs to keys and back `[code 0x14180C360]`.
+- **Kinds of key.** The first word of the key (block 1) says what kind of key it is:
+
+  | First word | Kind |
+  |---|---|
+  | 0 | made from the key or form of the object's parent, such as the pieces of something the game spawned |
+  | top four bits 0xA | made new for one object, such as a ship |
+  | `pcgk` | an object placed on a planet's surface |
+  | `pece` | a planet's outdoor cell |
+  | `ppws`, `pwsc` | the world made for one planet |
+  | `cspk` | the contents of a pack-in |
+  | another number | not known. In our saves the top byte is always 00, so it looks like a FormID |
+
+  The tags are four lower-case letters, stored in reading order. What each kind stands for is our reading of how the game makes the keys, not something the save says. `[file]`: in seven of our own saves from five characters, every key is one of these kinds. Kind 0 is the most common in each (61% to 99% of the references).
 - **What it is for** isn't proven. The likely reading: it keeps objects that the game placed by procedure on the same FormID when their place is generated again, since the key comes from how the object was generated and the map works both ways.
 - **The created-FormID range** is 0xFF000800 to 0xFF3FFFFF, 4,192,256 IDs, set after the plugins load `[code 0x1405994A0]`. It is shared by everything the game creates during play, so the highest FormID in the runs shows how much of that range the procedurally placed objects reach.
 - `[file]`: in three of our saves, the runs cover exactly the reference count (128,738, 954,540 and 1,343,749 references), and the table ends at the last byte of the save data. Its highest FormIDs are 0xFF03A8B2, 0xFF12EE29 and 0xFF182AA2: about 6%, 30% and 38% of the created-FormID range. In the save with 1,343,749 references the table takes 16.2 MB, 43% of the unpacked save, while the save has only 48,018 change records.

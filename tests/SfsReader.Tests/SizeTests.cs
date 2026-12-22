@@ -275,7 +275,7 @@ public class SizeTests(Xunit.Abstractions.ITestOutputHelper output)
             Assert.Equal(2, gd[0].GetProperty("byTypeRest").GetProperty("rows").GetInt32());
             var first = gd[2].GetProperty("byType")[0];
             Assert.Equal(1001u, first.GetProperty("type").GetUInt32());
-            Assert.Equal(28, first.GetProperty("bytes").GetInt64());
+            Assert.Equal(58, first.GetProperty("bytes").GetInt64());
             Assert.Equal(2, size.GetProperty("stringTable").GetProperty("strings").GetInt32());
             var p = size.GetProperty("proceduralInstances");
             Assert.Equal(3, p.GetProperty("references").GetInt64());

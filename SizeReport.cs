@@ -33,15 +33,24 @@ public sealed record SizeGlobalTable(string Section, long Offset, long Bytes, in
 /// <summary>The save string table: how many strings and the bytes it takes.</summary>
 public sealed record SizeStringTable(long Offset, long Bytes, int Strings);
 
-/// <summary>The procedural instance table: how many references it keys, its bytes, the highest FormID in its runs and
-/// that FormID's share (percent) of the created-FormID range FF000800 to FF3FFFFF.</summary>
+/// <summary>The script (Papyrus) data: its parts in file order, and its script types by bytes. The script types are null
+/// when a part didn't read; <see cref="UnheldBytes"/> is the structs and arrays that belong to no script object.</summary>
+public sealed record SizeScriptData(long Offset, long Bytes, IReadOnlyList<PapyrusPart> Parts,
+                                    IReadOnlyList<PapyrusScript>? ByScript, SizeRest? ByScriptRest, long? UnheldBytes);
+
+/// <summary>How many references of the procedural instance table have one kind of key.</summary>
+public sealed record SizeKeyKind(string Kind, long References, string Meaning);
+
+/// <summary>The procedural instance table: how many references it keys, its bytes, the highest FormID in its runs,
+/// that FormID's share (percent) of the created-FormID range FF000800 to FF3FFFFF, and the references by key kind.</summary>
 public sealed record SizeProcedural(long Offset, long Bytes, long References, long Runs, long FormIdsInRuns,
-                                    string? HighestFormId, double? RangeShare, string HeaderFirst, string HeaderSecond);
+                                    string? HighestFormId, double? RangeShare, string HeaderFirst, string HeaderSecond,
+                                    IReadOnlyList<SizeKeyKind> KeyKinds);
 
 /// <summary>
 /// What takes the space in a save: the size on disk and unpacked, each section, the global data entries by type, the
-/// parts after the form-ID array, and the change records by type and by plugin. Entries are counted by type and size;
-/// what they hold isn't decoded.
+/// parts after the form-ID array, the script data by part and by script type, and the change records by type and by
+/// plugin. The other global data entries are counted by type and size; what they hold isn't decoded.
 /// </summary>
 public sealed class SizeReport
 {
@@ -57,6 +66,8 @@ public sealed class SizeReport
     /// <summary>Global data 1, 2 and 3 by entry type; null when they weren't walked (another save version, or a
     /// table that didn't read to its end).</summary>
     public IReadOnlyList<SizeGlobalTable>? GlobalData { get; init; }
+    /// <summary>Null when the global data wasn't walked, or the save has no script data.</summary>
+    public SizeScriptData? ScriptData { get; init; }
     /// <summary>Null when the tail wasn't read; then the sections end with "table 3".</summary>
     public SizeStringTable? StringTable { get; init; }
     public SizeProcedural? ProceduralInstances { get; init; }
@@ -88,6 +99,20 @@ public sealed class SizeReport
     /// <summary>What the procedural instance table is for (FORMAT.md: a strong guess from the code that writes it).</summary>
     public const string ProceduralMeaning =
         "keeps objects the game placed by procedure on the same FormID when their place is generated again; probably";
+
+    /// <summary>What each kind of key in the procedural instance table stands for (FORMAT.md, "The procedural instance
+    /// table"). The names come from how the game makes the keys; what a tag stands for is our reading of it.</summary>
+    static string KeyMeaning(string kind) => kind switch
+    {
+        "parent" => "a key made from the object's parent, such as the pieces of something the game spawned",
+        "generated" => "a key made new for one object, such as a ship",
+        "pcgk" => "objects placed on a planet's surface",
+        "pece" => "a planet's outdoor cells",
+        "ppws" or "pwsc" => "the world made for one planet",
+        "cspk" => "the contents of a pack-in",
+        "other" => "a number whose meaning isn't known",
+        _ => "a tag this reader doesn't know",
+    };
 
     /// <summary>Plain names of the global data entry types that FORMAT.md names; others are "type N".</summary>
     public static string GlobalTypeName(uint type) => type switch
@@ -155,6 +180,18 @@ public sealed class SizeReport
         var sections = parts.Select(s => new SizeSection(s.Name, s.Offset, s.Size,
             unpacked == 0 ? 0 : Math.Round(100.0 * s.Size / unpacked, 2), Meaning(s.Name, tables != null))).ToList();
         long sectionSum = sections.Sum(s => s.Size);
+        SizeScriptData? scriptData = null;
+        if (tables != null)
+        {
+            try
+            {
+                var p = PapyrusData.Read(c.Inner, tables);
+                if (p.Stopped != null) warnings.Add($"the script data can't be read to its end ({p.Stopped}); the parts after that are counted as the rest");
+                var (kept, rest) = p.Scripts == null ? (null, null) : ((IReadOnlyList<PapyrusScript>?, SizeRest?))Cut(p.Scripts.ToList(), top, x => (x.Objects, x.Bytes));
+                scriptData = new SizeScriptData(p.Offset, p.Bytes, p.Parts, kept, rest, p.UnheldBytes);
+            }
+            catch (InvalidDataException e) { warnings.Add($"the script data can't be read: {e.Message}"); }
+        }
         SizeRecords? records = body == null ? null : Records(body, top);
         bool? recordsAddUp = null;
         if (sectionSum != unpacked)
@@ -172,6 +209,7 @@ public sealed class SizeReport
             FileSize = c.FileSize, UnpackedSize = unpacked, SaveVersion = g.SaveVersion, Plugins = g.Plugins.Count,
             Sections = sections, ChangeRecords = records, SectionsAddUp = sectionSum == unpacked, RecordsAddUp = recordsAddUp,
             GlobalData = tables == null ? null : Global(g, tables, top),
+            ScriptData = scriptData,
             StringTable = tables == null ? null
                 : new SizeStringTable(tables.StringTable.Offset, tables.StringTable.Size, tables.StringTable.Count),
             ProceduralInstances = tables == null ? null : Procedural(tables.ProceduralTable),
@@ -250,7 +288,9 @@ public sealed class SizeReport
     static SizeProcedural Procedural(ProceduralTableInfo p) => new(
         p.Offset, p.Size, p.References, p.Runs, p.FormIdsInRuns,
         p.HighestFormId is uint h ? $"{h:X8}" : null, SaveTables.RangeShare(p.HighestFormId),
-        $"{p.HeaderFirst:X8}", $"{p.HeaderSecond:X8}");
+        $"{p.HeaderFirst:X8}", $"{p.HeaderSecond:X8}",
+        p.KeyKinds.OrderByDescending(x => x.Value).ThenBy(x => x.Key, StringComparer.Ordinal)
+            .Select(x => new SizeKeyKind(x.Key, x.Value, KeyMeaning(x.Key))).ToList());
 
     static List<SizePluginRow> Rows(Dictionary<string, long[]> d) =>
         d.OrderByDescending(x => x.Value[1]).ThenBy(x => x.Key, StringComparer.OrdinalIgnoreCase)

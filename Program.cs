@@ -32,7 +32,8 @@ const string Usage = """
                                         where the plugin places each one and how far apart the two are
       size <file.sfs> [--top N] [--json]
                                         what takes the space in the save: each section, and the change records by
-                                        type and by plugin, split into changed forms and objects created during play
+                                        type and by plugin, split into changed forms and objects created during play;
+                                        the script (Papyrus) data by part and by script type
                                         (the N biggest rows of each list, default 10, 0 = all; the rest summed)
       ships <file.sfs> [--data [DIR]] [--lang en] [--json]
                                         the ships the player owns, the home ship, and the template each was made from
@@ -888,6 +889,23 @@ static void PrintSize(string file, SizeReport s, int top)
             if (t.ByTypeRest is SizeRest gr) Console.WriteLine($"  {gr.Bytes,12:N0} {"",5}  ({gr.Rows:N0} more types)");
         }
     }
+    if (s.ScriptData is SizeScriptData sd)
+    {
+        Console.WriteLine($"Script (Papyrus) data  {sd.Bytes:N0} bytes");
+        Console.WriteLine($"  {"bytes",12} {"share",6} {"count",9}  part");
+        foreach (var p in sd.Parts)
+            Console.WriteLine($"  {p.Bytes,12:N0} {Pct(p.Bytes, sd.Bytes),6} {(p.Count is long n ? n.ToString("N0") : ""),9}  {p.Name}: {p.Meaning}");
+        if (sd.ByScript != null)
+        {
+            Console.WriteLine($"Script types ({topText}): their script objects, with the variables, structs and arrays those hold");
+            Console.WriteLine($"  {"bytes",12} {"share",6} {"objects",9}  script");
+            foreach (var x in sd.ByScript) Console.WriteLine($"  {x.Bytes,12:N0} {Pct(x.Bytes, sd.Bytes),6} {x.Objects,9:N0}  {x.Script}");
+            if (sd.ByScriptRest is SizeRest sr)
+                Console.WriteLine($"  {sr.Bytes,12:N0} {Pct(sr.Bytes, sd.Bytes),6} {sr.Count,9:N0}  ({sr.Rows:N0} more script types)");
+            if (sd.UnheldBytes > 0)
+                Console.WriteLine($"  {sd.UnheldBytes,12:N0} {Pct(sd.UnheldBytes.Value, sd.Bytes),6} {"",9}  (structs and arrays that belong to no script object)");
+        }
+    }
     if (s.StringTable is SizeStringTable st)
         Console.WriteLine($"String table    {st.Strings:N0} strings, {st.Bytes:N0} bytes");
     if (s.ProceduralInstances is SizeProcedural pi)
@@ -898,6 +916,11 @@ static void PrintSize(string file, SizeReport s, int top)
             Console.WriteLine($"  Highest FormID in it: {pi.HighestFormId}" + (pi.RangeShare is double share
                 ? $", {share:F1}% of the way through the range the game gives created objects ({SaveTables.CreatedFirst:X8} to {SaveTables.CreatedLast:X8})"
                 : $", outside the range the game gives created objects ({SaveTables.CreatedFirst:X8} to {SaveTables.CreatedLast:X8})"));
+        if (pi.KeyKinds.Count > 0)
+        {
+            Console.WriteLine("  References by the kind of their key:");
+            foreach (var k in pi.KeyKinds) Console.WriteLine($"  {k.References,12:N0} {Pct(k.References, pi.References),6}  {k.Kind}: {k.Meaning}");
+        }
     }
     var r = s.ChangeRecords;
     if (r == null)

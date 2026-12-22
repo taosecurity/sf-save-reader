@@ -6,7 +6,9 @@
 
 - New command `ships` lists the ships the player owns, says which one is the home ship and which was the one before, and shows the template each ship was made from. With `--data` it names them. It also counts two scripted ship parts (armillaries and pressurized tanks) over the whole save. The output says what it can't tell: whether a ship was changed in the ship builder, and which ship a part belongs to. `--json` writes the same data.
 - New command `outposts` lists the outpost beacons in a save. For each one it shows the outpost's location, how many objects are linked to the beacon in each cell, and the most common kinds of them, which `--data` names. Outpost locations that no beacon leads to, such as a quest's, are listed apart. The output says that the counts are a floor, and that the save doesn't show which planet an outpost is on. `--json` writes the same data with every kind.
-- FORMAT.md describes where a save keeps the player's ships and outposts, which object a created reference was made from, and the start of the script (Papyrus) data.
+- `size` breaks down the script (Papyrus) data. It lists the parts (strings, types, the tables of script objects, structs and arrays, and their data) with counts and bytes, and what isn't decoded as "the rest", so the parts add up to the whole entry. It then lists the script types by bytes, with each type's script objects, their variables, and the structs and arrays those hold. `--top` works on this list too. A part that doesn't read is a warning (exit code 1) and is counted in the rest. In `--json` this is the new key `scriptData`.
+- `size` counts the references of the procedural instance table by the kind of their key, such as objects placed on a planet's surface. In `--json` this is the new key `keyKinds` under `proceduralInstances`.
+- FORMAT.md describes where a save keeps the player's ships and outposts, which object a created reference was made from, the script (Papyrus) data up to the running scripts, and the kinds of key in the procedural instance table.
 
 ### Fixes
 
