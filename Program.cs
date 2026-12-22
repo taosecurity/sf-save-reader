@@ -22,7 +22,8 @@ const string Usage = """
                                         --no-records (header and plugin list only, much faster on a big save)
       walk <file.sfs>                   read every change record and print a summary
       records <file.sfs> [--type N] [--plugin NAME] [--limit N] [--data [DIR]] [--lang en] [--json]
-                                        change records (index from 0), with names from the game's plugins if --data is given
+                                        change records (index from 0), with names from the game's plugins if --data is given;
+                                        --limit 0 lists all, as leaving it out does (positions too)
       quests <file.sfs> [--data [DIR]] [--lang en] [--filter TEXT] [--details] [--json]
                                         quest state: status, current stage, stages done, objectives
       positions <file.sfs> [--plugin NAME] [--filter TEXT] [--limit N] [--data [DIR]] [--placed] [--lang en] [--json]
@@ -229,7 +230,7 @@ int Run()
             var body = ParseBody(c, g);
             int? type = Opt(args, "--type") is string ts ? Number(ts, "--type") : null;
             string? plugin = Opt(args, "--plugin");
-            int limit = Opt(args, "--limit") is string ls ? Number(ls, "--limit") : int.MaxValue;
+            int limit = Limit(args);
             var list = body.Records.Where(r => (type == null || r.FormType == type)
                                                && (plugin == null || r.Form.Plugin.Equals(plugin, StringComparison.OrdinalIgnoreCase)))
                 .Take(limit).ToList();
@@ -325,7 +326,7 @@ int Run()
                 return 2;
             }
             string? plugin = Opt(args, "--plugin"), filter = Opt(args, "--filter");
-            int limit = Opt(args, "--limit") is string ls ? Number(ls, "--limit") : int.MaxValue;
+            int limit = Limit(args);
             var (c, g) = Load(args[1]);
             var body = ParseBody(c, g);
             var list = body.Records.Where(r => Positions.Applies(r)
@@ -572,12 +573,16 @@ string Fix(Exception e)
 /// of an option that takes one (`--filter -h` filters by "-h"); --help can't be a value (a value never starts with --).</summary>
 static bool AsksForHelp(string[] a)
 {
-    // --data isn't in the list: its folder is optional, so `--data -h` asks for help.
-    string[] takesValue = ["--log", "--type", "--plugin", "--limit", "--lang", "--filter", "--top"];
     for (int i = 1; i < a.Length; i++)
-        if (a[i] == "--help" || (a[i] is "-h" or "/?" && !takesValue.Contains(a[i - 1]))) return true;
+        if (a[i] == "--help" || (a[i] is "-h" or "/?" && !TakesValue(a[i - 1]))) return true;
     return false;
 }
+
+/// <summary>Whether an option is followed by a value. --data isn't listed: its folder is optional (`--data -h` asks for help).</summary>
+static bool TakesValue(string option) => option is "--log" or "--type" or "--plugin" or "--limit" or "--lang" or "--filter" or "--top";
+
+/// <summary>The --limit of records and positions; none, or 0, lists everything.</summary>
+static int Limit(string[] a) => Opt(a, "--limit") is string s && Number(s, "--limit") is > 0 and int n ? n : int.MaxValue;
 
 static bool Take(List<string> a, string name)
 {

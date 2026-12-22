@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 (unreleased)
+
+### Fixes
+
+- `records --limit 0` and `positions --limit 0` list everything, as leaving `--limit` out does. Before, they printed nothing and gave no message.
+
 ## 0.4.0 (2026-12-17)
 
 ### What's new

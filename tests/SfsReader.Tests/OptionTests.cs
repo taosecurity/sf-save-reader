@@ -54,6 +54,23 @@ public class OptionTests(Xunit.Abstractions.ITestOutputHelper output)
         finally { File.Delete(path); }
     }
 
+    [Theory]
+    [InlineData("records")]
+    [InlineData("positions")]
+    public void Limit_0_lists_everything(string command)
+    {
+        string path = ToolRunner.WriteSfs(PositionTests.Save().Build());
+        try
+        {
+            var (_, all, _) = ToolRunner.Run(output, command, path);
+            var (code, text, _) = ToolRunner.Run(output, command, path, "--limit", "0");
+            Assert.Equal(0, code);
+            Assert.NotEqual("", text);
+            Assert.Equal(all, text);
+        }
+        finally { File.Delete(path); }
+    }
+
     [Fact]
     public void An_option_with_no_value_and_an_extra_file_are_usage_errors()
     {
