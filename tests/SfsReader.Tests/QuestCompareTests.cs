@@ -275,7 +275,9 @@ public class QuestCompareTests(Xunit.Abstractions.ITestOutputHelper output)
             Assert.Equal(2, code);
             Assert.Equal("", text);
             Assert.Contains($"twice.sfs is given more than once after {group}", err);
-            Assert.DoesNotContain("twice.sfs", ToolRunner.Run(output, ["compare", .. saves, .. what, "--redact"]).Err);
+            string redacted = ToolRunner.Run(output, ["compare", .. saves, .. what, "--redact"]).Err;
+            Assert.DoesNotContain("twice.sfs", redacted);
+            Assert.Contains($"(save) is given more than once after {group} ({(group == "--bad" ? "Bad 1 and Bad 3" : "Good 1 and Good 2")})", redacted);
         }
     }
 
@@ -301,6 +303,47 @@ public class QuestCompareTests(Xunit.Abstractions.ITestOutputHelper output)
             }
         }
         finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    // With --redact the name is hidden, so the error says which save it is about by the output's own label.
+    [Theory]
+    [InlineData]
+    [InlineData("--quests")]
+    [InlineData("--plugin", "Made-Up-Full.esm")]
+    public void With_redact_an_error_says_which_save_it_is_about(params string[] what)
+    {
+        string x = ToolRunner.WriteSfs(Save().Build()), y = ToolRunner.WriteSfs(Save().Build()), z = ToolRunner.WriteSfs(Save().Build());
+        string cut = Path.Combine(Path.GetTempPath(), $"sfsreader-test-cut-{Guid.NewGuid():N}.sfs");
+        string log = Path.Combine(Path.GetTempPath(), $"sfsreader-test-{Guid.NewGuid():N}.log");
+        File.WriteAllBytes(cut, File.ReadAllBytes(x)[..0x80]);
+        try
+        {
+            void Named(string label, params string[] saves)
+            {
+                var (code, _, err) = ToolRunner.Run(output, ["compare", .. saves, .. what, "--redact", "--log", log]);
+                Assert.Equal(3, code);
+                Assert.Contains($"error: {label} (save): ", err);
+                foreach (string s in new[] { x, y, z, cut }) Assert.DoesNotContain(Path.GetFileNameWithoutExtension(s), err + File.ReadAllText(log));
+                (code, _, err) = ToolRunner.Run(output, ["compare", .. saves, .. what]);
+                Assert.Equal(3, code);
+                Assert.Contains($"error: {cut}: ", err);   // without --redact the path says it
+            }
+            Named("A", cut, x);
+            Named("B", x, cut);
+            if (what.Length == 0) return;   // two groups need --quests or --plugin
+            Named("Good 2", "--good", x, cut, "--bad", y, z);
+            Named("Bad 1", "--good", x, "--bad", cut, y);
+        }
+        finally { foreach (string s in new[] { x, y, z, cut, log }) File.Delete(s); }
+    }
+
+    [Fact]
+    public void With_redact_a_save_in_both_groups_is_named_by_its_labels()
+    {
+        var (code, _, err) = ToolRunner.Run(output, "compare", "--good", "a.sfs", "b.sfs", "--bad", "c.sfs", "d.sfs", "b.sfs", "--quests", "--redact");
+        Assert.Equal(2, code);
+        Assert.Contains("error: (save) is in both --good and --bad (Good 2 and Bad 3)", err);
+        Assert.DoesNotContain("b.sfs", err);
     }
 
     [Fact]

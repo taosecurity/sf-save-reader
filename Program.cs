@@ -174,6 +174,14 @@ if (CheckOptions(args, redact) is string usageError)
 }
 
 string current = args[1]; // the file named in an error
+// With --redact, what stands for a save's path. compare reads several saves, so there the output's label comes first: "Good 2 (save)".
+string Hidden(string save)
+{
+    if (!IsCompare(args[0])) return "(save)";
+    var saves = Grouped(args) ? Labeled("Good").Concat(Labeled("Bad")) : [("A", args[1]), ("B", args[2])];
+    string? label = saves.FirstOrDefault(s => s.Path == save).Label;
+    return label == null ? "(save)" : $"{label} (save)";
+}
 try
 {
     int code = Run();
@@ -185,7 +193,7 @@ catch (Exception e) when (e is IOException or InvalidDataException or Unauthoriz
 {
     // --redact hides the save's name; an error about the --data folder names the folder, unless a save was given there by mistake.
     bool aboutData = current.StartsWith("--data") || current == Opt(args, "--data") && !IsFileArg(current, 1);
-    string where = redact && !aboutData ? "(save)" : current;
+    string where = redact && !aboutData ? Hidden(current) : current;
     Console.Error.WriteLine($"error: {where}: {Scrub(e.Message)}");
     Console.Error.WriteLine($"fix: {Fix(e)}");
     Log($"error: {e.GetType().Name}: {Scrub(e.Message)}");
@@ -638,7 +646,7 @@ int Run()
         throw new FileNotFoundException($"no such file{(Directory.Exists(path) ? " (it is a folder; give one .sfs file)" : "")}", path);
     var t = clock.ElapsedMilliseconds;
     var (c, g) = SaveFile.Open(path);
-    Log($"{(redact ? "(save)" : Path.GetFileName(path))}: {c.FileSize:N0} bytes, BCPS v{c.Version}, {c.ChunkSizes.Length} chunks " +
+    Log($"{(redact ? Hidden(path) : Path.GetFileName(path))}: {c.FileSize:N0} bytes, BCPS v{c.Version}, {c.ChunkSizes.Length} chunks " +
         $"({c.StoredChunks} stored) -> {c.Inner.LongLength:N0} bytes, {clock.ElapsedMilliseconds - t} ms");
     Log($"header: engine {g.EngineVersion}, save version {g.SaveVersion}, game {g.CurrentGameVersion}, " +
         $"{g.Plugins.Count} plugins ({g.Plugins.Count(p => p.Kind == "full")} full, {g.Plugins.Count(p => p.Kind == "medium")} medium, " +
@@ -921,12 +929,19 @@ static string? CheckOptions(string[] a, bool redact)
         if (!a.Contains("--quests") && !a.Contains("--plugin")) return $"--good and --bad go with --quests or --plugin: {usage}";
         if (good.Concat(bad).Any(string.IsNullOrWhiteSpace)) return $"a save after --good or --bad has an empty name: {usage}";
         // One save in both groups (a wildcard that matched too much) would leave nothing to find.
-        if (good.Find(g => bad.Exists(b => OutPath.Same(g, b))) is string both)
-            return $"{(redact ? "(save)" : Path.GetFullPath(both))} is in both --good and --bad";
+        int both = good.FindIndex(g => bad.Exists(b => OutPath.Same(g, b)));
+        if (both >= 0)
+            return redact ? $"(save) is in both --good and --bad (Good {both + 1} and Bad {bad.FindIndex(b => OutPath.Same(good[both], b)) + 1})"
+                          : $"{Path.GetFullPath(good[both])} is in both --good and --bad";
         // One save given twice would be counted as two saves that agree.
-        foreach (var (name, group) in new[] { ("--good", good), ("--bad", bad) })
-            if (group.Where((s, i) => group.Take(i).Any(x => OutPath.Same(s, x))).FirstOrDefault() is string twice)
-                return $"{(redact ? "(save)" : Path.GetFullPath(twice))} is given more than once after {name}";
+        foreach (var (name, label, group) in new[] { ("--good", "Good", good), ("--bad", "Bad", bad) })
+            for (int i = 1; i < group.Count; i++)
+            {
+                int same = group.FindIndex(s => OutPath.Same(s, group[i]));   // the first place of this save
+                if (same < i)
+                    return redact ? $"(save) is given more than once after {name} ({label} {same + 1} and {label} {i + 1})"
+                                  : $"{Path.GetFullPath(group[i])} is given more than once after {name}";
+            }
         spec.files = 0;   // every save belongs to a group
     }
     else if (a[1].StartsWith("--")) return $"{a[1]} comes before the save file: sf-save-reader {cmd} <file.sfs> [options]";
