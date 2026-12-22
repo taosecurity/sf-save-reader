@@ -260,6 +260,49 @@ public class QuestCompareTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Contains("unknown option --good for 'quests'", err);
     }
 
+    [Theory]
+    [InlineData("--quests")]
+    [InlineData("--plugin", "Made-Up-Full.esm")]
+    public void One_save_given_twice_in_a_group_is_a_usage_error(params string[] what)
+    {
+        foreach (var (group, saves) in new[]
+                 {
+                     ("--bad", new[] { "--good", "a.sfs", "--bad", "twice.sfs", "c.sfs", "twice.sfs" }),
+                     ("--good", ["--good", "twice.sfs", Path.GetFullPath("twice.sfs"), "--bad", "a.sfs"]),
+                 })
+        {
+            var (code, text, err) = ToolRunner.Run(output, ["compare", .. saves, .. what]);
+            Assert.Equal(2, code);
+            Assert.Equal("", text);
+            Assert.Contains($"twice.sfs is given more than once after {group}", err);
+            Assert.DoesNotContain("twice.sfs", ToolRunner.Run(output, ["compare", .. saves, .. what, "--redact"]).Err);
+        }
+    }
+
+    [Fact]
+    public void Saves_whose_names_differ_only_in_letter_case_are_one_file_on_Windows_and_two_elsewhere()
+    {
+        string dir = Directory.CreateTempSubdirectory("sfsreader-test-").FullName;
+        string good = Path.Combine(dir, "made-up.sfs"), bad = Path.Combine(dir, "Made-Up.sfs");
+        try
+        {
+            foreach (var (save, path) in new[] { (Save(), good), (Save(Running(0x101, 10)), bad) })
+                File.Move(ToolRunner.WriteSfs(save.Build()), path, overwrite: true);
+            var (code, _, err) = ToolRunner.Run(output, "compare", "--good", good, "--bad", bad, "--quests");
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.Equal(2, code);
+                Assert.Contains("is in both --good and --bad", err);
+            }
+            else
+            {
+                Assert.Equal(0, code);
+                Assert.Contains("1 good and 1 bad saves: 1 quests tell them apart", err);
+            }
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
     [Fact]
     public void Lang_without_quests_is_a_usage_error()
     {

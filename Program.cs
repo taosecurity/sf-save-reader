@@ -917,8 +917,12 @@ static string? CheckOptions(string[] a, bool redact)
         if (!a.Contains("--quests") && !a.Contains("--plugin")) return $"--good and --bad go with --quests or --plugin: {usage}";
         if (good.Concat(bad).Any(string.IsNullOrWhiteSpace)) return $"a save after --good or --bad has an empty name: {usage}";
         // One save in both groups (a wildcard that matched too much) would leave nothing to find.
-        if (good.Select(Path.GetFullPath).Intersect(bad.Select(Path.GetFullPath), StringComparer.OrdinalIgnoreCase).FirstOrDefault() is string both)
-            return $"{(redact ? "(save)" : both)} is in both --good and --bad";
+        if (good.Find(g => bad.Exists(b => OutPath.Same(g, b))) is string both)
+            return $"{(redact ? "(save)" : Path.GetFullPath(both))} is in both --good and --bad";
+        // One save given twice would be counted as two saves that agree.
+        foreach (var (name, group) in new[] { ("--good", good), ("--bad", bad) })
+            if (group.Where((s, i) => group.Take(i).Any(x => OutPath.Same(s, x))).FirstOrDefault() is string twice)
+                return $"{(redact ? "(save)" : Path.GetFullPath(twice))} is given more than once after {name}";
         spec.files = 0;   // every save belongs to a group
     }
     else if (a[1].StartsWith("--")) return $"{a[1]} comes before the save file: sf-save-reader {cmd} <file.sfs> [options]";
