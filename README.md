@@ -413,7 +413,7 @@ var game = new GameData(@"C:\...\Starfield\Data") { Log = Console.Error.WriteLin
 - Change records and quests: save version 153 only (above).
 - It doesn't run the game's scripts, so "running" may still be "starting" for a quest that just began (FORMAT.md, "Quest state").
 - `dump --json` on a damaged version-153 save prints the header and plugin list with `body` null and a warning in `save.Warnings`, and ends with exit code 1.
-- `records --data`, `positions --data` and `quests --data` print one warning line (exit code 1) naming the plugins of the save that aren't in the Data folder, and show no names for their records. `positions --placed` says "placed: not found" for each such record.
+- With `--data`, `records`, `quests`, `positions`, `ships` and `outposts` print one warning line (exit code 1) naming the plugins of the save that aren't in the Data folder, and show no names for their records. `positions --placed` says "placed: not found" for each such record.
 - Names from a save or a plugin (the player name, plugin and master names, record names) are printed on one line: a control character, line break, bidi mark or zero-width character in a name appears as an escape such as `\n` or `\u202e`, so a crafted name can't fake a line or change your terminal. The JSON output keeps them as JSON escapes.
 - With `--data`, a plugin that lists itself or a loop of plugins as masters gets no warning: sf-save-reader reads each master's header once for its kind and never follows masters, so nothing loops.
 - With `--data`, a plugin with both the light and the medium flag counts as medium, without a warning. None of the game's plugins has both.
