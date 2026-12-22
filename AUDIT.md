@@ -4,15 +4,17 @@ Backfilled on 2026-12-04 from our review notes; each review ran on the date in i
 
 ## Release review of 0.7.0 (2026-12-22)
 
-- Both reviews covered the whole release diff, `v0.6.0..b488350` (24 commits).
-- `/code-review high` took 5 rounds and found 10 blocking findings in all. Each code fix has a test, and each round after the first also reviewed the fixes of the round before. Round 5 found nothing blocking on b488350.
+- Both reviews covered the whole release diff, `v0.6.0..9addf20` (27 commits).
+- `/code-review high` took 7 rounds and found 11 blocking findings in all. Each code fix has a test, and each round after the first also reviewed the fixes of the round before. Round 7 found nothing blocking on 9addf20.
   - Round 1 found 4: a test failed on a PC that has the `Documents\My Games\Starfield\Data` folder (2cfa9bb), the warning about missing plugins gave only one of its two reasons (73dcdba), the error line in the log didn't name the save (9d52a61), and AGENTS.md was wrong about an empty save name (c2d00ca).
   - Round 2 found 4: the same warning was wrong when that Documents folder is the `--data` folder (5a96449), a mistyped command without a file got the wrong error (9b73231), `--help` said that `--data` works with every command (c7dfb1c), and the docs didn't say that the Documents folder can be on a network drive or in OneDrive (37dd80e).
   - Round 3 found 1: when `extract` couldn't write its output file, the error was about the save (cdb4809).
   - Round 4 found 1: the README's list of exit codes didn't cover that error (b488350).
-- `/security-review` round 1 was clean on b488350, with no finding. It checked that a master's name from a plugin can't lead to a file outside the two folders.
-- Judged not blocking and left as they are: with `--redact`, a save's name given as the `--data` folder without its `.sfs` ending still shows; a warning about the Documents folder shows its full path, also with `--redact` (the docs say so); `extract` leaves a cut-off output file when the drive fills up; on Linux, `extract` refuses an output name that differs from the save's only in letter case; and with the Documents folder as the `--data` folder, masters that are only in the game's own Data folder count as full plugins, with a warning for each.
-- The docs changes after b488350 are this section and the date in CHANGELOG.md.
+  - Round 5 found nothing blocking on b488350. The Windows CI run then failed in one test, because the runner could list a folder that the test had made unlistable. The test now checks that first (0440cf2); the program didn't change. That opened the review again.
+  - Round 6 found 1: `extract --redact` showed the full path of a save's name typed without its `.sfs` ending (9addf20).
+- `/security-review` took 2 rounds, on b488350 and on 9addf20. Both were clean, with no finding. They checked that a master's name from a plugin can't lead to a file outside the two folders.
+- Judged not blocking and left as they are: with `--redact`, a save's name given as the `--data` folder without its `.sfs` ending still shows; a warning about the Documents folder shows its full path, also with `--redact` (the docs say so); `extract` leaves a cut-off output file when the drive fills up; on Linux, `extract` refuses an output name that differs from the save's only in letter case; and with the Documents folder as the `--data` folder, masters that are only in the game's own Data folder count as full plugins, with a warning for each. That warning says "isn't in the Data folder" and doesn't name the folder. If `extract` can't print its last line (the screen output goes to a file on a full drive), the error is about the output file, although that file is complete.
+- The only change after 9addf20 is this section.
 
 ## Release review of 0.6.0 (2026-12-22)
 
