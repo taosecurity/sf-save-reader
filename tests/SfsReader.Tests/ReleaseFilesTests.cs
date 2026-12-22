@@ -68,6 +68,13 @@ public class ReleaseFilesTests
         Assert.Contains($"`{key}`", section);
     }
 
+    // bash -e ignores a failing command that isn't the last of an && list, so two tests may not share a line.
+    [Fact]
+    public void No_ci_line_joins_two_tests_with_and()
+    {
+        Assert.DoesNotContain(File.ReadAllLines(Repo("ci.yml")), l => l.Contains("] && [") && !l.TrimStart().StartsWith("if "));
+    }
+
     // --redact writes (redacted) in the output but (save) in error lines and the log; the docs name both.
     [Theory]
     [InlineData("README.md")]

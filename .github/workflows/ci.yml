@@ -55,7 +55,8 @@ jobs:
           expect 2 dump input.dat --log input.dat
           cp input.dat other.log
           expect 2 dump input.dat --log other.log
-          [ "$(cat notasave.sfs)" = "not a save" ] && [ "$(cat input.dat)" = "BCPSxxxxxxxx" ]
+          [ "$(cat notasave.sfs)" = "not a save" ]   # one test per line: bash -e ignores a failing first test in an && list
+          [ "$(cat input.dat)" = "BCPSxxxxxxxx" ]
           [ "$(cat other.log)" = "BCPSxxxxxxxx" ]
           # --redact on an error whose .NET message holds the full path (Linux: a file this account can't read)
           if [ "$RUNNER_OS" = "Linux" ]; then

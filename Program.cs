@@ -135,7 +135,10 @@ string Scrub(string text)
     }
     return text;
 }
-Log($"command: {string.Join(" ", args.Select((a, i) => redact && IsFileArg(a, i) ? "(save)" : a))}");
+// The command line hides more: any argument that isn't the command, an option or an option's value may be a save
+// name, also a mistyped one that names no file.
+Log($"command: {string.Join(" ", args.Select((a, i) =>
+    redact && (IsFileArg(a, i) || i > 0 && !a.StartsWith("--") && args[i - 1] != "--data" && !TakesValue(args[i - 1])) ? "(save)" : a))}");
 
 if (args.Length < 2)
 {

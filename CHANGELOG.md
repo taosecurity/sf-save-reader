@@ -5,6 +5,7 @@
 ### Fixes
 
 - `records --limit 0` and `positions --limit 0` list everything, as leaving `--limit` out does. Before, they printed nothing and gave no message.
+- With `--redact`, the log's `command:` line also hides a mistyped save name that names no file. Before, only a name ending in `.sfs` or naming an existing file was hidden there.
 
 ## 0.4.0 (2026-12-17)
 

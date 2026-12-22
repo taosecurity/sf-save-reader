@@ -71,6 +71,39 @@ public class OptionTests(Xunit.Abstractions.ITestOutputHelper output)
         finally { File.Delete(path); }
     }
 
+    // A mistyped save name names no file and doesn't end in .sfs, and it still holds the player name.
+    [Theory]
+    [InlineData("dump", "Save1_Test-Pilot.sf")]
+    [InlineData("dump", "--json", "Save1_Test-Pilot.sf")]
+    [InlineData("compare", "Save1_Test-Pilot.sf", "Save2_Test-Pilot.sf")]
+    public void With_redact_the_log_hides_a_mistyped_save_name(params string[] command)
+    {
+        string log = Path.Combine(Path.GetTempPath(), $"sfsreader-test-{Guid.NewGuid():N}.log");
+        try
+        {
+            var (code, _, err) = ToolRunner.Run(output, [.. command, "--redact", "--log", log]);
+            Assert.NotEqual(0, code);
+            string text = File.ReadAllText(log);
+            Assert.Contains($"command: {command[0]} ", text);
+            Assert.Contains("(save)", text);
+            Assert.DoesNotContain("Test-Pilot", text + err);
+        }
+        finally { File.Delete(log); }
+    }
+
+    [Fact]
+    public void With_redact_the_log_keeps_the_values_of_options()
+    {
+        string path = ToolRunner.WriteSfs(PositionTests.Save().Build());
+        string log = Path.Combine(Path.GetTempPath(), $"sfsreader-test-{Guid.NewGuid():N}.log");
+        try
+        {
+            Assert.Equal(0, ToolRunner.Run(output, "records", path, "--type", "0", "--plugin", "Starfield.esm", "--redact", "--log", log).Code);
+            Assert.Contains("command: records (save) --type 0 --plugin Starfield.esm", File.ReadAllText(log));
+        }
+        finally { File.Delete(path); File.Delete(log); }
+    }
+
     [Fact]
     public void An_option_with_no_value_and_an_extra_file_are_usage_errors()
     {
