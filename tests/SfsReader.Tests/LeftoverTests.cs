@@ -47,6 +47,28 @@ public class LeftoverTests(Xunit.Abstractions.ITestOutputHelper output)
         finally { File.Delete(path); File.Delete(existing); }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Extract_that_cannot_write_names_the_output_file_not_the_save(bool redact)
+    {
+        string path = ToolRunner.WriteSfs(PositionTests.Save().Build());
+        string target = Path.Combine(Path.GetTempPath(), $"sfsreader-test-{Guid.NewGuid():N}", "out.bin");   // no such folder
+        string log = Path.Combine(Path.GetTempPath(), $"sfsreader-test-{Guid.NewGuid():N}.log");
+        try
+        {
+            var (code, _, err) = ToolRunner.Run(output, ["extract", path, target, "--log", log, .. redact ? new[] { "--redact" } : []]);
+            string logged = File.ReadAllText(log);
+            string where = $"error: extract {(redact ? "(save)" : target)}: ";
+            Assert.Equal(3, code);
+            Assert.Contains(where, err);            // before: "error: <the save>: ..."
+            Assert.Contains("fix: give extract an output file in a folder that exists", err);   // before: where Steam saves are
+            Assert.Contains(where, logged);
+            if (redact) Assert.DoesNotContain(Path.GetDirectoryName(target)!, err + logged);
+        }
+        finally { File.Delete(path); File.Delete(log); }
+    }
+
     [Fact]
     public void Help_words_count_only_in_option_position()
     {

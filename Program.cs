@@ -181,6 +181,7 @@ if (CheckOptions(args, redact) is string usageError)
 }
 
 string current = args[1]; // the file named in an error
+bool writing = false;     // extract has read the save: an error is about its output file
 // With --redact, what stands for a save's path. compare reads several saves, so there the output's label comes first: "Good 2 (save)".
 string Hidden(string save)
 {
@@ -200,7 +201,7 @@ catch (Exception e) when (e is IOException or InvalidDataException or Unauthoriz
 {
     // --redact hides the save's name; an error about the --data folder names the folder, unless a save was given there by mistake.
     bool aboutData = current.StartsWith("--data") || current == Opt(args, "--data") && !IsFileArg(current, 1);
-    string where = redact && !aboutData ? Hidden(current) : current;
+    string where = writing ? $"extract {Scrub(args[2])}" : redact && !aboutData ? Hidden(current) : current;
     Console.Error.WriteLine($"error: {where}: {Scrub(e.Message)}");
     Console.Error.WriteLine($"fix: {Fix(e)}");
     Log($"error: {where}: {e.GetType().Name}: {Scrub(e.Message)}");
@@ -634,6 +635,7 @@ int Run()
             if (Path.GetFullPath(args[2]).Equals(Path.GetFullPath(args[1]), StringComparison.OrdinalIgnoreCase))
                 throw new IOException("output path is the input save");
             var c = SfsContainer.Load(args[1]);
+            writing = true;
             using (var fs = new FileStream(args[2], FileMode.CreateNew, FileAccess.Write))
                 fs.Write(c.Inner);
             // --redact: the output name is often the save's name, so it is hidden too.
@@ -800,6 +802,7 @@ string Fix(Exception e)
     string m = e.Message;
     return e switch
     {
+        _ when writing => "give extract an output file in a folder that exists, that you can write to and that has room for it",
         FileNotFoundException or DirectoryNotFoundException when current.StartsWith("--data") || m.Contains("--data") || m.Contains("Data folder") =>
             "give the game's Data folder with --data <folder> (Steam: ...\\steamapps\\common\\Starfield\\Data; " +
             "Game Pass: X:\\XboxGames\\Starfield\\Content\\Data), or set STARFIELD_DATA",
