@@ -51,7 +51,8 @@ public static class QuestCompare
         }
     }
 
-    static (string, uint) Key(FormRef f) => f.IsCreated ? ("", f.FormId) : (f.Plugin.ToLowerInvariant(), f.LocalId);
+    /// <summary>A form's plugin and object ID; a form created during play has no plugin and keeps its FormID.</summary>
+    internal static (string Plugin, uint Id) Key(FormRef f) => f.IsCreated ? ("", f.FormId) : (f.Plugin.ToLowerInvariant(), f.LocalId);
 
     /// <summary>The quests that differ, by plugin and object ID. A quest that didn't decode in either save is left
     /// out: its state isn't known. A quest with no record counts as not running with nothing done.</summary>

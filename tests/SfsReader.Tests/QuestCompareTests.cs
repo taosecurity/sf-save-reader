@@ -212,7 +212,7 @@ public class QuestCompareTests(Xunit.Abstractions.ITestOutputHelper output)
         }
         Refused("--good and --bad each need one or more saves", "--good", "a.sfs", "--quests");
         Refused("--good and --bad each need one or more saves", "--good", "--bad", "a.sfs", "--quests");
-        Refused("--good and --bad go with --quests", "--good", "a.sfs", "--bad", "b.sfs");
+        Refused("--good and --bad go with --quests or --plugin", "--good", "a.sfs", "--bad", "b.sfs");
         Refused("unexpected argument 'c.sfs'", "c.sfs", "--good", "a.sfs", "--bad", "b.sfs", "--quests");
         Refused("b.sfs is in both --good and --bad", "--good", "a.sfs", "b.sfs", "--bad", "b.sfs", "--quests");
 

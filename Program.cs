@@ -45,9 +45,12 @@ const string Usage = """
                                         header fields, plugins and sections that differ between two saves;
                                         with --quests, the quests that differ instead: running in one save only,
                                         or with other stages done or other objectives
-      compare --good <saves> --bad <saves> --quests [--data [DIR]] [--lang en]
+      compare <a.sfs> <b.sfs> --plugin NAME [--data [DIR]] [--lang en]
+                                        the plugin's change records that only one of two saves has, or that differ
+      compare --good <saves> --bad <saves> --quests | --plugin NAME [--data [DIR]] [--lang en]
                                         several saves in two groups (one or more .sfs files in each): the quest state
-                                        that every bad save has and no good one, and the other way round
+                                        that every bad save has and no good one, and the other way round; or the
+                                        plugin's change records that differ between every good save and every bad one
       extract <file.sfs> <out.bin>      write the decompressed save data to a NEW file (never overwrites)
 
     options for every command:
@@ -59,7 +62,7 @@ const string Usage = """
                                         STARFIELD_DATA, the Steam libraries, then X:\XboxGames\Starfield\Content\Data
       --help, --version
 
-    Change records (walk, records, quests, positions, size, ships, outposts, compare --quests, dump --json) are read for save version 153 (Starfield 1.16.244) only.
+    Change records (walk, records, quests, positions, size, ships, outposts, compare --quests and --plugin, dump --json) are read for save version 153 (Starfield 1.16.244) only.
     """;
 
 // Names from a save or a plugin can hold control characters, line breaks or bidi marks: everything printed goes
@@ -574,6 +577,12 @@ int Run()
             PrintWalk(FileName(args[1]), g, body);
             return g.Warnings.Count + body.Warnings.Count == 0 ? 0 : 1;
         }
+        case "compare" when Opt(args, "--plugin") is string plugin:
+            return Grouped(args)
+                ? CompareRecords(plugin, Labeled("Bad"), Labeled("Good"), ("Records in every bad save and no good one",
+                    "Records in every good save and no bad one", "Other records that differ between every good save and every bad one"))
+                : CompareRecords(plugin, [("A", args[1])], [("B", args[2])],
+                    ("Records in A only", "Records in B only", "Records in both that differ"));
         case "compare" when Grouped(args):
             return CompareGroups(SaveGroup(args, "--good"), SaveGroup(args, "--bad"));
         case "compare" when args.Length >= 3:
@@ -725,6 +734,41 @@ int CompareGroups(List<string> good, List<string> bad)
     return failed + warnings.Count > 0 ? 1 : 0;
 }
 
+/// <summary>The saves of --good or --bad with their labels: Good 1, Good 2 and so on.</summary>
+List<(string Label, string Path)> Labeled(string group) =>
+    [.. SaveGroup(args, $"--{group.ToLowerInvariant()}").Select((path, i) => ($"{group} {i + 1}", path))];
+
+int CompareRecords(string plugin, List<(string Label, string Path)> first, List<(string Label, string Path)> second,
+                   (string First, string Second, string Others) titles)
+{
+    var warnings = new List<string>();
+    bool listed = false;
+    // One save at a time: only the plugin's records are kept, not the save's unpacked data.
+    List<SavedRecords> ReadAll(List<(string Label, string Path)> saves) => saves.Select(s =>
+    {
+        var (c, g) = Load(s.Path);
+        var body = ParseBody(c, g);
+        var records = SavedRecords.Read(s.Label, c.Inner, g, body, plugin);
+        bool has = NotListed(g, plugin).Count == 0;
+        listed |= has;
+        Console.WriteLine($"{s.Label}  {FileName(s.Path)}  ({(has ? $"{records.ById.Count:N0} records of {plugin}" : $"{plugin} isn't in its plugin list")})");
+        warnings.AddRange(g.Warnings.Concat(body.Warnings).Select(w => $"{s.Label}: {w}"));
+        return records;
+    }).ToList();
+    var rows = RecordCompare.Between(ReadAll(first), ReadAll(second));
+    if (!listed) warnings.Add($"{plugin} isn't in any of these saves' plugin lists, so no record matches; `dump` lists a save's plugins");
+    var game = Game(args);
+    game?.LoadMany(rows.Select(r => r.Form));
+    Console.WriteLine();
+    RecordCompare.Print(rows, titles, f => game?.Describe(f) ?? "");
+    string result = $"{first.Count + second.Count} saves: {rows.Count} records of {plugin} differ";
+    Console.Error.WriteLine(result);
+    Log($"compare --plugin: {result}");
+    warnings.AddRange((game?.Warnings ?? []).Concat(MissingPlugins(rows.Select(r => r.Form), game)));
+    foreach (var w in warnings) Console.Error.WriteLine($"warning: {w}");
+    return warnings.Count > 0 ? 1 : 0;
+}
+
 string FileName(string path) => redact ? "(redacted)" : Path.GetFileName(path);
 
 string Fix(Exception e)
@@ -841,7 +885,7 @@ static (int files, string[] flags, string[] values) CommandSpec(string cmd) => c
     "positions" => (1, ["--json", "--placed"], ["--plugin", "--filter", "--limit", "--lang"]),
     "size" => (1, ["--json"], ["--top"]),
     "ships" or "outposts" => (1, ["--json"], ["--lang"]),
-    "compare" => (2, ["--quests"], ["--lang"]),
+    "compare" => (2, ["--quests"], ["--plugin", "--lang"]),
     "extract" => (2, [], []),
     _ => (0, [], []),
 };
@@ -858,10 +902,10 @@ static string? CheckOptions(string[] a, bool redact)
     bool grouped = cmd == "compare" && Grouped(a);
     if (grouped)
     {
-        const string usage = "sf-save-reader compare --good <saves> --bad <saves> --quests";
+        const string usage = "sf-save-reader compare --good <saves> --bad <saves> --quests (or --plugin NAME)";
         List<string> good = SaveGroup(a, "--good"), bad = SaveGroup(a, "--bad");
         if (good.Count == 0 || bad.Count == 0) return $"--good and --bad each need one or more saves: {usage}";
-        if (!a.Contains("--quests")) return $"--good and --bad go with --quests: {usage}";
+        if (!a.Contains("--quests") && !a.Contains("--plugin")) return $"--good and --bad go with --quests or --plugin: {usage}";
         // One save in both groups (a wildcard that matched too much) would leave nothing to find.
         if (good.Select(Path.GetFullPath).Intersect(bad.Select(Path.GetFullPath), StringComparer.OrdinalIgnoreCase).FirstOrDefault() is string both)
             return $"{(redact ? "(save)" : both)} is in both --good and --bad";
@@ -899,7 +943,8 @@ static string? CheckOptions(string[] a, bool redact)
         if (s == "--lang" && !string.IsNullOrWhiteSpace(v) && !GameData.IsLanguageCode(v))
             return $"--lang \"{v}\" isn't a language code; give one such as en, de or fr";
     }
-    if (cmd == "compare" && a.Contains("--lang") && !a.Contains("--quests")) return "--lang goes with --quests: sf-save-reader compare <a.sfs> <b.sfs> --quests --data --lang de";
+    if (cmd == "compare" && a.Contains("--quests") && a.Contains("--plugin")) return "compare takes --quests or --plugin, not both; run it once for each";
+    if (cmd == "compare" && a.Contains("--lang") && !a.Contains("--quests") && !a.Contains("--plugin")) return "--lang goes with --quests or --plugin: sf-save-reader compare <a.sfs> <b.sfs> --quests --data --lang de";
     if (cmd == "dump" && a.Contains("--no-records") && !a.Contains("--json")) return "--no-records goes with --json: sf-save-reader dump <file.sfs> --json --no-records";
     return null;
 }

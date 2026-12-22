@@ -402,7 +402,7 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
     }
 
     [Fact]
-    public void Compare_quests_names_the_quests_that_differ()
+    public void Compare_names_the_quests_and_records_that_differ()
     {
         string a = RecordAndQuestSave(), b = ToolRunner.WriteSfs(new FakeSave().Build());
         string empty = Directory.CreateDirectory(Path.Combine(dir, "Empty")).FullName;
@@ -418,6 +418,17 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
             (code, _, var err) = ToolRunner.Run(output, "compare", a, b, "--quests", "--data", empty);
             Assert.Equal(1, code);
             Assert.Contains("1 quest record(s) belong to 1 plugin(s) that aren't in", err);
+
+            foreach (string[] saves in new[] { new[] { a, b }, ["--good", a, "--bad", b] })
+                foreach (string[] what in new[] { new[] { "--quests" }, ["--plugin", "Starfield.esm"] })
+                {
+                    (code, text, _) = ToolRunner.Run(output, ["compare", .. saves, .. what, "--data", dir, "--lang", "en"]);
+                    Assert.Equal(0, code);
+                    Assert.Contains("A Made-Up Quest", text);
+                    (code, _, err) = ToolRunner.Run(output, ["compare", .. saves, .. what, "--data", empty]);
+                    Assert.Equal(1, code);
+                    Assert.Contains("belong to 1 plugin(s) that aren't in", err);
+                }
         }
         finally { File.Delete(a); File.Delete(b); }
     }
