@@ -459,9 +459,11 @@ It works the other way round too: with `Documents\My Games\Starfield\Data` as th
 
 ## Privacy: `--redact`
 
-sf-save-reader collects nothing and makes no network calls of its own. A save or folder that it reads can be on a network drive or in OneDrive, though, also one you didn't name: your Documents folder (with `--data`) or a Steam library (with `--data auto`; see the limits below). See [PRIVACY.md](PRIVACY.md) for what it reads and writes.
+sf-save-reader collects nothing and makes no network calls of its own. A save or folder that it reads can be on a network drive or in OneDrive, though, also one you didn't name: your Documents folder (with `--data`, when a master is missing) or a Steam library (with `--data auto`; see the limits below). See [PRIVACY.md](PRIVACY.md) for what it reads and writes.
 
-A save's file name holds the character ID and the player name (in hex), and the header holds the player name. `--redact` replaces both with `(redacted)` in the output, and the file name with `(save)` in error lines and the log, so you can share the output. In a `compare` run the save's label stands before the placeholder in error lines and the log, as in `Good 2 (save)`. Plugin names, locations, quest states and your ship and outpost data stay. So do other paths, such as the `--data` folder in a warning or the log: if yours holds your Windows user name, change it before you share them. A warning about `Documents\My Games\Starfield\Data` (a damaged master there, or a folder that can't be listed) holds its full path, which has your user name, also with `--redact`; the log then leaves the path out. The format has no platform or account ID field that sf-save-reader reads.
+A save's file name holds the character ID and the player name (in hex), and the header holds the player name. `--redact` replaces both with `(redacted)` in the output, and the file name with `(save)` in error lines and the log, so you can share the output. In a `compare` run the save's label stands before the placeholder in error lines and the log, as in `Good 2 (save)`. Plugin names, locations, quest states and your ship and outpost data stay. So do other paths, such as the `--data` folder in a warning or the log: if yours holds your Windows user name, change it before you share them.
+
+A warning about a master that is missing names the second folder that was searched without its path. A warning about that second folder itself (a damaged master there, or a folder that can't be listed) holds its full path, also with `--redact`; the log then leaves the path out. The path of `Documents\My Games\Starfield\Data` has your user name, and the path of the game's own Data folder can too. The format has no platform or account ID field that sf-save-reader reads.
 
 ## Logging and troubleshooting
 
@@ -471,16 +473,16 @@ A save's file name holds the character ID and the player name (in hex), and the 
 
 ```
 error: Save12.sfs: save version 143 (game 1.14.74.0) isn't supported; this reader reads save version 153 only
-fix: sf-save-reader 0.7.0 reads change records for save version 153 (Starfield 1.16.244) only; ...
+fix: sf-save-reader 0.7.1 reads change records for save version 153 (Starfield 1.16.244) only; ...
 ```
 
 For a bug report, run the command again with `--log sf-save-reader.log --redact` and attach the log.
 
-Exit codes: 0 = done; 1 = done with warnings (or some quest or position records didn't decode); 2 = usage error (an unknown command or option, an option before the save file, a missing value or a bad number); 3 = error (the file can't be read, isn't a save, or its version isn't supported, or `extract` can't write its output file).
+Exit codes: 0 = done; 1 = done with warnings (or some quest or position records didn't decode); 2 = usage error (an unknown command or option, an option before the save file, a missing value or a bad number); 3 = error (the file can't be read, isn't a save, or its version isn't supported, or `extract` can't write its output file, or can't print its result line after writing it).
 
 ## JSON output
 
-`dump --json`, `records --json`, `quests --json`, `positions --json`, `size --json`, `ships --json` and `outposts --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.7.0), `tool` (name and version), `file` and the data (`save` and `body`, `records`, `quests`, `positions`, `size`, `ships` with `scriptedParts` and `notes`, or `outposts` with `otherOutpostLocations` and `notes`). `size` holds the script data under `scriptData` and the key kinds under `proceduralInstances.keyKinds`. A new field may be added without a new schema version; a field that is renamed or removed raises it.
+`dump --json`, `records --json`, `quests --json`, `positions --json`, `size --json`, `ships --json` and `outposts --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.7.1), `tool` (name and version), `file` and the data (`save` and `body`, `records`, `quests`, `positions`, `size`, `ships` with `scriptedParts` and `notes`, or `outposts` with `otherOutpostLocations` and `notes`). `size` holds the script data under `scriptData` and the key kinds under `proceduralInstances.keyKinds`. A new field may be added without a new schema version; a field that is renamed or removed raises it.
 
 ## Using it as a library
 
@@ -516,7 +518,7 @@ var game = new GameData(@"C:\...\Starfield\Data") { Log = Console.Error.WriteLin
 - `--placed` reads each plugin that overrides a shown reference's plugin through to the end, one record header at a time, so with many large mods it can take a while.
 - With `--data`, a plugin record is read whole into memory: a plugin with a record over 256 MB (no real plugin has one) can stop the run with an error instead of a warning for that plugin.
 - `--log` and `extract` refuse an output name with a colon on every system, Linux included, so a command works the same everywhere.
-- `--data auto` also tries a network folder listed in Steam's `libraryfolders.vdf`. If Starfield.esm is there, that folder is read (read-only) like a local Data folder, over the network. Steam writes that file; name the folder with `--data <folder>` to avoid the search.
+- `--data auto` also tries a network folder listed in Steam's `libraryfolders.vdf`. If Starfield.esm is there, that folder is read (read-only) like a local Data folder, over the network. Steam writes that file; name the folder with `--data <folder>` to avoid the search. The same search runs when the `--data` folder is `Documents\My Games\Starfield\Data` and a master is missing.
 
 ## Found a mistake?
 

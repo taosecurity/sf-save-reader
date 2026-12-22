@@ -5,8 +5,8 @@ sf-save-reader runs on your own computer. It collects no data and sends nothing 
 ## What it does not do
 
 - It makes no network connections of its own. It only reads files, but Windows fetches a file over the network when its folder is on a network drive or in OneDrive. That can be a save or a folder you name. It can also be one of two folders you didn't name:
-  - `Documents\My Games\Starfield\Data`, when your Documents folder is on a network drive or in OneDrive. Every run that uses `--data` looks for that folder, and reads there what "What it reads" below lists.
-  - A Steam library on a network drive that Steam's `libraryfolders.vdf` lists: `--data auto` looks there for Starfield.esm, and if the game is there, that folder is read (read-only) like a local Data folder. Name the folder with `--data <folder>` to avoid the search.
+  - `Documents\My Games\Starfield\Data`, when your Documents folder is on a network drive or in OneDrive. It is looked for only in a run with `--data` in which a plugin's master is missing, and what "What it reads" below lists is read there.
+  - A Steam library on a network drive that Steam's `libraryfolders.vdf` lists: `--data auto` looks there for Starfield.esm, and if the game is there, that folder is read (read-only) like a local Data folder. Name the folder with `--data <folder>` to avoid the search. The same search runs when the `--data` folder is `Documents\My Games\Starfield\Data` and a master is missing; then only what "What it reads" lists for that case is read in the folder it finds.
 - It has no telemetry, analytics, crash reporting or update checks.
 - It never changes a save or any game file.
 - It starts no other program.
@@ -21,6 +21,9 @@ sf-save-reader runs on your own computer. It collects no data and sends nothing 
   the Game Pass folders, only to find a folder that holds `Starfield.esm`.
 - with `--data`, `Documents\My Games\Starfield\Data`, when that folder exists and a plugin names a master that
   the Data folder doesn't have: only its list of file names and the header of that master are read there.
+- with `Documents\My Games\Starfield\Data` as the `--data` folder, when a plugin names a master that isn't there:
+  the game's own Data folder, found as `--data auto` finds it (above). Only its list of file names and the header
+  of that master are read there.
 
 ## What it writes
 
@@ -37,8 +40,10 @@ It prints its results to the console. Nothing else is written unless you ask:
 The output and the log name the save file, the player's name, the plugins in the save and your quest, location, ship and outpost
 data. The log also lists the paths it used, so it can include your Windows user name. Read them before you share them,
 also with `--redact`: it doesn't hide folder paths.
-A warning about `Documents\My Games\Starfield\Data` holds its full path, and with it your Windows user name; with
-`--redact` the log names that folder without the path.
+A warning about a master that is missing names the `--data` folder, and the second folder that was searched without
+its path. A warning about that second folder itself (a damaged master there, or a folder that can't be listed) holds
+its full path, also with `--redact`, and the log then leaves the path out. The path of
+`Documents\My Games\Starfield\Data` holds your Windows user name, and the path of the game's own Data folder can too.
 
 ## `--redact`
 

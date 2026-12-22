@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.7.1 (not yet released)
+
+### Example
+
+A usage error, whose `fix:` line is now about that error:
+
+    > sf-save-reader records MadeUp.sfs --limit all
+    error: --limit needs a whole number, not 'all'
+    fix: give --limit a whole number of 0 or more, for example --limit 100; `sf-save-reader --help` lists each command's options
+
+### Fixes
+
+0.7.0 has all of these. Older versions weren't tested for them.
+
+- `dump`, `walk`, `size` and `extract` accepted `--data` without a word. They now say on stderr that it does nothing there.
+- `--version --log <file>` was called an unknown command. It now prints the version (and writes no log).
+- A usage error's `fix:` line was often about where the save files go, or was missing. Each usage error now has a `fix:` line about that error.
+- On Linux, `extract save.dat Save.dat` was refused as writing over the input save, though the two names are different files.
+- `extract`: when the last result line couldn't be printed (a full disk behind a redirected output), the error read as if the output file couldn't be written. It now says that the output file is complete.
+- With `--data`, `Documents\My Games\Starfield\Data` was looked for in every run. It is now looked for only when a plugin's master is missing.
+- The warning about a missing master didn't say which folders were searched. It now names them; the second one without its path.
+- With `Documents\My Games\Starfield\Data` as the `--data` folder, a light or medium master that is only in the game's own Data folder was counted as a full plugin, so the plugin's own records could get no names. It is now looked for there, in the folder that `--data auto` finds.
+
+### Library
+
+- New: `GameData.FindMastersDir`, a function that is called once, for the first missing master, to find the second folder; and `DataFolder.IsDocuments`. The `mastersDir` argument of `GameData` works as before.
+
 ## 0.7.0 (2026-12-22)
 
 ### What's new

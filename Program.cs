@@ -61,7 +61,7 @@ const string Usage = """
       --redact                          leave out the player name and the save's file name (it holds the
                                         character ID and the player name) in the output and the log
       --data [DIR]                      the game's Data folder, for the commands that show --data above (the others
-                                        ignore it); with no folder (or "auto") it is looked for:
+                                        say that it does nothing there); with no folder (or "auto") it is looked for:
                                         STARFIELD_DATA, the Steam libraries, then X:\XboxGames\Starfield\Content\Data
       --help, --version
 
