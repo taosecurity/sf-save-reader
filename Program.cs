@@ -950,6 +950,8 @@ static string? CheckOptions(string[] a, bool redact)
         if (i + 1 >= a.Length || a[i + 1].StartsWith("--")) return $"{s} needs a value";
         string v = a[++i];
         if (s is "--type" or "--limit" or "--top" && !(int.TryParse(v, out int n) && n >= 0)) return $"{s} needs a whole number, not '{v}'";
+        // Created objects have no plugin, so an empty name would list them.
+        if (s == "--plugin" && string.IsNullOrWhiteSpace(v)) return "--plugin needs a plugin's file name, for example --plugin MyMod.esm";
         if (s == "--lang" && !string.IsNullOrWhiteSpace(v) && !GameData.IsLanguageCode(v))
             return $"--lang \"{v}\" isn't a language code; give one such as en, de or fr";
     }

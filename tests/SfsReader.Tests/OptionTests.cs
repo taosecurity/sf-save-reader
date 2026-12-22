@@ -257,6 +257,32 @@ public class OptionTests(Xunit.Abstractions.ITestOutputHelper output)
         finally { File.Delete(path); }
     }
 
+    // Created objects have no plugin, so an empty name listed them all.
+    [Theory]
+    [InlineData("records", "")]
+    [InlineData("records", " ")]
+    [InlineData("positions", "")]
+    [InlineData("compare", "")]
+    [InlineData("compare --good --bad", "")]
+    public void An_empty_plugin_name_is_a_usage_error(string command, string name)
+    {
+        string path = ToolRunner.WriteSfs(OutpostTests.Save().Build()), other = ToolRunner.WriteSfs(OutpostTests.Save().Build());
+        try
+        {
+            string[] saves = command switch
+            {
+                "compare" => ["compare", path, other],
+                "compare --good --bad" => ["compare", "--good", path, "--bad", other],
+                _ => [command, path],
+            };
+            var (code, text, err) = ToolRunner.Run(output, [.. saves, "--plugin", name]);
+            Assert.Equal(2, code);
+            Assert.Equal("", text);
+            Assert.Contains("--plugin needs a plugin's file name", err);
+        }
+        finally { File.Delete(path); File.Delete(other); }
+    }
+
     [Theory]
     [InlineData("records")]
     [InlineData("positions")]
