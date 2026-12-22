@@ -17,6 +17,8 @@ sf-save-reader runs on your own computer. It collects no data and sends nothing 
   archives). `positions --placed` uses `--data` the same way, to read where the plugins placed each reference, and `ships` to read the template of a ship that a plugin placed. The
   automatic search looks at the `STARFIELD_DATA` environment variable, Steam's `libraryfolders.vdf` and
   the Game Pass folders, only to find a folder that holds `Starfield.esm`.
+- with `--data`, `Documents\My Games\Starfield\Data`, when that folder exists and a plugin names a master that
+  the Data folder doesn't have: only its list of file names and the header of that master are read there.
 
 ## What it writes
 
@@ -33,11 +35,14 @@ It prints its results to the console. Nothing else is written unless you ask:
 The output and the log name the save file, the player's name, the plugins in the save and your quest, location, ship and outpost
 data. The log also lists the paths it used, so it can include your Windows user name. Read them before you share them,
 also with `--redact`: it doesn't hide folder paths.
+A warning about `Documents\My Games\Starfield\Data` holds its full path, and with it your Windows user name; with
+`--redact` the log names that folder without the path.
 
 ## `--redact`
 
 `--redact` replaces the save's file name and the player's name with `(redacted)` in the output, and the save's file
-name with `(save)` in error lines and the log. Other paths stay, such as the `--data` folder in a warning or the log. Plugin names, locations and quest states stay. The format has no platform or account ID field that sf-save-reader reads.
+name with `(save)` in error lines and the log. In a `compare` run the save's label stands before it, as in
+`Good 2 (save)`. Other paths stay, such as the `--data` folder in a warning or the log. Plugin names, locations, quest states and your ship and outpost data stay. The format has no platform or account ID field that sf-save-reader reads.
 
 ## Personal data
 

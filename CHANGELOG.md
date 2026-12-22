@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.7.0 (unreleased)
+
+### What's new
+
+- With `--data`, a plugin's master that isn't in the Data folder is now looked for in `Documents\My Games\Starfield\Data` too. A light or medium master that is only there is counted as what it is, so the plugin's own records get their names. Only that folder's list of file names and the header of the missing master are read. Plugins that are only there still give no names.
+- In a `compare` run with `--redact`, an error says which save it is about: `Good 2 (save)`.
+- `compare` without `--quests` or `--plugin` now says on stderr that `--data` does nothing there.
+
+### Example
+
+Made-up saves. `Save3.sfs` is not a save:
+
+    > sf-save-reader compare --good Save1.sfs --bad Save2.sfs Save3.sfs --quests --redact
+    Good 1  (redacted)
+    Bad 1  (redacted)
+    error: Bad 2 (save): the file is only 35 bytes, too short for a Starfield save (cut off or not a save?)
+    fix: is this a Starfield .sfs save? ...
+
+### Fixes
+
+Older versions than 0.6.0 weren't tested for these.
+
+- `--redact`: a save given as the `--data` folder by mistake showed its path and file name in the error. 0.6.0 has this.
+- `outposts --data`: the warning about plugins missing from the Data folder said "record(s)" but counted kinds of object, so 500 walls of one kind read as 1. 0.6.0 has this.
+- An empty `--plugin` name listed the objects created during play. It is now a usage error. 0.6.0 has this.
+- `compare --good --bad`: a save given twice in one group counted as two saves that agree; it is now refused. 0.6.0 has this.
+- On Linux, two saves whose paths differ only in letter case were taken for one. 0.6.0 has this.
+- A light or medium master that is only in `Documents\My Games\Starfield\Data` was counted as a full plugin, so the plugin's own records could get no names. 0.6.0 has this.
+- A usage error of `compare` or `extract` with an option before the files showed the form with one file. 0.6.0 has this.
+- With `--redact`, a mistyped command was shown only as `(save)`; it is now called an unknown command. 0.6.0 has this.
+- `--help` now says that `--redact` also covers the log, and lists a status or completed difference for `compare --quests`.
+- The docs: `compare --good --bad --plugin` was described as what every bad save shares; it lists the records that differ between every good and every bad save. Added: the usage errors and stderr lines of `compare`, what FORMAT.md says about the second reference of a position record, that `--redact` keeps ship and outpost data, and the limit on a save's claimed size.
+
 ## 0.6.0 (2026-12-22)
 
 ### What's new

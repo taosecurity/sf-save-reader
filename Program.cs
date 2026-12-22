@@ -44,7 +44,7 @@ const string Usage = """
       compare <a.sfs> <b.sfs> [--quests [--data [DIR]] [--lang en]]
                                         header fields, plugins and sections that differ between two saves;
                                         with --quests, the quests that differ instead: running in one save only,
-                                        or with other stages done or other objectives
+                                        or with another status or completed flag, other stages done or objectives
       compare <a.sfs> <b.sfs> --plugin NAME [--data [DIR]] [--lang en]
                                         the plugin's change records that only one of two saves has, or that differ
       compare --good <saves> --bad <saves> --quests | --plugin NAME [--data [DIR]] [--lang en]
@@ -57,7 +57,7 @@ const string Usage = """
       --verbose                         write what the reader read and decided to stderr
       --log <file>                      write the same log to a file (created or replaced)
       --redact                          leave out the player name and the save's file name (it holds the
-                                        character ID and the player name) in the output
+                                        character ID and the player name) in the output and the log
       --data [DIR]                      the game's Data folder; with no folder (or "auto") it is looked for:
                                         STARFIELD_DATA, the Steam libraries, then X:\XboxGames\Starfield\Content\Data
       --help, --version

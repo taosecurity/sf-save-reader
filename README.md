@@ -186,7 +186,7 @@ With `--data`, each line also names the object. With `--data --placed`, each lin
 
 Limits of `positions`: `--placed` reads overrides only from plugins that are in the Data folder and list the reference's plugin as a master, and uses the save's plugin list order to choose between overriding plugins (a plugin that lists another as a master wins over it; the save doesn't say how its full, light and medium plugins interleave, so between two unrelated overriders of different kinds the choice is a guess, and the line then says "a guess: ... may win instead", with those plugins in `placedMayAlsoWin` in the JSON).
 
-Also for `positions`: an override's deleted and initially disabled flags aren't looked at; the saved and the placed position may be in different cells; the first reference is called "cell" although it can be a worldspace; and the second reference and the bytes after the position block aren't identified.
+Also for `positions`: an override's deleted and initially disabled flags aren't looked at; the saved and the placed position may be in different cells; the first reference is called "cell" although it can be a worldspace; the bytes after the position block aren't identified; and the second reference, which `positions` doesn't show, is identified only in part: for an object created during play whose change flags leave out 0x8000 it is the base object (what the object is a copy of), and otherwise it is most often the same as the first, or another cell or worldspace. In our tests it was never the base object of a reference a plugin placed ([FORMAT.md](FORMAT.md), "The base object of a created reference").
 
 ### `ships`: the player's ships
 
@@ -444,6 +444,8 @@ With `--data <folder>`, `records`, `quests`, `positions`, `ships`, `outposts` an
 2. every Steam library: `...\steamapps\common\Starfield\Data`;
 3. Game Pass / Xbox app: `X:\XboxGames\Starfield\Content\Data` on each fixed drive.
 
+A plugin's master that isn't in that folder is also looked for in `Documents\My Games\Starfield\Data`, when that folder exists, because the game loads plugins from there too. Only its list of file names and the header of the missing master are read there, to tell whether the master is light, medium or full, which decides how the plugin numbers its own records. Plugins that are only there still give no names, `positions --placed` reads no overrides from there, and on Linux the folder inside the Proton prefix isn't looked in.
+
 `quests --data` also warns about quest records whose plugin isn't in the folder (the mod was removed since the save) and about a quest record whose form is now something else in its plugin (the mod changed since the save).
 
 ### Where saves and plugins are
@@ -457,7 +459,7 @@ With `--data <folder>`, `records`, `quests`, `positions`, `ships`, `outposts` an
 
 sf-save-reader collects nothing and makes no network calls (the one exception is a Steam library on a network drive, which `--data auto` may read; see the limits below). See [PRIVACY.md](PRIVACY.md) for what it reads and writes.
 
-A save's file name holds the character ID and the player name (in hex), and the header holds the player name. `--redact` replaces both with `(redacted)` in the output, and the file name with `(save)` in error lines and the log, so you can share the output. Plugin names, locations and quest states stay. So do other paths, such as the `--data` folder in a warning or the log: if yours holds your Windows user name, change it before you share them. The format has no platform or account ID field that sf-save-reader reads.
+A save's file name holds the character ID and the player name (in hex), and the header holds the player name. `--redact` replaces both with `(redacted)` in the output, and the file name with `(save)` in error lines and the log, so you can share the output. In a `compare` run the save's label stands before the placeholder in error lines and the log, as in `Good 2 (save)`. Plugin names, locations, quest states and your ship and outpost data stay. So do other paths, such as the `--data` folder in a warning or the log: if yours holds your Windows user name, change it before you share them. A warning about `Documents\My Games\Starfield\Data` (a damaged master there, or a folder that can't be listed) holds its full path, which has your user name, also with `--redact`; the log then leaves the path out. The format has no platform or account ID field that sf-save-reader reads.
 
 ## Logging and troubleshooting
 
@@ -467,7 +469,7 @@ A save's file name holds the character ID and the player name (in hex), and the 
 
 ```
 error: Save12.sfs: save version 143 (game 1.14.74.0) isn't supported; this reader reads save version 153 only
-fix: sf-save-reader 0.6.0 reads change records for save version 153 (Starfield 1.16.244) only; ...
+fix: sf-save-reader 0.7.0 reads change records for save version 153 (Starfield 1.16.244) only; ...
 ```
 
 For a bug report, run the command again with `--log sf-save-reader.log --redact` and attach the log.
@@ -476,7 +478,7 @@ Exit codes: 0 = done; 1 = done with warnings (or some quest or position records 
 
 ## JSON output
 
-`dump --json`, `records --json`, `quests --json`, `positions --json`, `size --json`, `ships --json` and `outposts --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.6.0), `tool` (name and version), `file` and the data (`save` and `body`, `records`, `quests`, `positions`, `size`, `ships` with `scriptedParts` and `notes`, or `outposts` with `otherOutpostLocations` and `notes`). `size` holds the script data under `scriptData` and the key kinds under `proceduralInstances.keyKinds`. A new field may be added without a new schema version; a field that is renamed or removed raises it.
+`dump --json`, `records --json`, `quests --json`, `positions --json`, `size --json`, `ships --json` and `outposts --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.7.0), `tool` (name and version), `file` and the data (`save` and `body`, `records`, `quests`, `positions`, `size`, `ships` with `scriptedParts` and `notes`, or `outposts` with `otherOutpostLocations` and `notes`). `size` holds the script data under `scriptData` and the key kinds under `proceduralInstances.keyKinds`. A new field may be added without a new schema version; a field that is renamed or removed raises it.
 
 ## Using it as a library
 
@@ -499,6 +501,7 @@ var game = new GameData(@"C:\...\Starfield\Data") { Log = Console.Error.WriteLin
 - Of what the global data entries hold, only the script (Papyrus) data is broken down (`size`). It doesn't decode inventories, the parts a ship is built from, or most other record data (see FORMAT.md, "Not in this file").
 - `ships` shows the template a ship was made from, not its name or its parts now. `outposts` counts are a floor, and neither says which planet an outpost is on.
 - Change records and quests: save version 153 only (above).
+- A save whose header claims more than 8 times the file's own size in save data is refused as damaged (real saves unpack to under 3.5 times).
 - It doesn't run the game's scripts, so "running" may still be "starting" for a quest that just began (FORMAT.md, "Quest state").
 - `dump --json` on a damaged version-153 save prints the header and plugin list with `body` null and a warning in `save.Warnings`, and ends with exit code 1.
 - With `--data`, `records`, `quests`, `positions`, `ships`, `outposts` and `compare` with `--quests` or `--plugin` print one warning line (exit code 1) naming the plugins of the save that aren't in the Data folder, and show no names for their records. `positions --placed` says "placed: not found" for each such record.
