@@ -333,6 +333,30 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         finally { File.Delete(path); }
     }
 
+    [Fact]
+    public void Outposts_with_data_names_the_kinds_and_what_a_location_names()
+    {
+        Plugin("Starfield.esm", 0x1, [],
+            Group("STAT", Record("STAT", 0x00000900, [.. Sub("EDID", Z("MadeUpWall")), .. Sub("FULL", Z("Made-Up Wall"))])));
+        Plugin("SFBGS050.esm", 0x1, ["Starfield.esm"], Group("KYWD", Record("KYWD", 0x01000777, Sub("EDID", Z("MadeUpQuestPlace")))));
+        string path = ToolRunner.WriteSfs(OutpostTests.Save().Build());
+        try
+        {
+            var (code, text, err) = ToolRunner.Run(output, "outposts", path, "--data", dir);
+            Assert.Equal(0, code);
+            Assert.Equal("", err);
+            Assert.Contains("2  Starfield.esm:900  Made-Up Wall  [MadeUpWall]", text);
+            Assert.Contains("FF000831  names SFBGS050.esm:777  (no name)  [MadeUpQuestPlace]", text);
+
+            // A Data folder without the plugins: no names, and a warning.
+            string empty = Directory.CreateDirectory(Path.Combine(dir, "Empty")).FullName;
+            (code, text, err) = ToolRunner.Run(output, "outposts", path, "--data", empty);
+            Assert.Equal(1, code);
+            Assert.Contains("aren't in " + empty, err);
+        }
+        finally { File.Delete(path); }
+    }
+
     /// <summary>A made-up save with one type-0 record and one quest record (running, stage 10).</summary>
     static string RecordAndQuestSave()
     {

@@ -5,7 +5,8 @@
 ### What's new
 
 - New command `ships` lists the ships the player owns, says which one is the home ship and which was the one before, and shows the template each ship was made from. With `--data` it names them. It also counts two scripted ship parts (armillaries and pressurized tanks) over the whole save. The output says what it can't tell: whether a ship was changed in the ship builder, and which ship a part belongs to. `--json` writes the same data.
-- FORMAT.md describes where a save keeps the player's ships, which object a created reference was made from, and the start of the script (Papyrus) data.
+- New command `outposts` lists the outpost beacons in a save. For each one it shows the outpost's location, how many objects are linked to the beacon in each cell, and the most common kinds of them, which `--data` names. Outpost locations that no beacon leads to, such as a quest's, are listed apart. The output says that the counts are a floor, and that the save doesn't show which planet an outpost is on. `--json` writes the same data with every kind.
+- FORMAT.md describes where a save keeps the player's ships and outposts, which object a created reference was made from, and the start of the script (Papyrus) data.
 
 ### Fixes
 

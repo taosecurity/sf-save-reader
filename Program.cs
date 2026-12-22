@@ -37,6 +37,9 @@ const string Usage = """
       ships <file.sfs> [--data [DIR]] [--lang en] [--json]
                                         the ships the player owns, the home ship, and the template each was made from
                                         (named with --data); how many scripted ship parts the whole save holds
+      outposts <file.sfs> [--data [DIR]] [--lang en] [--json]
+                                        the outpost beacons, and for each one its location, the objects linked to it
+                                        by cell, and the 5 most common kinds (named with --data; --json lists all)
       compare <a.sfs> <b.sfs>           header fields, plugins and sections that differ between two saves
       extract <file.sfs> <out.bin>      write the decompressed save data to a NEW file (never overwrites)
 
@@ -49,7 +52,7 @@ const string Usage = """
                                         STARFIELD_DATA, the Steam libraries, then X:\XboxGames\Starfield\Content\Data
       --help, --version
 
-    Change records (walk, records, quests, positions, size, ships, dump --json) are read for save version 153 (Starfield 1.16.244) only.
+    Change records (walk, records, quests, positions, size, ships, outposts, dump --json) are read for save version 153 (Starfield 1.16.244) only.
     """;
 
 // Names from a save or a plugin can hold control characters, line breaks or bidi marks: everything printed goes
@@ -510,6 +513,66 @@ int Run()
             foreach (var w in warnings) Console.Error.WriteLine($"warning: {w}");
             return warnings.Count == 0 ? 0 : 1;
         }
+        case "outposts":
+        {
+            var (c, g) = Load(args[1]);
+            var body = ParseBody(c, g);
+            var game = Game(args);
+            var (outposts, others) = Outposts.Read(body);
+            var rows = outposts.Select(o => (Outpost: o,
+                Cells: o.Linked.GroupBy(r => r.References[0].FormId).Select(x => (Cell: x.First().References[0], Objects: x.Count()))
+                    .OrderByDescending(x => x.Objects).ToList(),
+                Kinds: o.Linked.Select(BaseObject.Of).OfType<FormRef>().GroupBy(b => b.FormId).Select(x => (Base: x.First(), Objects: x.Count()))
+                    .OrderByDescending(x => x.Objects).ThenBy(x => x.Base.FormId).ToList())).ToList();
+            var forms = rows.SelectMany(r => r.Kinds.Select(k => k.Base).Append(r.Outpost.BeaconBase)).Concat(others.SelectMany(Outposts.NamedBy))
+                .DistinctBy(f => f.FormId).ToList();
+            game?.LoadMany(forms);
+            string Name(FormRef f) => game?.Describe(f) ?? "";
+            Log($"outposts: {rows.Count} beacons, {rows.Sum(r => r.Outpost.Linked.Count)} linked objects, {others.Count} other outpost locations");
+
+            if (args.Contains("--json"))
+                rawOut.WriteLine(JsonSerializer.Serialize(new
+                {
+                    schemaVersion = SchemaVersion, tool, file = FileName(args[1]),
+                    outposts = rows.Select(r => new
+                    {
+                        beacon = $"{r.Outpost.Beacon.FormId:X8}",
+                        beaconObject = new { plugin = r.Outpost.BeaconBase.Plugin, localId = $"{r.Outpost.BeaconBase.LocalId:X}", name = Name(r.Outpost.BeaconBase) },
+                        location = r.Outpost.Location is FormRef l ? $"{l.FormId:X8}" : null,
+                        cell = $"{r.Outpost.Cell.FormId:X8}", linkedObjects = r.Outpost.Linked.Count, otherObjectsInBeaconCell = r.Outpost.OthersInCell,
+                        cells = r.Cells.Select(x => new { cell = $"{x.Cell.FormId:X8}", objects = x.Objects }),
+                        kinds = r.Kinds.Select(k => new { plugin = k.Base.Plugin, localId = $"{k.Base.LocalId:X}", name = Name(k.Base), objects = k.Objects }),
+                    }),
+                    otherOutpostLocations = others.Select(o => new
+                    {
+                        location = $"{o.Form.FormId:X8}",
+                        names = Outposts.NamedBy(o).Select(f => new { plugin = f.Plugin, localId = $"{f.LocalId:X}", name = Name(f) }),
+                    }),
+                    notes = OutpostNotes(),
+                }, new JsonSerializerOptions { WriteIndented = true }));
+            else
+            {
+                string Shown(FormRef f) => $"{f.Plugin}:{f.LocalId:X}{(Name(f) is { Length: > 0 } n ? "  " + n : "")}";
+                Console.WriteLine($"Outposts        {rows.Count:N0}");
+                foreach (var r in rows)
+                {
+                    var o = r.Outpost;
+                    Console.WriteLine($"  beacon {o.Beacon.FormId:X8} in cell {o.Cell.FormId:X8}, location {(o.Location is FormRef l ? $"{l.FormId:X8}" : "not found")}");
+                    Console.WriteLine($"    {o.Linked.Count,9:N0}  linked objects" + (o.Linked.Count == 0 ? "" :
+                        $" in {r.Cells.Count:N0} cell(s): {string.Join(", ", r.Cells.Select(x => $"{x.Objects:N0} in {x.Cell.FormId:X8}"))}"));
+                    foreach (var k in r.Kinds.Take(5)) Console.WriteLine($"      {k.Objects,9:N0}  {Shown(k.Base)}");
+                    if (r.Kinds.Count > 5) Console.WriteLine($"      {r.Kinds.Skip(5).Sum(k => k.Objects),9:N0}  of {r.Kinds.Count - 5:N0} other kinds");
+                    Console.WriteLine($"    {o.OthersInCell,9:N0}  other created objects in the beacon's cell");
+                }
+                if (others.Count > 0) Console.WriteLine("Outpost locations that no beacon leads to (a quest's, for example)");
+                foreach (var o in others)
+                    Console.WriteLine($"  {o.Form.FormId:X8}" + string.Concat(Outposts.NamedBy(o).Select(f => $"  names {Shown(f)}")));
+                foreach (var n in OutpostNotes()) Console.WriteLine($"Note: {n}");
+            }
+            var warnings = g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []).Concat(MissingPlugins(forms, game)).ToList();
+            foreach (var w in warnings) Console.Error.WriteLine($"warning: {w}");
+            return warnings.Count == 0 ? 0 : 1;
+        }
         case "walk":
         {
             var (c, g) = Load(args[1]);
@@ -699,7 +762,7 @@ static string? CheckOptions(string[] a)
         "quests" => (1, ["--json", "--details"], ["--lang", "--filter"]),
         "positions" => (1, ["--json", "--placed"], ["--plugin", "--filter", "--limit", "--lang"]),
         "size" => (1, ["--json"], ["--top"]),
-        "ships" => (1, ["--json"], ["--lang"]),
+        "ships" or "outposts" => (1, ["--json"], ["--lang"]),
         "compare" or "extract" => (2, [], []),
         _ => (0, [], []),
     };
@@ -755,6 +818,13 @@ static string[] ShipNotes() =>
 [
     "no field is known that says whether a ship was changed in the ship builder. The template is what the ship was made from, not the parts it has now.",
     "the part counts cover every place the save keeps these scripts for: other people's ships too, and some places that aren't ships. This reader can't tell which ship a part belongs to.",
+];
+
+/// <summary>What the output of outposts can't say, printed with every run.</summary>
+static string[] OutpostNotes() =>
+[
+    "the object counts are a floor. An object is linked when its record names the beacon, and some objects near a beacon don't: they are the \"other created objects\", which can also be loot, creatures and scenery. The linked objects include the parts that come with the beacon.",
+    "no field is known that says which planet an outpost is on, or who placed its beacon.",
 ];
 
 static object RecordJson(ChangeRecord r) => new

@@ -380,6 +380,30 @@ Don't use the rule on a reference a plugin placed. When its second reference dif
 - **737,831 created records of these types have the flag set**, so the rule gives no base for them: 71% to 95% of them, depending on the save.
 - References a plugin placed, with their own form third: the second reference is never the base object the plugin gives them (0 of 23,326). When it differs from the first, it is a worldspace or a cell in most records.
 
+## Outposts
+
+An outpost has no record of its own kind. It is a beacon placed during play, a location, and the objects linked to the beacon. Added 2026-12-21 from our own saves and the game's own plugins only; no engine code was read for it.
+
+**The beacon** is a created object (save type 0) whose base object (see the section above) is `OutpostBeaconActivator` (Starfield.esm 002C60E9). SFBGS050.esm has three faction versions of it (local forms 038AC8, 038AC9 and 038ACA), which none of our saves holds.
+
+The links below are pairs in a record's reference list: a Starfield.esm keyword or location reference type, and right after it the form it leads to.
+
+| In the record of | Keyword or type | Next reference |
+|---|---|---|
+| an object of the outpost | 00054BA6 | the outpost's beacon |
+| the beacon | 00038C0B | the beacon's marker, a created object |
+| the location | 003E8651 (`OutpostBeacon_RefType`) | the beacon. Many outpost locations don't have this pair |
+
+**The location** is a created LCTN record (save type 36) that names the keyword `LocTypeOutpost` (Starfield.esm 000234F1). To get from a beacon to its location, take the beacon's marker: the marker's record names the location. A quest can make outpost locations too. They name a keyword of the quest's plugin as well, and no beacon leads to them.
+
+**The objects** can lie in several cells, and each names the beacon in its own record. Some beacons have no linked object at all, though their cell holds other created objects. Why isn't known, so a count of linked objects is a floor. No field we know says which planet an outpost is on, or who placed its beacon.
+
+`[file]`: checked on five of our own save-version-153 saves from four characters. Three of them hold 15, 6 and 2 beacons.
+
+- All 23 beacons lead through their marker to a location of their own. The `OutpostBeacon_RefType` pair is there for 14 of them and names the same beacon each time.
+- 11 of the 23 beacons have linked objects, 7 to 1,264 each and 4,258 in all, in one to five cells. Every linked object is a created reference that names its base object, and none names two beacons.
+- One save has three more outpost locations, each with a different quest keyword of SFBGS050.esm.
+
 ## Not in this file
 
 - What the global data entries hold, beyond their layout and the owners named above.
