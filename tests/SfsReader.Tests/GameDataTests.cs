@@ -111,6 +111,108 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         Assert.Equal("(no name)  [FullStyle]", gd.Describe(Ref("MyLight.esm", 0x811)));
     }
 
+    // ---- a second folder for masters ----
+
+    /// <summary>Makes the second folder and moves these plugins there from the Data folder.</summary>
+    string SecondFolder(params string[] moved)
+    {
+        string second = Directory.CreateDirectory(Path.Combine(dir, "Second")).FullName;
+        foreach (var name in moved) File.Move(Path.Combine(dir, name), Path.Combine(second, name));
+        return second;
+    }
+
+    /// <summary>A plugin with one master, whose own record is numbered as the master's kind asks for: 00xxxxxx after
+    /// a light or medium master only, 01xxxxxx after a full one.</summary>
+    void Child(string master, bool fullMaster) =>
+        Plugin("Child.esm", 0x1, [master], Group("MISC", Record("MISC", fullMaster ? 0x01000900u : 0x00000900u, Sub("EDID", Z("ChildThing")))));
+
+    [Theory]
+    [InlineData("MadeUpLight.esm", "light")]
+    [InlineData("MadeUpMedium.esm", "medium")]
+    [InlineData("MadeUpMaster.esm", "full")]
+    public void A_master_only_in_the_second_folder_counts_as_its_real_kind(string master, string kind)
+    {
+        Masters();
+        Child(master, kind == "full");
+        string second = SecondFolder(master);
+        var log = new List<string>();
+        var gd = new GameData(dir, mastersDir: second) { Log = log.Add };
+        Assert.Equal("(no name)  [ChildThing]", gd.Describe(Ref("Child.esm", 0x900)));
+        Assert.Empty(gd.Warnings);
+        Assert.Contains($"Child.esm: master {master} is only in the second folder: {kind} plugin", log);
+
+        // Only the header is used: the master's own records still have no names.
+        Assert.False(gd.HasPlugin(master));
+        Assert.Null(gd.Get(Ref(master, kind switch { "light" => 0x801u, "medium" => 0x802u, _ => 0x800u })));
+
+        // Without the second folder, the master counts as full, with a warning.
+        gd = new GameData(dir);
+        Assert.Equal(kind == "full" ? "(no name)  [ChildThing]" : "", gd.Describe(Ref("Child.esm", 0x900)));
+        Assert.Equal([$"Child.esm: master {master} isn't in the Data folder; counted as a full plugin"], gd.Warnings);
+    }
+
+    [Fact]
+    public void A_master_in_both_folders_counts_as_the_copy_in_the_data_folder()
+    {
+        Plugin("Twice.esm", 0x1, []);
+        string second = SecondFolder("Twice.esm");
+        Plugin("Twice.esm", 0x101, []);
+        Child("Twice.esm", fullMaster: false);
+        var gd = new GameData(dir, mastersDir: second);
+        Assert.Equal("(no name)  [ChildThing]", gd.Describe(Ref("Child.esm", 0x900)));
+        Assert.Empty(gd.Warnings);
+    }
+
+    [Fact]
+    public void A_master_in_neither_folder_keeps_the_warning()
+    {
+        Child("NotThere.esm", fullMaster: true);
+        var gd = new GameData(dir, mastersDir: SecondFolder());
+        Assert.Equal("(no name)  [ChildThing]", gd.Describe(Ref("Child.esm", 0x900)));
+        Assert.Equal(["Child.esm: master NotThere.esm isn't in the Data folder; counted as a full plugin"], gd.Warnings);
+    }
+
+    [Fact]
+    public void A_damaged_master_in_the_second_folder_is_named_with_the_folder()
+    {
+        Child("Damaged.esm", fullMaster: true);
+        string second = SecondFolder();
+        File.WriteAllBytes(Path.Combine(second, "Damaged.esm"), new byte[30]);
+        var gd = new GameData(dir, mastersDir: second);
+        Assert.Equal("(no name)  [ChildThing]", gd.Describe(Ref("Child.esm", 0x900)));
+        Assert.Equal([$"Child.esm: can't read the header of its master Damaged.esm in {second} (not a plugin (no TES4 header)); counted as a full plugin"],
+                     gd.Warnings);
+    }
+
+    [Fact]
+    public void A_second_folder_that_cannot_be_listed_is_a_warning()
+    {
+        Child("NotThere.esm", fullMaster: true);
+        string second = SecondFolder();
+        void Icacls(params string[] args)
+        {
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("icacls", [second, .. args]) { RedirectStandardOutput = true })!;
+            p.StandardOutput.ReadToEnd();
+            p.WaitForExit();
+            Assert.Equal(0, p.ExitCode);
+        }
+        if (OperatingSystem.IsWindows()) Icacls("/deny", "*S-1-1-0:(RD)"); // everyone: no listing
+        else File.SetUnixFileMode(second, UnixFileMode.UserExecute);
+        try
+        {
+            var gd = new GameData(dir, mastersDir: second);
+            Assert.Equal("(no name)  [ChildThing]", gd.Describe(Ref("Child.esm", 0x900)));
+            Assert.Equal(2, gd.Warnings.Count);
+            Assert.StartsWith($"{second}: can't list the folder (", gd.Warnings[0]);
+            Assert.Equal("Child.esm: master NotThere.esm isn't in the Data folder; counted as a full plugin", gd.Warnings[1]);
+        }
+        finally
+        {
+            if (OperatingSystem.IsWindows()) Icacls("/remove:d", "*S-1-1-0");
+            else File.SetUnixFileMode(second, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
     // ---- names ----
 
     [Fact]

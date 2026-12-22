@@ -38,9 +38,16 @@ public sealed record Placement(float X, float Y, float Z, float AngleX, float An
 /// that kind is the plugin's own record, in any of the three styles (Genesis 8.8.41 has full plugins that number
 /// their own records one past their master count, and medium plugins that use the full style).</para>
 /// </summary>
-public sealed class GameData(string dataDir, string language = "en")
+/// <param name="dataDir">The game's Data folder.</param>
+/// <param name="language">The language of names in localized plugins.</param>
+/// <param name="mastersDir">Optional: see <see cref="MastersDir"/>.</param>
+public sealed class GameData(string dataDir, string language = "en", string? mastersDir = null)
 {
     public string DataDir { get; } = dataDir;
+    /// <summary>A second folder, looked in only for a plugin's master that <see cref="DataDir"/> lacks, and only to read
+    /// that master's header: its kind (full, light or medium) decides how the plugin numbers its own records. No record
+    /// or name comes from there. Null = none.</summary>
+    public string? MastersDir { get; } = string.IsNullOrWhiteSpace(mastersDir) ? null : mastersDir;
     public string Language { get; } = string.IsNullOrWhiteSpace(language) ? "en"
         : IsLanguageCode(language)
             ? language
@@ -83,11 +90,13 @@ public sealed class GameData(string dataDir, string language = "en")
     readonly Dictionary<string, Dictionary<uint, string>?> strings = new(StringComparer.OrdinalIgnoreCase);
     readonly HashSet<string> warned = [];
 
+    static bool IsPluginName(string plugin) =>
+        !string.IsNullOrEmpty(plugin) && !plugin.StartsWith('?') && plugin.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+
     /// <summary>Whether the Data folder holds this plugin file.</summary>
     public bool HasPlugin(string plugin)
     {
-        if (string.IsNullOrEmpty(plugin) || plugin.StartsWith('?') || plugin.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-            return false;
+        if (!IsPluginName(plugin)) return false;
         if (!exists.TryGetValue(plugin, out bool e))
             exists[plugin] = e = FindFile(DataDir, plugin) != null;
         return e;
@@ -328,22 +337,28 @@ public sealed class GameData(string dataDir, string language = "en")
         }
     }
 
-    /// <summary>"full", "medium" or "light" from the TES4 flags. A master that isn't in the Data folder counts as full
-    /// (with a warning): the game wouldn't load the plugin then anyway.</summary>
+    /// <summary>"full", "medium" or "light" from the TES4 flags. A master that is neither in the Data folder nor in
+    /// <see cref="MastersDir"/> counts as full (with a warning): the game wouldn't load the plugin then anyway.</summary>
     string KindOf(string master, string forPlugin)
     {
-        if (!HasPlugin(master))
+        string? path = HasPlugin(master) ? PluginPath(master) : null;
+        string from = "";
+        if (path == null && MastersDir != null && IsPluginName(master) && (path = FindFile(MastersDir, master)) != null)
+            from = $" in {MastersDir}";
+        if (path == null)
         {
             Warn($"{forPlugin}: master {master} isn't in the Data folder; counted as a full plugin");
             return "full";
         }
         try
         {
-            return PluginKind(ReadHeader(PluginPath(master)).Flags);
+            string kind = PluginKind(ReadHeader(path).Flags);
+            if (from.Length > 0) Log?.Invoke($"{forPlugin}: master {master} is only in the second folder: {kind} plugin");
+            return kind;
         }
         catch (Exception e) when (IsDamage(e))
         {
-            Warn($"{forPlugin}: can't read the header of its master {master} ({e.Message}); counted as a full plugin");
+            Warn($"{forPlugin}: can't read the header of its master {master}{from} ({e.Message}); counted as a full plugin");
             return "full";
         }
     }
