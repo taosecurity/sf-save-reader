@@ -187,7 +187,7 @@ public sealed class SharedSetsTests(Xunit.Abstractions.ITestOutputHelper output)
             // Every master that isn't a file in the Data folder is named in a warning (so ..\SharedTest-Outside.esm
             // was not read from the parent folder).
             foreach (var m in masters.EnumerateArray().Select(x => x.GetString()!).Where(m => !File.Exists(Path.Combine(data, m)) || m.Contains('\\')))
-                Assert.Contains($"master {SafeText.OneLine(m)} isn't in the Data folder", stderr);
+                Assert.Contains($"master {SafeText.OneLine(m)} isn't in {data}", stderr);
 
             if (limit != null) { output.WriteLine($"known limit (answer not checked): {limit}"); return; }
             string kind = entry.GetProperty("kind").GetString()!;

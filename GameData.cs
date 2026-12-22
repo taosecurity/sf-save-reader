@@ -49,8 +49,9 @@ public sealed class GameData(string dataDir, string language = "en", string? mas
     /// or name comes from there. Null = none.</summary>
     public string? MastersDir { get; private set; } = string.IsNullOrWhiteSpace(mastersDir) ? null : mastersDir;
     /// <summary>Finds <see cref="MastersDir"/> when it wasn't given: called once, for the first master that
-    /// <see cref="DataDir"/> lacks, so a run that misses none never looks for a second folder.</summary>
-    public Func<string?>? FindMastersDir { get; init; }
+    /// <see cref="DataDir"/> lacks, so a run that misses none never looks for a second folder. Name is what the
+    /// warning about a master in neither folder calls it: its path can hold the user's name.</summary>
+    public Func<(string Dir, string Name)?>? FindMastersDir { get; init; }
     public string Language { get; } = string.IsNullOrWhiteSpace(language) ? "en"
         : IsLanguageCode(language)
             ? language
@@ -351,7 +352,7 @@ public sealed class GameData(string dataDir, string language = "en", string? mas
             from = $" in {MastersDir}";
         if (path == null)
         {
-            Warn($"{forPlugin}: master {master} isn't in the Data folder; counted as a full plugin");
+            Warn($"{forPlugin}: master {master} isn't in {DataDir}{(MastersDir == null ? "" : $" or {mastersDirName}")}; counted as a full plugin");
             return "full";
         }
         try
@@ -367,12 +368,13 @@ public sealed class GameData(string dataDir, string language = "en", string? mas
         }
     }
 
+    string? mastersDirName = mastersDir;
     bool lookedForMastersDir;
     void LookForMastersDir()
     {
         if (lookedForMastersDir) return;
         lookedForMastersDir = true;
-        MastersDir ??= FindMastersDir?.Invoke();
+        if (MastersDir == null && FindMastersDir?.Invoke() is var (found, name)) (MastersDir, mastersDirName) = (found, name);
     }
 
     /// <summary>Plugin kind from the TES4 header flags: medium (0x400), light (0x100) or full.</summary>

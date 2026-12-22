@@ -148,7 +148,7 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         // Without the second folder, the master counts as full, with a warning.
         gd = new GameData(dir);
         Assert.Equal(kind == "full" ? "(no name)  [ChildThing]" : "", gd.Describe(Ref("Child.esm", 0x900)));
-        Assert.Equal([$"Child.esm: master {master} isn't in the Data folder; counted as a full plugin"], gd.Warnings);
+        Assert.Equal([$"Child.esm: master {master} isn't in {dir}; counted as a full plugin"], gd.Warnings);
     }
 
     [Fact]
@@ -167,9 +167,15 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
     public void A_master_in_neither_folder_keeps_the_warning()
     {
         Child("NotThere.esm", fullMaster: true);
-        var gd = new GameData(dir, mastersDir: SecondFolder());
+        string second = SecondFolder();
+        var gd = new GameData(dir, mastersDir: second);
         Assert.Equal("(no name)  [ChildThing]", gd.Describe(Ref("Child.esm", 0x900)));
-        Assert.Equal(["Child.esm: master NotThere.esm isn't in the Data folder; counted as a full plugin"], gd.Warnings);
+        Assert.Equal([$"Child.esm: master NotThere.esm isn't in {dir} or {second}; counted as a full plugin"], gd.Warnings);
+
+        // A folder that was looked for has a name for this warning, which can leave out a path with the user's name.
+        gd = new GameData(dir) { FindMastersDir = () => (second, "the other folder") };
+        gd.Load("Child.esm", [0x900]);
+        Assert.Equal([$"Child.esm: master NotThere.esm isn't in {dir} or the other folder; counted as a full plugin"], gd.Warnings);
     }
 
     [Fact]
@@ -181,7 +187,7 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         Plugin("GoneLight.esm", 0x101, []);
         string second = SecondFolder("GoneLight.esm");
         int looked = 0;
-        var gd = new GameData(dir) { FindMastersDir = () => { looked++; return second; } };
+        var gd = new GameData(dir) { FindMastersDir = () => { looked++; return (second, "the other folder"); } };
         Assert.Equal("(no name)  [ChildThing]", gd.Describe(Ref("Child.esm", 0x900)));
         Assert.Equal(0, looked);
         Assert.Equal("(no name)  [OtherThing]", gd.Describe(Ref("Other.esm", 0x900)));
@@ -228,7 +234,7 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
             Assert.Equal("(no name)  [ChildThing]", gd.Describe(Ref("Child.esm", 0x900)));
             Assert.Equal(listed ? 1 : 2, gd.Warnings.Count);
             if (!listed) Assert.StartsWith($"{second}: can't list the folder (", gd.Warnings[0]);
-            Assert.Equal("Child.esm: master NotThere.esm isn't in the Data folder; counted as a full plugin", gd.Warnings[^1]);
+            Assert.Equal($"Child.esm: master NotThere.esm isn't in {dir} or {second}; counted as a full plugin", gd.Warnings[^1]);
         }
         finally
         {
@@ -581,7 +587,7 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
             if (OperatingSystem.IsWindows())
             {
                 Assert.Equal(1, code);
-                Assert.Contains("warning: Starfield.esm: master DocsLight.esm isn't in the Data folder; counted as a full plugin", err);
+                Assert.Contains($"warning: Starfield.esm: master DocsLight.esm isn't in {dir}", err);
             }
             else
             {
@@ -597,6 +603,16 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
             (_, _, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", dir, "--verbose", "--redact");
             Assert.DoesNotContain(home, err);
             Assert.Equal(second != null, err.Contains(@"are looked for in Documents\My Games\Starfield\Data"));
+
+            // A master in neither folder: the warning names both, the second one without the path.
+            Plugin("Starfield.esm", 0x1, ["NotThere.esm"], Group("CELL", Record("REFR", 0x01000901, Sub("EDID", Z("MadeUpRef")))));
+            foreach (string[] more in new[] { Array.Empty<string>(), ["--redact"] })
+            {
+                (code, _, err) = ToolRunner.RunAtHome(home, output, ["records", path, "--data", dir, .. more]);
+                Assert.Equal(1, code);
+                string folders = second == null ? dir : dir + @" or Documents\My Games\Starfield\Data";
+                Assert.Equal($"warning: Starfield.esm: master NotThere.esm isn't in {folders}; counted as a full plugin", err.Trim());
+            }
 
             // With every master in the --data folder, no second folder is looked for.
             Plugin("Starfield.esm", 0x1, [], Group("CELL", Record("REFR", 0x00000901, Sub("EDID", Z("MadeUpRef")))));
