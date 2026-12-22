@@ -457,7 +457,7 @@ A plugin's master that isn't in that folder is also looked for in `Documents\My 
 
 ## Privacy: `--redact`
 
-sf-save-reader collects nothing and makes no network calls (the one exception is a Steam library on a network drive, which `--data auto` may read; see the limits below). See [PRIVACY.md](PRIVACY.md) for what it reads and writes.
+sf-save-reader collects nothing and makes no network calls of its own. A save or folder that it reads can be on a network drive or in OneDrive, though, also one you didn't name: your Documents folder (with `--data`) or a Steam library (with `--data auto`; see the limits below). See [PRIVACY.md](PRIVACY.md) for what it reads and writes.
 
 A save's file name holds the character ID and the player name (in hex), and the header holds the player name. `--redact` replaces both with `(redacted)` in the output, and the file name with `(save)` in error lines and the log, so you can share the output. In a `compare` run the save's label stands before the placeholder in error lines and the log, as in `Good 2 (save)`. Plugin names, locations, quest states and your ship and outpost data stay. So do other paths, such as the `--data` folder in a warning or the log: if yours holds your Windows user name, change it before you share them. A warning about `Documents\My Games\Starfield\Data` (a damaged master there, or a folder that can't be listed) holds its full path, which has your user name, also with `--redact`; the log then leaves the path out. The format has no platform or account ID field that sf-save-reader reads.
 

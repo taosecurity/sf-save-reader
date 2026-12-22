@@ -101,7 +101,7 @@ No log file unless asked for. `--verbose` writes `[verbose]` lines to stderr; `-
 
 ## 9. Limits
 
-1. It never changes, moves or locks a save, and never uploads anything. It doesn't use the network.
+1. It never changes, moves or locks a save, and never uploads anything. It makes no network calls of its own, but a save or folder that it reads can be on a network drive or in OneDrive: one you name, the Documents folder (with `--data`) or a Steam library (with `--data auto`).
 2. Change records and quests are read for save version 153 (Starfield 1.16.244) only. Older saves: `dump` works (header and plugin list) and `size` shows the sections; `walk`, `records`, `quests`, `positions`, `ships`, `outposts` and `compare` with `--quests` or `--plugin` exit 3. Newer save versions are refused by `dump`, `walk`, `records`, `quests`, `positions`, `size`, `ships`, `outposts` and `compare` (`extract` only unpacks the container).
 3. A quest with no done stage has no current stage (`stage -` in text, `"stage": null` in JSON).
 4. Of what global data entries hold, only the script data is broken down. It doesn't decode inventories, the parts a ship is built from, or most other record contents.

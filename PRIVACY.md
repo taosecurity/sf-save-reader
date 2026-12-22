@@ -4,7 +4,9 @@ sf-save-reader runs on your own computer. It collects no data and sends nothing 
 
 ## What it does not do
 
-- It makes no network connections of its own. The one exception is a Steam library on a network drive that Steam's `libraryfolders.vdf` lists: `--data auto` looks there for Starfield.esm, and if the game is there, that folder is read (read-only) like a local Data folder. Name the folder with `--data <folder>` to avoid the search.
+- It makes no network connections of its own. It only reads files, but Windows fetches a file over the network when its folder is on a network drive or in OneDrive. That can be a save or a folder you name. It can also be one of two folders you didn't name:
+  - `Documents\My Games\Starfield\Data`, when your Documents folder is on a network drive or in OneDrive. Every run that uses `--data` looks for that folder, and reads there what "What it reads" below lists.
+  - A Steam library on a network drive that Steam's `libraryfolders.vdf` lists: `--data auto` looks there for Starfield.esm, and if the game is there, that folder is read (read-only) like a local Data folder. Name the folder with `--data <folder>` to avoid the search.
 - It has no telemetry, analytics, crash reporting or update checks.
 - It never changes a save or any game file.
 - It starts no other program.
