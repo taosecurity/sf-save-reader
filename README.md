@@ -128,7 +128,7 @@ The program is then `bin\Release\net10.0\sf-save-reader.exe`.
 ## What it reads
 
 - **Every save version:** the container, the header (player name, level, location, play time, game version) and the plugin list (full, medium and light plugins, with each Creation's name).
-- **Save version 153 only (saves written by Starfield 1.16.244):** the change records and the quest state. This release reads change records for save version 153 only. For older saves `dump` shows the header and plugin list, `size` shows the sections, and `walk`, `records`, `quests`, `positions`, `ships` and `outposts` refuse the save (exit code 3). Load an old save in the current game and save again to get a version-153 save.
+- **Save version 153 only (saves written by Starfield 1.16.244):** the change records and the quest state. This release reads change records for save version 153 only. For older saves `dump` shows the header and plugin list, `size` shows the sections, and `walk`, `records`, `quests`, `positions`, `ships`, `outposts` and `compare` with `--quests` or `--plugin` refuse the save (exit code 3). Load an old save in the current game and save again to get a version-153 save.
 - A save version newer than 153 is refused, because its layout may have changed. Look for a newer release then.
 - A quest with no done stage has no current stage: the text output shows `stage -` and the JSON shows `"stage": null`.
 
@@ -146,7 +146,9 @@ The format is written up in [FORMAT.md](FORMAT.md), with where each fact came fr
 | `size <save> [--top N] [--json]` | What takes the space in the save: each section with its share and what it holds, the global data entries by type, the string table and the procedural instance table, and the change records by type and by plugin, split into forms that changed and objects the game created during play. Each list keeps its N biggest rows (default 10, `--top 0` keeps all) and sums the rest. The global data, the tables at the end and the change records need version 153; older saves get the sections only. |
 | `ships <save> [--data [DIR]] [--lang CODE] [--json]` | The ships the player owns, the home ship and the one before it, and the template each was made from (named with `--data`), then how many scripted ship parts the whole save holds. |
 | `outposts <save> [--data [DIR]] [--lang CODE] [--json]` | The outpost beacons, and for each one its location, the objects linked to it by cell, and the 5 most common kinds (named with `--data`; `--json` lists every kind). |
-| `compare <a.sfs> <b.sfs>` | Header fields, plugins and sections that differ between two saves. |
+| `compare <a.sfs> <b.sfs> [--quests [--data [DIR]] [--lang CODE]]` | Header fields, plugins and sections that differ between two saves. With `--quests`, the quests that differ instead. |
+| `compare <a.sfs> <b.sfs> --plugin NAME [--data [DIR]] [--lang CODE]` | The plugin's change records that only one of the two saves has, or that differ. |
+| `compare --good <saves> --bad <saves> --quests \| --plugin NAME [--data [DIR]] [--lang CODE]` | What tells several good saves from several bad ones: quest state, or one plugin's change records. |
 | `extract <save> <out.bin>` | Writes the decompressed save data to a new file (it never overwrites a file, and it refuses the same names as `--log`). |
 
 Options for every command: `--verbose`, `--log <file>`, `--redact` (below), `--help` and `--version`. `--lang <code>` picks the language of names (default `en`; a value that is not a language code is a usage error). `--no-records` goes only with `dump --json`.
@@ -348,9 +350,95 @@ Structure: same section order and table counts
 Note: the save type (Autosave/Quicksave/Save/Exitsave) is in the file name only; nothing inside the file records it.
 ```
 
+#### `--quests`: the quests that differ
+
+With `--quests`, `compare` lists the quests whose status, completed flag, done stages or objectives differ, in four groups by which save has the quest running. The plugin and section report isn't printed. This excerpt compares two saves of one character, without `--data` (with it, each quest has its name). The mod name was changed:
+
+```
+> sf-save-reader compare "Save12_....sfs" "Save13_....sfs" --quests --redact
+A  (redacted)
+B  (redacted)
+
+Quests running in A only: 8
+  ...
+  00110C1F Starfield.esm:110C1F
+    A: running, stage 10
+    B: stopped, completed, stage 100
+    stages done in B only: 100
+    objectives: A 10=3 20=1; B 10=3 20=3
+  ...
+Quests running in B only: 25
+  0500081C NewModA.esm:81C
+    A: no record (its plugin isn't in this save's list)
+    B: running, stage -
+  ...
+Quests running in both that differ: 2
+  ...
+Quests running in neither that differ: 20
+  ...
+Note: objectives are shown as index=state: 1 shown, 2 completed, 3 completed and shown, 4 failed, 5 failed and shown.
+```
+
+Quests are matched by plugin and number inside the plugin, so two saves with different load orders compare correctly. A save with no record of a quest counts as not running with nothing done, and an objective in state 0 counts as not there. A quest that doesn't decode is named in a message and left out (exit code 1).
+
+#### `--good` and `--bad`: what the bad saves share
+
+When you have several saves with a problem and several without it, name each group. `compare` then lists what every bad save has and no good one (running, completed, stages done, objective states), and also the reverse, since a stage missing from every bad save can matter as much as an extra one. Each group takes one or more `.sfs` files, and every save goes after `--good` or `--bad`. This excerpt is from one good save and two bad ones:
+
+```
+> sf-save-reader compare --good "Save12_....sfs" --bad "Save13_....sfs" "Save14_....sfs" --quests --redact
+Good 1  (redacted)
+Bad 1  (redacted)
+Bad 2  (redacted)
+
+Quests running in every bad save and no good one: 14
+  0500081C NewModA.esm:81C
+    every bad save, no good one: running
+  ...
+  000E87A9 Starfield.esm:E87A9
+    every bad save, no good one: running; stages done 5 10; objectives 10=1
+  ...
+Quests running in every good save and no bad one: 7
+  ...
+  002D88B8 Starfield.esm:2D88B8
+    every bad save, no good one: completed; stages done 100; objectives 10=3
+    every good save, no bad one: running; objectives 10=1
+  ...
+Other quests with state that every save of one group has and none of the other: 24
+  ...
+```
+
+#### `--plugin`: one mod's change records
+
+With `--plugin <Mod.esm>`, `compare` lists the change records of that plugin that only one save has, or that differ. It compares each record's type, change flags, references, strings and data bytes. It says which of these differ, not what the bytes mean. The record version isn't compared. Objects the game created during play belong to no plugin, so they aren't listed. This excerpt's mod name was changed:
+
+```
+> sf-save-reader compare "Save12_....sfs" "Save13_....sfs" --plugin NewModB.esm --redact
+A  (redacted)  (141 records of NewModB.esm)
+B  (redacted)  (145 records of NewModB.esm)
+
+Records in A only: 0
+
+Records in B only: 4
+  FD00672F NewModB.esm:672F
+    B: type 7, change 0x80000000, 1 refs, 0 strings, 0 bytes
+  ...
+Records in both that differ: 27
+  ...
+  FD000051 NewModB.esm:51
+    A: type 8, change 0x9C000002, 2210 refs, 0 strings, 11104 bytes
+    B: type 8, change 0x9C000002, 1677 refs, 0 strings, 8439 bytes
+    differs in: references, data
+  ...
+```
+
+It works with `--good` and `--bad` too: a record is then listed when no good save's record equals any bad save's, and having no record counts as a state of its own. If none of the saves lists the plugin, a warning says so (exit code 1). If only some do, each save's line shows it.
+
+`--quests` and `--plugin` can't be used together, and `compare` has no `--json`.
+
 ### Names from the game's plugins: `--data`
 
-With `--data <folder>`, `records`, `quests`, `positions`, `ships` and `outposts` add names and editor IDs, read from the plugins in that folder (localized names from `Strings\` or the plugins' BA2 archives). `--data` alone (or `--data auto`) looks for the folder in this order:
+With `--data <folder>`, `records`, `quests`, `positions`, `ships`, `outposts` and `compare` with `--quests` or `--plugin` add names and editor IDs, read from the plugins in that folder (localized names from `Strings\` or the plugins' BA2 archives). `--data` alone (or `--data auto`) looks for the folder in this order:
 
 1. the `STARFIELD_DATA` environment variable;
 2. every Steam library: `...\steamapps\common\Starfield\Data`;
@@ -379,7 +467,7 @@ A save's file name holds the character ID and the player name (in hex), and the 
 
 ```
 error: Save12.sfs: save version 143 (game 1.14.74.0) isn't supported; this reader reads save version 153 only
-fix: sf-save-reader 0.5.0 reads change records for save version 153 (Starfield 1.16.244) only; ...
+fix: sf-save-reader 0.6.0 reads change records for save version 153 (Starfield 1.16.244) only; ...
 ```
 
 For a bug report, run the command again with `--log sf-save-reader.log --redact` and attach the log.
@@ -388,7 +476,7 @@ Exit codes: 0 = done; 1 = done with warnings (or some quest or position records 
 
 ## JSON output
 
-`dump --json`, `records --json`, `quests --json`, `positions --json`, `size --json`, `ships --json` and `outposts --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.5.0), `tool` (name and version), `file` and the data (`save` and `body`, `records`, `quests`, `positions`, `size`, `ships` with `scriptedParts` and `notes`, or `outposts` with `otherOutpostLocations` and `notes`). `size` holds the script data under `scriptData` and the key kinds under `proceduralInstances.keyKinds`. A new field may be added without a new schema version; a field that is renamed or removed raises it.
+`dump --json`, `records --json`, `quests --json`, `positions --json`, `size --json`, `ships --json` and `outposts --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.6.0), `tool` (name and version), `file` and the data (`save` and `body`, `records`, `quests`, `positions`, `size`, `ships` with `scriptedParts` and `notes`, or `outposts` with `otherOutpostLocations` and `notes`). `size` holds the script data under `scriptData` and the key kinds under `proceduralInstances.keyKinds`. A new field may be added without a new schema version; a field that is renamed or removed raises it.
 
 ## Using it as a library
 
@@ -413,7 +501,7 @@ var game = new GameData(@"C:\...\Starfield\Data") { Log = Console.Error.WriteLin
 - Change records and quests: save version 153 only (above).
 - It doesn't run the game's scripts, so "running" may still be "starting" for a quest that just began (FORMAT.md, "Quest state").
 - `dump --json` on a damaged version-153 save prints the header and plugin list with `body` null and a warning in `save.Warnings`, and ends with exit code 1.
-- With `--data`, `records`, `quests`, `positions`, `ships` and `outposts` print one warning line (exit code 1) naming the plugins of the save that aren't in the Data folder, and show no names for their records. `positions --placed` says "placed: not found" for each such record.
+- With `--data`, `records`, `quests`, `positions`, `ships`, `outposts` and `compare` with `--quests` or `--plugin` print one warning line (exit code 1) naming the plugins of the save that aren't in the Data folder, and show no names for their records. `positions --placed` says "placed: not found" for each such record.
 - Names from a save or a plugin (the player name, plugin and master names, record names) are printed on one line: a control character, line break, bidi mark or zero-width character in a name appears as an escape such as `\n` or `\u202e`, so a crafted name can't fake a line or change your terminal. The JSON output keeps them as JSON escapes.
 - With `--data`, a plugin that lists itself or a loop of plugins as masters gets no warning: sf-save-reader reads each master's header once for its kind and never follows masters, so nothing loops.
 - With `--data`, a plugin with both the light and the medium flag counts as medium, without a warning. None of the game's plugins has both.

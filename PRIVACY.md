@@ -11,7 +11,7 @@ sf-save-reader runs on your own computer. It collects no data and sends nothing 
 
 ## What it reads
 
-- the save you name (`.sfs`), which it opens for reading only;
+- the save or saves you name (`.sfs`; `compare` takes two or more), which it opens for reading only;
 - with `--data` (or `--data auto`), the game's Data folder, to turn names and form IDs into readable names: the
   plugins' headers and records and their string tables (loose `.strings` files, or the plugin's own `.ba2`
   archives). `positions --placed` uses `--data` the same way, to read where the plugins placed each reference, and `ships` to read the template of a ship that a plugin placed. The

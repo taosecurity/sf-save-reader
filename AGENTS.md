@@ -4,7 +4,7 @@ Instructions for AI assistants (and people) using sf-save-reader. Every command 
 
 ## 1. What it is for
 
-sf-save-reader reads Starfield `.sfs` save files, read-only. Use it to answer questions about a save: which plugins (mods) it depends on, the game version that wrote it, the player's level and location, the state of each quest (status, current stage, stages done, objectives), which change records belong to a plugin, which ships the player owns, what is linked to each outpost beacon, and what takes the space in the save. It is also a C# library (namespace `SfsReader`) for tools that check saves.
+sf-save-reader reads Starfield `.sfs` save files, read-only. Use it to answer questions about a save: which plugins (mods) it depends on, the game version that wrote it, the player's level and location, the state of each quest (status, current stage, stages done, objectives), which change records belong to a plugin, which ships the player owns, what is linked to each outpost beacon, what takes the space in the save, and what differs between saves (header and plugins, quests, or one plugin's change records). It is also a C# library (namespace `SfsReader`) for tools that check saves.
 
 Don't use it to edit or repair a save: it never writes to a save.
 
@@ -16,7 +16,7 @@ Don't use it to edit or repair a save: it never writes to a save.
 
 ## 3. Install
 
-From the release: download `sf-save-reader-<version>.zip` (latest 0.5.0; 0.4.0 was the one before) from https://github.com/taosecurity/sf-save-reader/releases and unzip it into an empty folder. The program is `sf-save-reader.exe` in the `sf-save-reader-<version>` folder inside it. The checksum is in `sf-save-reader-<version>.zip.sha256`.
+From the release: download `sf-save-reader-<version>.zip` (latest 0.6.0; 0.5.0 was the one before) from https://github.com/taosecurity/sf-save-reader/releases and unzip it into an empty folder. The program is `sf-save-reader.exe` in the `sf-save-reader-<version>` folder inside it. The checksum is in `sf-save-reader-<version>.zip.sha256`.
 
 From source:
 
@@ -34,7 +34,7 @@ The program is then `bin\Release\net10.0\sf-save-reader.exe`. The commands below
 sf-save-reader --version
 ```
 
-Expected output: `sf-save-reader 0.5.0`, exit code 0.
+Expected output: `sf-save-reader 0.6.0`, exit code 0.
 
 To run the fragment tests (made-up data only, no saves needed): `dotnet test tests\SfsReader.Tests -c Release` (expect all tests passed).
 
@@ -56,6 +56,12 @@ Steam saves are in `%USERPROFILE%\Documents\My Games\Starfield\Saves`. Quote eve
    `sf-save-reader records "<save.sfs>" --plugin "<Plugin.esm>" --data`
 7. What changed between two saves:
    `sf-save-reader compare "<a.sfs>" "<b.sfs>"`
+   The quests that differ instead (status, completed, stages done, objectives):
+   `sf-save-reader compare "<a.sfs>" "<b.sfs>" --quests --data`
+   One mod's change records that differ (type, change flags, references, strings, data; not what the bytes mean; no objects created during play):
+   `sf-save-reader compare "<a.sfs>" "<b.sfs>" --plugin "<Plugin.esm>" --data`
+   What every bad save shares and every good one lacks, and the reverse (one or more saves in each group; `--quests` or `--plugin`, not both; no `--json`):
+   `sf-save-reader compare --good "<good.sfs>" --bad "<bad1.sfs>" "<bad2.sfs>" --quests --data`
 8. Output that is safe to share (no player name or file name):
    add `--redact` to any command.
 9. A log for troubleshooting:
@@ -75,7 +81,7 @@ Steam saves are in `%USERPROFILE%\Documents\My Games\Starfield\Saves`. Quote eve
 
 ## 6. Inputs and outputs
 
-- Input: one `.sfs` file (two for `compare`). Game Pass saves must be exported to `.sfs` first (README, "Where saves and plugins are").
+- Input: one `.sfs` file (two for `compare`, or any number in its `--good` and `--bad` groups). Game Pass saves must be exported to `.sfs` first (README, "Where saves and plugins are").
 - `--data [DIR]`: the game's Data folder. With no folder: `STARFIELD_DATA`, then the Steam libraries, then `X:\XboxGames\Starfield\Content\Data`.
 - Output: text on stdout; with `--json`, one JSON object with `schemaVersion` 1, `tool`, `file` and the data. Warnings, the quest count line and the `positions` count line (`N position records: ... decoded, ... not decoded, ... shown`) go to stderr.
 - Files written: only the ones you name (`--log <file>`, which is replaced, but never a game or mod file name such as `.sfs`, `.esm`, `.ba2`, `.exe`, `.ini` or `Plugins.txt` (also through a link), a folder, a name with a colon or ending in a dot, a file given as input or a file that starts like a save; `extract <save> <out.bin>`, which refuses the same names and an existing file, with exit code 2). Names from a save or a plugin are printed with control characters, line breaks and bidi marks as escapes (`\n`, `\u202e`, and `\U000e0001` for a character outside the basic plane).
@@ -86,7 +92,7 @@ Steam saves are in `%USERPROFILE%\Documents\My Games\Starfield\Saves`. Quote eve
 |---|---|
 | 0 | Done. |
 | 1 | Done, with warnings (or some quest or position records didn't decode). |
-| 2 | Usage error (unknown command or option, missing argument, an option before the save file, an option with no value, a bad number for `--type`, `--limit` or `--top`, a `--lang` that is not a language code, `--no-records` without `--json`, `--log` without a file, or `--log` or `extract` naming a save, a mod file, a folder or an input). The save file comes right after the command, then the options. |
+| 2 | Usage error (unknown command or option, missing argument, an option before the save file, an option with no value, a bad number for `--type`, `--limit` or `--top`, `compare` with both `--quests` and `--plugin`, with `--good` or `--bad` without the other or without `--quests` or `--plugin`, or with one save in both groups, `--lang` on `compare` without `--quests` or `--plugin`, a `--lang` that is not a language code, `--no-records` without `--json`, `--log` without a file, or `--log` or `extract` naming a save, a mod file, a folder or an input). The save file comes right after the command, then the options. |
 | 3 | Error: the file is missing or unreadable, isn't a Starfield save, is cut off, or its save version isn't supported. The `error:` line names the file and the `fix:` line says what to do. |
 
 ## 8. Log
@@ -96,12 +102,12 @@ No log file unless asked for. `--verbose` writes `[verbose]` lines to stderr; `-
 ## 9. Limits
 
 1. It never changes, moves or locks a save, and never uploads anything. It doesn't use the network.
-2. Change records and quests are read for save version 153 (Starfield 1.16.244) only. Older saves: `dump` works (header and plugin list) and `size` shows the sections; `walk`, `records`, `quests`, `positions`, `ships` and `outposts` exit 3. Newer save versions are refused by `dump`, `walk`, `records`, `quests`, `positions`, `size`, `ships`, `outposts` and `compare` (`extract` only unpacks the container).
+2. Change records and quests are read for save version 153 (Starfield 1.16.244) only. Older saves: `dump` works (header and plugin list) and `size` shows the sections; `walk`, `records`, `quests`, `positions`, `ships`, `outposts` and `compare` with `--quests` or `--plugin` exit 3. Newer save versions are refused by `dump`, `walk`, `records`, `quests`, `positions`, `size`, `ships`, `outposts` and `compare` (`extract` only unpacks the container).
 3. A quest with no done stage has no current stage (`stage -` in text, `"stage": null` in JSON).
 4. Of what global data entries hold, only the script data is broken down. It doesn't decode inventories, the parts a ship is built from, or most other record contents.
 5. Under Mod Organizer 2, run it from MO2 so `--data` sees the mods' plugins (README).
 6. The format description is [FORMAT.md](FORMAT.md). Don't add facts to it from guesses.
 7. `dump --json` on a damaged version-153 save prints the header and plugin list with `body` null and a warning in `save.Warnings` (exit 1).
 8. With `--data`, a plugin or BA2 archive that can't be read is skipped with a warning (or a log line for an archive) that names it.
-9. `records`, `quests`, `positions`, `ships` and `outposts` with `--data` print a warning (exit 1) when records belong to plugins that aren't in the Data folder. A `--plugin` name the save doesn't list gives a warning and exit 1.
+9. `records`, `quests`, `positions`, `ships`, `outposts` and `compare` with `--quests` or `--plugin`, with `--data`, print a warning (exit 1) when records belong to plugins that aren't in the Data folder. A `--plugin` name the save doesn't list (for `compare`, a name none of its saves lists) gives a warning and exit 1.
 10. `positions --placed` reads the winning override (from plugins in the Data folder that list the reference's plugin as a master; a plugin that lists another as a master wins over it, else the later one in the save's plugin list); the order between unrelated full, light and medium plugins isn't in the save; the saved and placed positions may be in different cells; the second reference and the bytes after the position block aren't identified.

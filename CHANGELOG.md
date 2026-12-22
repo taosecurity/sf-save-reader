@@ -1,5 +1,83 @@
 # Changelog
 
+## 0.6.0 (unreleased)
+
+### What's new
+
+- `compare <a> <b> --quests` lists the quests that differ between two saves (status, completed, stages done, objectives), grouped by which save has each one running. `--data` names them.
+- `compare --good <saves> --bad <saves>` with `--quests` or `--plugin NAME` takes several saves in two groups and lists what every bad save has and no good one, and the reverse.
+- `compare <a> <b> --plugin NAME` lists one plugin's change records that only one save has or that differ, and which parts differ: type, change flags, references, strings or data.
+
+### Example
+
+Excerpts from saves of one character, with mod names changed. `compare --quests` on two saves:
+
+    > sf-save-reader compare "Save12_....sfs" "Save13_....sfs" --quests --redact
+    A  (redacted)
+    B  (redacted)
+
+    Quests running in A only: 8
+      ...
+      00110C1F Starfield.esm:110C1F
+        A: running, stage 10
+        B: stopped, completed, stage 100
+        stages done in B only: 100
+        objectives: A 10=3 20=1; B 10=3 20=3
+      ...
+    Quests running in B only: 25
+      0500081C NewModA.esm:81C
+        A: no record (its plugin isn't in this save's list)
+        B: running, stage -
+      ...
+    Quests running in both that differ: 2
+      ...
+    Quests running in neither that differ: 20
+      ...
+    Note: objectives are shown as index=state: 1 shown, 2 completed, 3 completed and shown, 4 failed, 5 failed and shown.
+
+One good save and two bad ones:
+
+    > sf-save-reader compare --good "Save12_....sfs" --bad "Save13_....sfs" "Save14_....sfs" --quests --redact
+    Good 1  (redacted)
+    Bad 1  (redacted)
+    Bad 2  (redacted)
+
+    Quests running in every bad save and no good one: 14
+      0500081C NewModA.esm:81C
+        every bad save, no good one: running
+      ...
+      000E87A9 Starfield.esm:E87A9
+        every bad save, no good one: running; stages done 5 10; objectives 10=1
+      ...
+    Quests running in every good save and no bad one: 7
+      ...
+      002D88B8 Starfield.esm:2D88B8
+        every bad save, no good one: completed; stages done 100; objectives 10=3
+        every good save, no bad one: running; objectives 10=1
+      ...
+    Other quests with state that every save of one group has and none of the other: 24
+      ...
+
+One mod's change records:
+
+    > sf-save-reader compare "Save12_....sfs" "Save13_....sfs" --plugin NewModB.esm --redact
+    A  (redacted)  (141 records of NewModB.esm)
+    B  (redacted)  (145 records of NewModB.esm)
+
+    Records in A only: 0
+
+    Records in B only: 4
+      FD00672F NewModB.esm:672F
+        B: type 7, change 0x80000000, 1 refs, 0 strings, 0 bytes
+      ...
+    Records in both that differ: 27
+      ...
+      FD000051 NewModB.esm:51
+        A: type 8, change 0x9C000002, 2210 refs, 0 strings, 11104 bytes
+        B: type 8, change 0x9C000002, 1677 refs, 0 strings, 8439 bytes
+        differs in: references, data
+      ...
+
 ## 0.5.0 (2026-12-22)
 
 ### What's new
