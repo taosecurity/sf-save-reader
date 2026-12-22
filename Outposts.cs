@@ -34,7 +34,7 @@ public static class Outposts
         {
             if (r.FormType == 36 && r.Form.IsCreated && r.References.Any(f => Is(f, Main, LocTypeOutpost)))
                 locations.TryAdd(r.Form.FormId, r);
-            if (r.FormType is not (0 or 1)) continue;
+            if (!BaseObject.IsReference(r)) continue;
             if (BaseObject.Of(r) is FormRef b && Beacons.Any(x => Is(b, x.Plugin, x.LocalId))) beacons.Add((r, b));
             if (After(r, BelongsTo) is FormRef owner && owner.FormId != r.Form.FormId)
             {
@@ -51,7 +51,7 @@ public static class Outposts
         var inCell = new Dictionary<uint, int>();
         foreach (var r in body.Records)
         {
-            if (r.FormType is not (0 or 1)) continue;
+            if (!BaseObject.IsReference(r)) continue;
             if (wanted.Contains(r.Form.FormId) && r.References.FirstOrDefault(f => locations.ContainsKey(f.FormId)) is { IsNull: false } l)
                 markerLocation.TryAdd(r.Form.FormId, l);
             if (r.Form.IsCreated && r.References.Count > 0 && cells.Contains(r.References[0].FormId))

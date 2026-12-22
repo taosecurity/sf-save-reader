@@ -830,7 +830,7 @@ static string[] ShipNotes() =>
 /// <summary>What the output of outposts can't say, printed with every run.</summary>
 static string[] OutpostNotes() =>
 [
-    "the object counts are a floor. An object is linked when its record names the beacon, and some objects near a beacon don't: they are the \"other created objects\", which can also be loot, creatures and scenery. The linked objects include the parts that come with the beacon.",
+    "the object counts are a floor. An object is linked when its record names the beacon, and some objects near a beacon don't: they are the \"other created objects\", which can also be loot, creatures, hazards and scenery. The linked objects include the parts that come with the beacon.",
     "no field is known that says which planet an outpost is on, or who placed its beacon.",
 ];
 

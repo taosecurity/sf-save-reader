@@ -119,6 +119,21 @@ public class OutpostTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Fact]
+    public void Created_hazards_count_like_other_objects()
+    {
+        var save = Save();
+        save.Groups.Add((38, 3));
+        save.Records.Add(Created(0x870, 0x700, (1, 0x920), 0x1));                               // in the beacon's cell
+        save.Records.Add(Created(0x871, 0x700, (1, 0x920), 0x1, (1, BelongsTo), (2, 0x820)));   // in the cell, and linked
+        save.Records.Add(Created(0x872, 0x701, (1, 0x920), 0x1));                               // in another cell
+        var (code, text, _) = Run(save);
+        Assert.Equal(0, code);
+        Assert.Contains("            5  linked objects in 2 cell(s): 4 in FF000700, 1 in FF000701", text);
+        Assert.Contains("              1  Starfield.esm:920", text);
+        Assert.Contains("            3  other created objects in the beacon's cell\n  beacon FF000840", text.Replace("\r", ""));
+    }
+
+    [Fact]
     public void A_save_without_outposts_says_so()
     {
         var (code, text, err) = Run(new FakeSave());

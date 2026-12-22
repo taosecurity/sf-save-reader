@@ -223,7 +223,7 @@ Outposts        6
              20  Starfield.esm:1824A9
              18  Starfield.esm:2BC9D6
             438  of 238 other kinds
-           25  other created objects in the beacon's cell
+           29  other created objects in the beacon's cell
   ...
 Note: ...
 ```
