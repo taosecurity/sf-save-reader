@@ -444,7 +444,9 @@ With `--data <folder>`, `records`, `quests`, `positions`, `ships`, `outposts` an
 2. every Steam library: `...\steamapps\common\Starfield\Data`;
 3. Game Pass / Xbox app: `X:\XboxGames\Starfield\Content\Data` on each fixed drive.
 
-A plugin's master that isn't in that folder is also looked for in `Documents\My Games\Starfield\Data`, when that folder exists, because the game loads plugins from there too. Only its list of file names and the header of the missing master are read there, to tell whether the master is light, medium or full, which decides how the plugin numbers its own records. Plugins that are only there still give no names, `positions --placed` reads no overrides from there, and on Linux the folder inside the Proton prefix isn't looked in. It doesn't work the other way round: with `Documents\My Games\Starfield\Data` as the `--data` folder, the game's own Data folder isn't looked in, so a light or medium master that is only there counts as full, with a warning, and the plugin's own records may get no names.
+A plugin's master that isn't in that folder is also looked for in `Documents\My Games\Starfield\Data`, when that folder exists, because the game loads plugins from there too. Only its list of file names and the header of the missing master are read there, to tell whether the master is light, medium or full, which decides how the plugin numbers its own records. Plugins that are only there still give no names, `positions --placed` reads no overrides from there, and on Linux the folder inside the Proton prefix isn't looked in.
+
+It doesn't work the other way round: with `Documents\My Games\Starfield\Data` as the `--data` folder, the game's own Data folder isn't looked in, so a light or medium master that is only there counts as full, with a warning, and the plugin's own records may get no names.
 
 `quests --data` also warns about quest records whose plugin isn't in the folder (the mod was removed since the save, or is only in the game's other Data folder: it has two, its own and `Documents\My Games\Starfield\Data`) and about a quest record whose form is now something else in its plugin (the mod changed since the save).
 
