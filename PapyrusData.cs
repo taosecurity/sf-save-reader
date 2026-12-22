@@ -90,8 +90,8 @@ public static class PapyrusData
         int[] attached = [];                                      // attached objects by type name
         readonly Dictionary<ulong, uint> objectType = [];         // object ID -> type name
         long[] objectBytes = [];                                  // bytes by type name, without structs and arrays
-        // Structs and arrays in one numbering, the structs first: bytes, and the type name of the first script object
-        // whose variables lead to it (-1 = none).
+        // Structs and arrays in one numbering, the structs first: their bytes; then which of them a script object's own
+        // variables hold (with that object's type name), and which of them each one holds.
         readonly Dictionary<ulong, int> structs = [], arrays = [];
         readonly List<long> heldBytes = [];
         readonly List<uint> arrayLengths = [];
@@ -318,7 +318,8 @@ public static class PapyrusData
         }
 
         /// <summary>The script types by bytes. A struct or array counts for the script object whose variables lead to
-        /// it, directly or through other structs and arrays; when several do, for the first one in the file.</summary>
+        /// it, directly or through other structs and arrays; when several do, for the one with the shortest path to it,
+        /// and between paths of one length for the one that comes first in the file.</summary>
         public (IReadOnlyList<PapyrusScript>, long?) BytesByScript()
         {
             var bytes = (long[])objectBytes.Clone();
