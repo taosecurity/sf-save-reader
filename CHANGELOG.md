@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.1 (not yet released)
+## 0.7.1 (2026-12-22)
 
 ### Example
 

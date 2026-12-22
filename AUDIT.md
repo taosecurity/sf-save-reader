@@ -2,6 +2,21 @@
 
 Backfilled on 2026-12-04 from our review notes; each review ran on the date in its heading.
 
+## Release review of 0.7.1 (2026-12-22)
+
+- Both reviews covered the whole release diff, `v0.7.0..9d11780` (14 commits).
+- `/code-review high`, set to show older bugs and nits too, took 2 rounds of 12 findings each.
+  - Round 1, on 6ac91ef, found 2 blocking findings, each fixed with a test: with `compare --good` and `--bad`, the `fix:` line for a `--data` path with spaces and no quotes was only about where the saves go (936cfe4), and the README's privacy section named only one of the two cases in which the Steam libraries are searched (9d11780).
+  - Round 2 found nothing blocking on 9d11780, and nothing in the two fixes. Nine of its findings were repeats from round 1 or the test runs before it.
+- `/security-review` took 1 round, on 9d11780, and was clean, with no finding. It checked that a master's name from a plugin can't lead to a file outside the two folders, that `extract` still can't write over the save or another file, and that the new messages don't show what `--redact` hides.
+- Judged not blocking and left as they are (most were judged from the code, not reproduced):
+  - The two Data folders: if STARFIELD_DATA names the Documents folder and that folder holds a copy of Starfield.esm, the game's own folder "wasn't found" although Steam has it; with the Documents folder as `--data`, every run warns that it has no Starfield.esm and ends with exit code 1, as in 0.7.0; the Documents folder isn't recognized when it is given through a junction with another name; and `--verbose` doesn't list the folders that were tried.
+  - A full drive: when the screen output goes to a file there, commands other than `extract` still give an error that reads as if the save were at fault; `extract` leaves a cut-off output file, and says that it failed; and a `--log` file on a drive that fills up during `extract` isn't handled.
+  - Options: `--version --data` is an unknown command; `walk --json` gets the general advice to check the option's spelling; and `--limit` with a number too large for it is told to use a whole number.
+  - Library: a `FindMastersDir` function that throws, or that gives an empty folder name, isn't caught.
+  - Docs and tests: AGENTS.md doesn't list `--placed` without `--data` among the cases of exit code 2 (the command says so itself), and one test can print both "NOT TESTED here" and "Tested" if another test runs at the same moment.
+- The only changes after 9d11780 are this section and the date in CHANGELOG.md.
+
 ## Release review of 0.7.0 (2026-12-22)
 
 - Both reviews covered the whole release diff, `v0.6.0..9addf20` (27 commits).
