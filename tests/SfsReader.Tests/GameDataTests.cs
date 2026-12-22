@@ -561,16 +561,18 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
                 Assert.Contains("[MadeUpRef]", text);
             }
 
-            // The log says which folder; with --redact without the path, which holds the user's name.
+            // The log says which folder; with --redact without the path, which holds the user's name. On Windows that is
+            // the real Documents folder, which has a Starfield Data folder on some PCs.
+            string? second = OperatingSystem.IsWindows() ? DataFolder.InDocuments(dir) : documents;
             (_, _, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", dir, "--verbose");
-            Assert.Equal(!OperatingSystem.IsWindows(), err.Contains($"masters that aren't there are looked for in {documents}"));
+            Assert.Equal(second != null, err.Contains($"masters that aren't there are looked for in {second}"));
             (_, _, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", dir, "--verbose", "--redact");
             Assert.DoesNotContain(home, err);
-            Assert.Equal(!OperatingSystem.IsWindows(), err.Contains(@"are looked for in Documents\My Games\Starfield\Data"));
+            Assert.Equal(second != null, err.Contains(@"are looked for in Documents\My Games\Starfield\Data"));
 
             // The same folder as --data isn't a second one.
             (_, _, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", documents, "--verbose");
-            Assert.DoesNotContain("are looked for in", err);
+            Assert.Equal(OperatingSystem.IsWindows() && second != null, err.Contains("are looked for in"));
         }
         finally { File.Delete(path); }
     }
