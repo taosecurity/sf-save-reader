@@ -168,7 +168,9 @@ if (args.Length < 2)
 if (CheckOptions(args, redact) is string usageError)
 {
     Console.Error.WriteLine($"error: {Scrub(usageError)}");
-    Console.Error.WriteLine($"fix: {(IsCompare(args[0]) && Grouped(args) ? "every save goes after --good or --bad" : "the save file comes right after the command, then the options")}; `sf-save-reader --help` lists each command's options");
+    string places = IsCompare(args[0]) && Grouped(args) ? "every save goes after --good or --bad"
+        : $"{(CommandSpec(args[0].ToLowerInvariant()).files == 2 ? "both files come" : "the save file comes")} right after the command, then the options";
+    Console.Error.WriteLine($"fix: {places}; `sf-save-reader --help` lists each command's options");
     Log($"usage error: {Scrub(usageError)}");
     return 2;
 }
@@ -921,6 +923,7 @@ static string? CheckOptions(string[] a, bool redact)
     var spec = CommandSpec(cmd);
     if (spec.files == 0) return null;
     bool grouped = cmd == "compare" && Grouped(a);
+    string form = $"sf-save-reader {cmd} {(cmd == "compare" ? "<a.sfs> <b.sfs>" : cmd == "extract" ? "<file.sfs> <out.bin>" : "<file.sfs>")} [options]";
     if (grouped)
     {
         const string usage = "sf-save-reader compare --good <saves> --bad <saves> --quests (or --plugin NAME)";
@@ -944,11 +947,10 @@ static string? CheckOptions(string[] a, bool redact)
             }
         spec.files = 0;   // every save belongs to a group
     }
-    else if (a[1].StartsWith("--")) return $"{a[1]} comes before the save file: sf-save-reader {cmd} <file.sfs> [options]";
+    else if (a[1].StartsWith("--")) return $"{a[1]} comes before the save file: {form}";
     // compare and extract read their two files from the first two places, so an option may not come between them.
     if (spec.files == 2 && (a.Length < 3 || a[2].StartsWith("--")))
-        return $"'{cmd}' needs its two files right after the command: sf-save-reader {cmd} " +
-               $"{(cmd == "compare" ? "<a.sfs> <b.sfs>" : "<file.sfs> <out.bin>")} [options]";
+        return $"'{cmd}' needs its two files right after the command: {form}";
     int files = 0;
     for (int i = 1; i < a.Length; i++)
     {

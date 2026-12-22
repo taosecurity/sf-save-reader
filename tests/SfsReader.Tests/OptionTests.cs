@@ -37,6 +37,19 @@ public class OptionTests(Xunit.Abstractions.ITestOutputHelper output)
         finally { File.Delete(path); }
     }
 
+    // compare and extract take two files, so the error shows both places.
+    [Theory]
+    [InlineData("compare <a.sfs> <b.sfs> [options]", "compare", "--quests", "a.sfs", "b.sfs")]
+    [InlineData("compare <a.sfs> <b.sfs> [options]", "compare", "a.sfs", "--quests", "b.sfs")]
+    [InlineData("extract <file.sfs> <out.bin> [options]", "extract", "--data", "a.sfs", "out.bin")]
+    public void An_option_before_the_two_files_is_a_usage_error_that_shows_both_places(string form, params string[] command)
+    {
+        var (code, _, err) = ToolRunner.Run(output, command);
+        Assert.Equal(2, code);
+        Assert.Contains($"sf-save-reader {form}", err);
+        Assert.Contains("fix: both files come right after the command, then the options;", err);
+    }
+
     [Theory]
     [InlineData("--limit", "abc")]
     [InlineData("--limit", "-3")]
