@@ -647,7 +647,16 @@ int Run()
             using (var fs = new FileStream(args[2], FileMode.CreateNew, FileAccess.Write))
                 fs.Write(c.Inner);
             // --redact: the output name is often the save's name, so it is hidden too.
-            Console.WriteLine($"wrote {c.Inner.LongLength:N0} bytes to {(redact ? "(file)" : args[2])}");
+            try { Console.WriteLine($"wrote {c.Inner.LongLength:N0} bytes to {(redact ? "(file)" : args[2])}"); }
+            catch (IOException e)
+            {
+                // The file is written and closed: the error is about the screen output, not about it or the save.
+                string error = $"extract {Scrub(args[2])}: the output file is complete, but the result line couldn't be printed: {Scrub(e.Message)}";
+                Console.Error.WriteLine($"error: {error}");
+                Console.Error.WriteLine("fix: nothing has to be run again; to see the line, send the screen output to a place with room");
+                Log($"error: {error}");
+                return 3;
+            }
             return 0;
         }
         default:

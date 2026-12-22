@@ -44,6 +44,23 @@ static class ToolRunner
         return (p.ExitCode, stdout.Result, stderr.Result);
     }
 
+    /// <summary>Runs the tool with its screen output sent to /dev/full (Linux only), which refuses every write.</summary>
+    public static (int Code, string Err) RunToFullDisk(Xunit.Abstractions.ITestOutputHelper output, params string[] args)
+    {
+        var psi = new ProcessStartInfo("/bin/sh") { RedirectStandardError = true, UseShellExecute = false };
+        foreach (var a in new[] { "-c", "exec \"$0\" \"$@\" > /dev/full", DotnetHost(), Path.Combine(AppContext.BaseDirectory, "sf-save-reader.dll") }.Concat(args))
+            psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi)!;
+        var stderr = p.StandardError.ReadToEndAsync();
+        if (!p.WaitForExit(60_000))
+        {
+            p.Kill(entireProcessTree: true);
+            Assert.Fail("sf-save-reader didn't finish in 60 seconds");
+        }
+        output.WriteLine($"sf-save-reader {string.Join(" ", args)} > /dev/full -> exit {p.ExitCode}\n{stderr.Result}");
+        return (p.ExitCode, stderr.Result);
+    }
+
     /// <summary>Wraps made-up save data in one uncompressed BCPS chunk and writes it to a new temporary .sfs file.</summary>
     public static string WriteSfs(byte[] inner)
     {

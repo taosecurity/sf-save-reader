@@ -72,6 +72,33 @@ public class LeftoverTests(Xunit.Abstractions.ITestOutputHelper output)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void Extract_that_cannot_print_its_last_line_says_the_output_file_is_complete(bool redact)
+    {
+        if (!OperatingSystem.IsLinux() || !File.Exists("/dev/full"))
+        {
+            output.WriteLine("NOT TESTED here: needs Linux's /dev/full");
+            return;
+        }
+        string path = ToolRunner.WriteSfs(PositionTests.Save().Build());
+        string target = Path.Combine(Path.GetTempPath(), $"sfsreader-test-{Guid.NewGuid():N}.bin");
+        try
+        {
+            var (code, err) = ToolRunner.RunToFullDisk(output, ["extract", path, target, .. redact ? new[] { "--redact" } : []]);
+            Assert.Equal(3, code);
+            // Before: "error: extract <out>: No space left on device", with a fix about the output folder.
+            Assert.Contains("the output file is complete, but the result line couldn't be printed", err);
+            Assert.DoesNotContain("has room for it", err);
+            Assert.DoesNotContain("close the program", err);
+            Assert.Equal(SfsContainer.Load(path).Inner, File.ReadAllBytes(target));
+            if (redact) Assert.DoesNotContain(Path.GetFileNameWithoutExtension(target), err);
+            output.WriteLine("Tested: extract to a screen that takes no more text");
+        }
+        finally { File.Delete(path); File.Delete(target); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void Extract_that_cannot_write_names_the_output_file_not_the_save(bool redact)
     {
         string path = ToolRunner.WriteSfs(PositionTests.Save().Build());
