@@ -200,10 +200,16 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         else File.SetUnixFileMode(second, UnixFileMode.UserExecute);
         try
         {
+            // Some accounts can list the folder all the same (root on Linux, the Windows CI runner), and then only the
+            // second warning is left. So the test first tries the listing itself, with the call GameData uses.
+            bool listed;
+            try { _ = Directory.EnumerateFiles(second).Count(); listed = true; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { listed = false; }
+            output.WriteLine(listed ? "NOT TESTED here: the listing warning (this account can list the folder in spite of the denial)"
+                                    : "Tested: the listing warning (this account can't list the folder)");
+
             var gd = new GameData(dir, mastersDir: second);
             Assert.Equal("(no name)  [ChildThing]", gd.Describe(Ref("Child.esm", 0x900)));
-            // On Linux root (as in a container) can list any folder, so only the second warning is left.
-            bool listed = !OperatingSystem.IsWindows() && Environment.IsPrivilegedProcess;
             Assert.Equal(listed ? 1 : 2, gd.Warnings.Count);
             if (!listed) Assert.StartsWith($"{second}: can't list the folder (", gd.Warnings[0]);
             Assert.Equal("Child.esm: master NotThere.esm isn't in the Data folder; counted as a full plugin", gd.Warnings[^1]);
