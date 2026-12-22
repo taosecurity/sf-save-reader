@@ -425,8 +425,8 @@ The links below are pairs in a record's reference list: a Starfield.esm keyword 
 
 | In the record of | Keyword or type | Next reference |
 |---|---|---|
-| an object of the outpost | 00054BA6 | the outpost's beacon |
-| the beacon | 00038C0B | the beacon's marker, a created object |
+| an object of the outpost | 00054BA6 (`WorkshopItemKeyword`) | the outpost's beacon |
+| the beacon | 00038C0B (`WorkshopLinkCenter`) | the beacon's marker, a created object |
 | the location | 003E8651 (`OutpostBeacon_RefType`) | the beacon. Many outpost locations don't have this pair |
 
 **The location** is a created LCTN record (save type 36) that names the keyword `LocTypeOutpost` (Starfield.esm 000234F1). To get from a beacon to its location, take the beacon's marker: the marker's record names the location. A quest can make outpost locations too. They name a keyword of the quest's plugin as well, and no beacon leads to them.
