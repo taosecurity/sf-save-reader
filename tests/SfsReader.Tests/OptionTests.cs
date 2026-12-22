@@ -355,6 +355,7 @@ public class OptionTests(Xunit.Abstractions.ITestOutputHelper output)
     [InlineData("may have come out empty", "compare", "--good", "", "--bad", "b.sfs", "--quests")]
     [InlineData("the plugin's name after --plugin", "records", "a.sfs", "--plugin", "")]
     [InlineData("put the whole path in quotes", "walk", "a.sfs", "b.sfs")]
+    [InlineData("a path with spaces goes in quotes", "compare", "--good", "a.sfs", "--bad", "b.sfs", "--quests", "--data", @"D:\Made", @"Up\Data")]
     [InlineData("check the spelling of the option", "walk", "a.sfs", "--json")]
     [InlineData("write the value right after --filter", "quests", "a.sfs", "--filter")]
     [InlineData("for example --type 8", "records", "a.sfs", "--type", "x")]

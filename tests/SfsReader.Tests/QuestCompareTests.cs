@@ -253,7 +253,7 @@ public class QuestCompareTests(Xunit.Abstractions.ITestOutputHelper output)
         Refused(order, "--good and --bad each need one or more saves", "--good", "a.sfs", "--quests");
         Refused(order, "--good and --bad each need one or more saves", "--good", "--bad", "a.sfs", "--quests");
         Refused("fix: add --quests, or --plugin with a plugin's file name;", "--good and --bad go with --quests or --plugin", "--good", "a.sfs", "--bad", "b.sfs");
-        Refused(order, "unexpected argument 'c.sfs'", "c.sfs", "--good", "a.sfs", "--bad", "b.sfs", "--quests");
+        Refused("fix: every save goes after --good or --bad, and a path with spaces goes in quotes;", "unexpected argument 'c.sfs'", "c.sfs", "--good", "a.sfs", "--bad", "b.sfs", "--quests");
         Refused(once, "b.sfs is in both --good and --bad", "--good", "a.sfs", "b.sfs", "--bad", "b.sfs", "--quests");
         Refused(empty, "a save after --good or --bad has an empty name", "--good", "", "--bad", "b.sfs", "--quests");
         Refused(empty, "a save after --good or --bad has an empty name", "--good", "a.sfs", "--bad", "b.sfs", "", "--quests");

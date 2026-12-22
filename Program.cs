@@ -1015,7 +1015,8 @@ static (string Error, string? Fix)? CheckOptions(string[] a, bool redact)
         {
             if (++files > spec.files)
                 return ($"unexpected argument '{(redact ? "(save)" : s)}' for '{cmd}'",
-                        grouped ? null : "remove it, or if it is part of a path with spaces, put the whole path in quotes");
+                        grouped ? "every save goes after --good or --bad, and a path with spaces goes in quotes"
+                                : "remove it, or if it is part of a path with spaces, put the whole path in quotes");
             continue;
         }
         if (s == "--data")   // an option for every command; its folder is optional (Game())
