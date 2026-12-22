@@ -9,13 +9,24 @@ static class ToolRunner
     static string DotnetHost() =>
         Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host && File.Exists(host) ? host : "dotnet";
 
-    public static (int Code, string Out, string Err) Run(Xunit.Abstractions.ITestOutputHelper output, params string[] args)
+    public static (int Code, string Out, string Err) Run(Xunit.Abstractions.ITestOutputHelper output, params string[] args) =>
+        RunAtHome(null, output, args);
+
+    /// <summary>The same with a made-up home folder, which holds the Documents folder on Linux. (On Windows nothing
+    /// a test can set moves the Documents folder.) Null = the real one.</summary>
+    public static (int Code, string Out, string Err) RunAtHome(string? home, Xunit.Abstractions.ITestOutputHelper output, params string[] args)
     {
         string dll = Path.Combine(AppContext.BaseDirectory, "sf-save-reader.dll");
         Assert.True(File.Exists(dll), $"{dll} wasn't built next to the tests");
         var psi = new ProcessStartInfo(DotnetHost()) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         psi.ArgumentList.Add(dll);
         foreach (var a in args) psi.ArgumentList.Add(a);
+        if (home != null)
+        {
+            psi.Environment["HOME"] = home;
+            psi.Environment.Remove("XDG_CONFIG_HOME");      // these two can point Documents elsewhere
+            psi.Environment.Remove("XDG_DOCUMENTS_DIR");
+        }
         using var p = Process.Start(psi)!;
         var stdout = p.StandardOutput.ReadToEndAsync();
         var stderr = p.StandardError.ReadToEndAsync();

@@ -33,6 +33,16 @@ public static class DataFolder
         return null;
     }
 
+    /// <summary>The current user's Documents\My Games\Starfield\Data, where the game also loads plugins from; null when
+    /// it doesn't exist or is <paramref name="dataDir"/> itself. For <see cref="GameData.MastersDir"/>.</summary>
+    public static string? InDocuments(string dataDir)
+    {
+        string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        if (docs.Length == 0) return null;
+        string dir = Path.Combine(docs, "My Games", "Starfield", "Data");
+        return Directory.Exists(dir) && !OutPath.Same(dir, dataDir) ? dir : null;
+    }
+
     static IEnumerable<string> SteamRoots()
     {
         foreach (var v in new[] { "ProgramFiles(x86)", "ProgramFiles" })

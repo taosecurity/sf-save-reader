@@ -536,6 +536,45 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         finally { File.Delete(path); }
     }
 
+    /// <summary>The program looks for a missing master in the user's Documents. A test can move that folder on Linux
+    /// only, so on Windows this checks the other outcome: a master in neither folder.</summary>
+    [Fact]
+    public void A_master_only_in_the_documents_folder_counts_as_its_real_kind()
+    {
+        string home = Path.Combine(dir, "Home");
+        string documents = Directory.CreateDirectory(Path.Combine(home, "Documents", "My Games", "Starfield", "Data")).FullName;
+        Plugin("DocsLight.esm", 0x101, []);
+        File.Move(Path.Combine(dir, "DocsLight.esm"), Path.Combine(documents, "DocsLight.esm"));
+        Plugin("Starfield.esm", 0x1, ["DocsLight.esm"], Group("CELL", Record("REFR", 0x00000901, Sub("EDID", Z("MadeUpRef")))));
+        string path = RecordAndQuestSave();
+        try
+        {
+            var (code, text, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", dir);
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.Equal(1, code);
+                Assert.Contains("warning: Starfield.esm: master DocsLight.esm isn't in the Data folder; counted as a full plugin", err);
+            }
+            else
+            {
+                Assert.Equal((0, ""), (code, err));
+                Assert.Contains("[MadeUpRef]", text);
+            }
+
+            // The log says which folder; with --redact without the path, which holds the user's name.
+            (_, _, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", dir, "--verbose");
+            Assert.Equal(!OperatingSystem.IsWindows(), err.Contains($"masters that aren't there are looked for in {documents}"));
+            (_, _, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", dir, "--verbose", "--redact");
+            Assert.DoesNotContain(home, err);
+            Assert.Equal(!OperatingSystem.IsWindows(), err.Contains(@"are looked for in Documents\My Games\Starfield\Data"));
+
+            // The same folder as --data isn't a second one.
+            (_, _, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", documents, "--verbose");
+            Assert.DoesNotContain("are looked for in", err);
+        }
+        finally { File.Delete(path); }
+    }
+
     [Fact]
     public void Compare_names_the_quests_and_records_that_differ()
     {
