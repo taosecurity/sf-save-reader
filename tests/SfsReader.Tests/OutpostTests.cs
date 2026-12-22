@@ -16,7 +16,7 @@ public class OutpostTests(Xunit.Abstractions.ITestOutputHelper output)
         return w.ToArray();
     }
 
-    static byte[] Location(uint id, params (uint Kind, uint Payload)[] names)
+    internal static byte[] Location(uint id, params (uint Kind, uint Payload)[] names)
     {
         var w = new Writer().U8(0x0A).Ref(2, id).U32(0x1).Vsval((uint)names.Length + 1).Ref(2, id);
         foreach (var (kind, payload) in names) w.Ref(kind, payload);

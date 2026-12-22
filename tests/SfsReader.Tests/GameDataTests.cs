@@ -357,6 +357,39 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         finally { File.Delete(path); }
     }
 
+    [Fact]
+    public void Outposts_counts_the_records_of_missing_plugins_not_the_kinds_of_object()
+    {
+        // Four linked objects (two of one kind) and a beacon from Starfield.esm; a beacon and a location's name from SFBGS050.esm.
+        var save = OutpostTests.Save();
+        string path = ToolRunner.WriteSfs(save.Build());
+        // One more location, which names two forms of SFBGS050.esm and one of Starfield.esm: one record.
+        save.Records.Add(OutpostTests.Location(0x833, (0, 1), (0, 2), (1, 0x903), (1, 0x234F1)));
+        save.Groups[2] = (36, 4);
+        string more = ToolRunner.WriteSfs(save.Build());
+        try
+        {
+            var (code, _, err) = ToolRunner.Run(output, "outposts", path, "--data", dir);
+            Assert.Equal(1, code);
+            Assert.Contains("7 record(s) belong to 2 plugin(s) that aren't in", err);
+            Assert.Contains("Starfield.esm (5), SFBGS050.esm (2)", err);
+
+            (_, _, err) = ToolRunner.Run(output, "outposts", more, "--data", dir);
+            Assert.Contains("8 record(s) belong to 2 plugin(s) that aren't in", err);
+            Assert.Contains("Starfield.esm (6), SFBGS050.esm (3)", err);
+        }
+        finally { File.Delete(path); File.Delete(more); }
+    }
+
+    [Fact]
+    public void Ships_counts_each_ship_of_a_missing_plugin_once()
+    {
+        // The plugin's ship, and the two created ships whose template the save names.
+        string path = ToolRunner.WriteSfs(ShipTests.Save().Build());
+        try { Assert.Contains("3 record(s) belong to 1 plugin(s) that aren't in", ToolRunner.Run(output, "ships", path, "--data", dir).Err); }
+        finally { File.Delete(path); }
+    }
+
     /// <summary>A made-up save with one type-0 record and one quest record (running, stage 10).</summary>
     static string RecordAndQuestSave()
     {

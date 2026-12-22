@@ -566,7 +566,11 @@ int Run()
                     Console.WriteLine($"  {o.Form.FormId:X8}" + string.Concat(Outposts.NamedBy(o).Select(f => $"  names {Shown(f)}")));
                 foreach (var n in OutpostNotes()) Console.WriteLine($"Note: {n}");
             }
-            var warnings = g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []).Concat(MissingPlugins(forms, game)).ToList();
+            // What each record names, for the warning: every beacon, linked object and location, not each kind of object once.
+            var named = rows.SelectMany(r => r.Outpost.Linked.Select(x => (x.Form, Base: BaseObject.Of(x))).Append((r.Outpost.Beacon, r.Outpost.BeaconBase)))
+                .DistinctBy(x => x.Form.FormId).Select(x => x.Base is FormRef b ? new[] { b } : [])
+                .Concat(others.Select(o => Outposts.NamedBy(o).ToArray()));
+            var warnings = g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []).Concat(MissingPluginsOf(named, game)).ToList();
             foreach (var w in warnings) Console.Error.WriteLine($"warning: {w}");
             return warnings.Count == 0 ? 0 : 1;
         }
@@ -858,16 +862,21 @@ static string? Opt(string[] a, string name)
 }
 
 /// <summary>The note for records that belong to plugins missing from the Data folder (they get no names), or none.</summary>
-static List<string> MissingPlugins(IEnumerable<FormRef> forms, GameData? game)
+static List<string> MissingPlugins(IEnumerable<FormRef> forms, GameData? game) => MissingPluginsOf(forms.Select(f => new[] { f }), game);
+
+/// <summary>The same note for records that can name several forms each: a record counts once in the total, and once for each plugin.</summary>
+static List<string> MissingPluginsOf(IEnumerable<FormRef[]> records, GameData? game)
 {
     if (game == null) return [];
     // A plugin name starting with '?' is an index the save's own plugin list doesn't have: not a plugin of the Data folder.
-    var missing = forms.Where(f => !f.IsNull && !f.IsCreated && !f.Plugin.StartsWith('?') && !game.HasPlugin(f.Plugin))
-        .GroupBy(f => f.Plugin, StringComparer.OrdinalIgnoreCase).OrderByDescending(x => x.Count()).ToList();
+    var missing = records.SelectMany((forms, i) => forms.Where(f => !f.IsNull && !f.IsCreated && !f.Plugin.StartsWith('?') && !game.HasPlugin(f.Plugin))
+                                                        .Select(f => (Record: i, f.Plugin)))
+        .GroupBy(x => x.Plugin, x => x.Record, StringComparer.OrdinalIgnoreCase)
+        .Select(x => (Plugin: x.Key, Records: x.Distinct().ToList())).OrderByDescending(x => x.Records.Count).ToList();
     return missing.Count == 0 ? [] :
-        [$"{missing.Sum(x => x.Count())} record(s) belong to {missing.Count} plugin(s) that aren't in {game.DataDir}, " +
+        [$"{missing.SelectMany(x => x.Records).Distinct().Count()} record(s) belong to {missing.Count} plugin(s) that aren't in {game.DataDir}, " +
          "so they have no names (the mods were removed since the save?): " +
-         string.Join(", ", missing.Take(5).Select(x => $"{x.Key} ({x.Count()})")) + (missing.Count > 5 ? ", ..." : "")];
+         string.Join(", ", missing.Take(5).Select(x => $"{x.Plugin} ({x.Records.Count})")) + (missing.Count > 5 ? ", ..." : "")];
 }
 
 /// <summary>A warning when --plugin names a plugin the save doesn't list (a typo gives no records, not silence).</summary>
