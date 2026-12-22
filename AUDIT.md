@@ -2,6 +2,14 @@
 
 Backfilled on 2026-12-04 from our review notes; each review ran on the date in its heading.
 
+## Release review of 0.6.0 (2026-12-22)
+
+- Both reviews covered the whole release diff, `v0.5.0..c771841` (6 commits).
+- `/code-review high` took 3 rounds. Round 1 found 2 blocking findings: `compare --good --bad --quests` didn't list a quest that was starting in every bad save and running in every good one, and an empty save name after `--good` or `--bad` crashed the program (both fixed in 86ed34e). Round 2 found 1: with several saves, `compare --plugin` said a record "differs in" a part when only some of the good and bad saves differed in it (c771841). Each was fixed with a test before the next round. Round 3 found nothing blocking on c771841.
+- `/security-review` round 1 was clean on c771841, with no finding.
+- Judged not blocking and left as they are: `compare --plugin` stops with exit code 3 on a save whose global data or procedural instance table can't be walked, or that holds two records of one form (none of 98 saves checked does); a quest record that stores no quest flags is compared as "stopped", as `quests` shows it (none of 340,511 quest records in 408 saves is like that); and, as in earlier versions, with `--redact` a save given by mistake as the `--data` folder is named in the error.
+- The docs changes after c771841 are this section and the date in CHANGELOG.md.
+
 ## Release review of 0.5.0 (2026-12-22)
 
 - Both reviews covered the whole release diff, `v0.4.0..f57fd80` (12 commits).
