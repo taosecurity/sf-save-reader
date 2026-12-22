@@ -40,6 +40,9 @@ jobs:
         run: v=$(dotnet --version); [ "$v" = "$DOTNET_SDK_VERSION" ] || { echo "dotnet uses SDK $v, not $DOTNET_SDK_VERSION"; exit 1; }
       - name: Tests
         # Detailed, so the log also shows what a passing test printed: "Tested: ..." or "NOT TESTED here: ...".
+        # The Windows runner is thrown away, so one test there may write made-up plugins into its real Documents folder.
+        env:
+          SFS_TEST_REAL_DOCUMENTS: ${{ runner.os == 'Windows' && '1' || '' }}
         run: dotnet test tests/SfsReader.Tests -c Release --logger "console;verbosity=detailed"
       - name: Release publish (what the zip is made from)
         run: dotnet publish SfsReader.csproj -c Release -f net10.0 --self-contained false -o publish

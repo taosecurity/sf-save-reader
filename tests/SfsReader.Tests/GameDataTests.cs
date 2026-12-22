@@ -571,12 +571,20 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
     }
 
     /// <summary>The program looks for a missing master in the user's Documents. A test can move that folder on Linux
-    /// only, so on Windows this checks the other outcome: a master in neither folder.</summary>
+    /// only, so on Windows this checks the other outcome: a master in neither folder. The real folder is
+    /// <see cref="The_real_documents_folder_is_searched_both_ways"/>.</summary>
     [Fact]
     public void A_master_only_in_the_documents_folder_counts_as_its_real_kind()
     {
         string home = Path.Combine(dir, "Home");
         string documents = Directory.CreateDirectory(Path.Combine(home, "Documents", "My Games", "Starfield", "Data")).FullName;
+        CheckMasterInDocuments(home, documents, found: !OperatingSystem.IsWindows());
+    }
+
+    /// <summary><paramref name="found"/>: whether <paramref name="documents"/> is the Documents folder the program
+    /// sees.</summary>
+    void CheckMasterInDocuments(string home, string documents, bool found)
+    {
         Plugin("DocsLight.esm", 0x101, []);
         File.Move(Path.Combine(dir, "DocsLight.esm"), Path.Combine(documents, "DocsLight.esm"));
         Plugin("Starfield.esm", 0x1, ["DocsLight.esm"], Group("CELL", Record("REFR", 0x00000901, Sub("EDID", Z("MadeUpRef")))));
@@ -584,7 +592,7 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         try
         {
             var (code, text, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", dir);
-            if (OperatingSystem.IsWindows())
+            if (!found)
             {
                 Assert.Equal(1, code);
                 Assert.Contains($"warning: Starfield.esm: master DocsLight.esm isn't in {dir}", err);
@@ -595,13 +603,14 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
                 Assert.Contains("[MadeUpRef]", text);
             }
 
-            // The log says which folder; with --redact without the path, which holds the user's name. On Windows that is
-            // the real Documents folder, which has a Starfield Data folder on some PCs.
-            string? second = OperatingSystem.IsWindows() ? DataFolder.InDocuments(dir) : documents;
+            // The log says which folder; with --redact without the path, which holds the user's name. When the program
+            // doesn't see the made-up one, that is the real Documents folder, which has a Starfield Data folder on some PCs.
+            string? second = found ? documents : DataFolder.InDocuments(dir);
             (_, _, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", dir, "--verbose");
             Assert.Equal(second != null, err.Contains($"masters that aren't there are looked for in {second}"));
             (_, _, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", dir, "--verbose", "--redact");
             Assert.DoesNotContain(home, err);
+            Assert.DoesNotContain(documents, err);
             Assert.Equal(second != null, err.Contains(@"are looked for in Documents\My Games\Starfield\Data"));
 
             // A master in neither folder: the warning names both, the second one without the path.
@@ -624,7 +633,8 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
     }
 
     /// <summary>The other direction: --data names the Documents folder, and the master is in the game's own Data folder.
-    /// Like the test above, it needs a moved home folder, so it runs on Linux only.</summary>
+    /// Like the test above, it needs a moved home folder, so it runs on Linux only; on Windows the real folder is
+    /// <see cref="The_real_documents_folder_is_searched_both_ways"/>.</summary>
     [Fact]
     public void With_the_documents_folder_as_data_a_missing_master_is_looked_for_in_the_games_own_folder()
     {
@@ -636,7 +646,16 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         output.WriteLine("Tested: the Documents folder as --data");
         string home = Path.Combine(dir, "Home");
         string documents = Directory.CreateDirectory(Path.Combine(home, "Documents", "My Games", "Starfield", "Data")).FullName;
+        CheckDocumentsAsData(home, documents);
+    }
+
+    /// <summary><paramref name="documents"/> is the Documents folder the program sees. The game's own folder is a
+    /// made-up Steam one in <paramref name="home"/>; Windows finds it only through STARFIELD_DATA.</summary>
+    void CheckDocumentsAsData(string home, string documents)
+    {
         string game = Directory.CreateDirectory(Path.Combine(home, ".steam", "steam", "steamapps", "common", "Starfield", "Data")).FullName;
+        string? starfieldData = OperatingSystem.IsWindows() ? game : null;
+        (int Code, string Out, string Err) Run(params string[] args) => ToolRunner.RunAtHome(home, starfieldData, output, args);
         void PluginIn(string folder, string name, uint flags, string[] masters, params byte[][] groups)
         {
             Plugin(name, flags, masters, groups);
@@ -649,29 +668,67 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         var record = new Writer().U8(0x02 | 0x08 | 0x20).Ref(0, 1).U32(0x1).Vsval(1).Vsval(4).Ref(0, 1).U32(0).ToArray();
         string path = ToolRunner.WriteSfs(new FakeSave { FormIds = [0x01000901], Groups = [(0, 1)], Records = [record] }.Build());
         const string Own = "the game's own Data folder";
-        string noGame = $"warning: {documents} has no Starfield.esm; is it the game's Data folder?\n";
+        string noGame = $"warning: {documents} has no Starfield.esm; is it the game's Data folder?{Environment.NewLine}";
         try
         {
-            var (code, text, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", documents);
+            var (code, text, err) = Run("records", path, "--data", documents);
             Assert.Equal((1, noGame), (code, err));
             Assert.Contains("[MadeUpRef]", text);
 
             // The log names the folder that was found; with --redact without its path, which nobody typed.
-            (_, _, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", documents, "--verbose");
-            Assert.Contains($"masters that aren't there are looked for in {game}\n", err);
-            (_, _, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", documents, "--verbose", "--redact");
-            Assert.Contains($"masters that aren't there are looked for in {Own}\n", err);
+            (_, _, err) = Run("records", path, "--data", documents, "--verbose");
+            Assert.Contains($"masters that aren't there are looked for in {game}{Environment.NewLine}", err);
+            (_, _, err) = Run("records", path, "--data", documents, "--verbose", "--redact");
+            Assert.Contains($"masters that aren't there are looked for in {Own}{Environment.NewLine}", err);
             Assert.DoesNotContain(game, err);
 
             // The warning names both folders, and says so when the game's own wasn't found.
             File.Delete(Path.Combine(game, "GameLight.esm"));
-            (_, _, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", documents);
-            Assert.Equal($"{noGame}warning: Made-Up-Full.esm: master GameLight.esm isn't in {documents} or {Own}; counted as a full plugin\n", err);
+            (_, _, err) = Run("records", path, "--data", documents);
+            Assert.Equal($"{noGame}warning: Made-Up-Full.esm: master GameLight.esm isn't in {documents} or {Own}; counted as a full plugin{Environment.NewLine}", err);
+            // Without the made-up game folder, Windows would go on to a game installed on this PC.
+            if (OperatingSystem.IsWindows() && DataFolder.Find() != null)
+            {
+                output.WriteLine("NOT TESTED here: the game's own Data folder not found (a game is installed)");
+                return;
+            }
             File.Delete(Path.Combine(game, "Starfield.esm"));
-            (_, _, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", documents);
-            Assert.Equal($"{noGame}warning: Made-Up-Full.esm: master GameLight.esm isn't in {documents}, and {Own} wasn't found; counted as a full plugin\n", err);
+            (_, _, err) = Run("records", path, "--data", documents);
+            Assert.Equal($"{noGame}warning: Made-Up-Full.esm: master GameLight.esm isn't in {documents}, and {Own} wasn't found; counted as a full plugin{Environment.NewLine}", err);
         }
         finally { File.Delete(path); }
+    }
+
+    /// <summary>Windows has no way to move the Documents folder for a test, so this one writes made-up plugins into
+    /// the real one. It does that only when SFS_TEST_REAL_DOCUMENTS is set, as CI does on its Windows runner, which is
+    /// thrown away afterwards, and only into a folder it makes itself.</summary>
+    [Fact]
+    public void The_real_documents_folder_is_searched_both_ways()
+    {
+        if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("SFS_TEST_REAL_DOCUMENTS") is not { Length: > 0 })
+        {
+            output.WriteLine("NOT TESTED here: the real Documents folder (Windows only, and only with SFS_TEST_REAL_DOCUMENTS set)");
+            return;
+        }
+        string root = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        Assert.NotEqual("", root);
+        string documents = Path.Combine(root, "My Games", "Starfield", "Data");
+        Assert.False(Directory.Exists(documents), $"{documents} is there already; this test writes only into a folder it makes");
+        var made = new List<string>();   // deepest first
+        for (string folder = documents; !Directory.Exists(folder); folder = Path.GetDirectoryName(folder)!) made.Add(folder);
+        Directory.CreateDirectory(documents);
+        try
+        {
+            string home = Path.Combine(dir, "Home");
+            CheckMasterInDocuments(home, documents, found: true);
+            CheckDocumentsAsData(home, documents);
+        }
+        finally
+        {
+            foreach (var name in new[] { "DocsLight.esm", "Made-Up-Full.esm" }) File.Delete(Path.Combine(documents, name));
+            foreach (var folder in made) Directory.Delete(folder);   // fails on anything this test didn't put there
+        }
+        output.WriteLine("Tested: the real Documents folder, both ways");
     }
 
     [Fact]

@@ -14,7 +14,13 @@ static class ToolRunner
 
     /// <summary>The same with a made-up home folder, which holds the Documents folder on Linux. (On Windows nothing
     /// a test can set moves the Documents folder.) Null = the real one.</summary>
-    public static (int Code, string Out, string Err) RunAtHome(string? home, Xunit.Abstractions.ITestOutputHelper output, params string[] args)
+    public static (int Code, string Out, string Err) RunAtHome(string? home, Xunit.Abstractions.ITestOutputHelper output, params string[] args) =>
+        RunAtHome(home, null, output, args);
+
+    /// <summary>The same with STARFIELD_DATA set to <paramref name="starfieldData"/> for that run only, when it
+    /// isn't null.</summary>
+    public static (int Code, string Out, string Err) RunAtHome(string? home, string? starfieldData,
+        Xunit.Abstractions.ITestOutputHelper output, params string[] args)
     {
         string dll = Path.Combine(AppContext.BaseDirectory, "sf-save-reader.dll");
         Assert.True(File.Exists(dll), $"{dll} wasn't built next to the tests");
@@ -28,6 +34,7 @@ static class ToolRunner
             psi.Environment.Remove("XDG_DOCUMENTS_DIR");
             psi.Environment.Remove("STARFIELD_DATA");       // so only a Steam folder in the made-up home is found on Linux
         }
+        if (starfieldData != null) psi.Environment["STARFIELD_DATA"] = starfieldData;
         using var p = Process.Start(psi)!;
         var stdout = p.StandardOutput.ReadToEndAsync();
         var stderr = p.StandardError.ReadToEndAsync();
