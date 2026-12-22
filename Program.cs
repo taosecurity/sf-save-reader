@@ -153,13 +153,15 @@ string Scrub(string text)
 }
 // The command line hides more: any argument that isn't a command, an option or an option's value may be a save
 // name, also a mistyped one that names no file, or one in the command's place.
-string first = args.Length == 0 ? "" : redact && !IsCommand(args[0]) && !args[0].StartsWith("--") ? "(save)" : args[0];
+bool firstHidden = redact && args.Length > 0 && !IsCommand(args[0]) && !args[0].StartsWith("--");
+string first = args.Length == 0 ? "" : firstHidden ? "(save)" : args[0];
+const string HiddenCommand = "unknown command (save): --redact hides what was typed, because it may be a save's name";
 Log($"command: {string.Join(" ", args.Select((a, i) => i == 0 ? first :
     redact && (IsFileArg(a, i) || !a.StartsWith("--") && args[i - 1] != "--data" && !TakesValue(args[i - 1])) ? "(save)" : a))}");
 
 if (args.Length < 2)
 {
-    Console.Error.WriteLine($"error: {(args.Length == 0 ? "no command" : $"'{first}' needs a save file")}");
+    Console.Error.WriteLine($"error: {(args.Length == 0 ? "no command" : firstHidden ? HiddenCommand : $"'{first}' needs a save file")}");
     rawErr.WriteLine($"\n{Usage}");
     return 2;
 }
@@ -635,7 +637,7 @@ int Run()
             return 0;
         }
         default:
-            Console.Error.WriteLine($"error: unknown command or missing argument: {first}");
+            Console.Error.WriteLine($"error: {(firstHidden ? HiddenCommand : $"unknown command or missing argument: {first}")}");
             rawErr.WriteLine($"\n{Usage}");
             return 2;
     }

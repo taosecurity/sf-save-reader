@@ -126,6 +126,20 @@ public class OptionTests(Xunit.Abstractions.ITestOutputHelper output)
         finally { File.Delete(log); }
     }
 
+    // The hidden text may be a save's name or a mistyped command, so the message says what it stands for.
+    [Theory]
+    [InlineData("qests")]
+    [InlineData("qests", "a.sfs")]
+    [InlineData("Save1_Test-Pilot.sfs")]
+    public void With_redact_a_hidden_command_is_called_an_unknown_command(params string[] args)
+    {
+        var (code, _, err) = ToolRunner.Run(output, [.. args, "--redact"]);
+        Assert.Equal(2, code);
+        Assert.Contains("error: unknown command (save): --redact hides what was typed, because it may be a save's name", err);
+        Assert.DoesNotContain(args[0], err);
+        Assert.Contains(args[0], ToolRunner.Run(output, args).Err);
+    }
+
     // A save given as the --data folder by mistake: one that exists, one that doesn't, and one without the .sfs ending.
     [Theory]
     [InlineData(".sfs", true)]
