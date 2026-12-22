@@ -41,7 +41,10 @@ const string Usage = """
       outposts <file.sfs> [--data [DIR]] [--lang en] [--json]
                                         the outpost beacons, and for each one its location, the objects linked to it
                                         by cell, and the 5 most common kinds (named with --data; --json lists all)
-      compare <a.sfs> <b.sfs>           header fields, plugins and sections that differ between two saves
+      compare <a.sfs> <b.sfs> [--quests [--data [DIR]] [--lang en]]
+                                        header fields, plugins and sections that differ between two saves;
+                                        with --quests, the quests that differ instead: running in one save only,
+                                        or with other stages done or other objectives
       extract <file.sfs> <out.bin>      write the decompressed save data to a NEW file (never overwrites)
 
     options for every command:
@@ -53,7 +56,7 @@ const string Usage = """
                                         STARFIELD_DATA, the Steam libraries, then X:\XboxGames\Starfield\Content\Data
       --help, --version
 
-    Change records (walk, records, quests, positions, size, ships, outposts, dump --json) are read for save version 153 (Starfield 1.16.244) only.
+    Change records (walk, records, quests, positions, size, ships, outposts, compare --quests, dump --json) are read for save version 153 (Starfield 1.16.244) only.
     """;
 
 // Names from a save or a plugin can hold control characters, line breaks or bidi marks: everything printed goes
@@ -270,21 +273,7 @@ int Run()
             var body = ParseBody(c, g);
             var game = Game(args);
             var questRecords = body.Records.Where(r => r.FormType == 8).ToList();
-            var notes = new List<string>();
-            if (game != null) // one pass over each plugin for all its quests
-            {
-                foreach (var grp in questRecords.Where(r => game.HasPlugin(r.Form.Plugin)).GroupBy(r => r.Form.Plugin, StringComparer.OrdinalIgnoreCase))
-                    game.Load(grp.Key, grp.Select(r => r.Form.LocalId).Distinct(), warnMissing: false);
-                var missing = questRecords.Where(r => !r.Form.IsNull && !r.Form.IsCreated && !r.Form.Plugin.StartsWith('?') && !game.HasPlugin(r.Form.Plugin))
-                    .GroupBy(r => r.Form.Plugin, StringComparer.OrdinalIgnoreCase).OrderByDescending(x => x.Count()).ToList();
-                if (missing.Count > 0)
-                    notes.Add($"{missing.Sum(x => x.Count())} quest record(s) belong to {missing.Count} plugin(s) that aren't in {game.DataDir}, " +
-                              $"so they have no names (the mods were removed since the save?): " +
-                              string.Join(", ", missing.Take(5).Select(x => $"{x.Key} ({x.Count()})")) + (missing.Count > 5 ? ", ..." : ""));
-                foreach (var r in questRecords)
-                    if (game.Get(r.Form) is { Signature: not "QUST" } other)
-                        notes.Add($"{r.Form}: the form is a {other.Signature} in {other.Plugin}, not a quest (the plugin changed since the save?)");
-            }
+            var notes = LoadQuestNames(questRecords.Select(r => r.Form).ToList(), game);
             string? filter = Opt(args, "--filter");
             bool details = args.Contains("--details"), json = args.Contains("--json");
             var rows = new List<object>();
@@ -587,6 +576,7 @@ int Run()
             var (ca, a) = Load(args[1]);
             current = args[2];
             var (cb, b) = Load(args[2]);
+            if (args.Contains("--quests")) return CompareQuests(ca, a, cb, b);
             Compare.Print(args[1], ca, a, args[2], cb, b, redact);
             foreach (var w in a.Warnings) Console.Error.WriteLine($"warning: A: {w}");
             foreach (var w in b.Warnings) Console.Error.WriteLine($"warning: B: {w}");
@@ -674,6 +664,33 @@ GameData? Game(string[] a)
     return game;
 }
 
+int CompareQuests(SfsContainer ca, SaveGame a, SfsContainer cb, SaveGame b)
+{
+    current = args[1];
+    var bodyA = ParseBody(ca, a);
+    var questsA = QuestCompare.SaveQuests.Read(ca.Inner, bodyA);
+    current = args[2];
+    var bodyB = ParseBody(cb, b);
+    var questsB = QuestCompare.SaveQuests.Read(cb.Inner, bodyB);
+    var rows = QuestCompare.Between(questsA, questsB);
+    var game = Game(args);
+    var notes = LoadQuestNames(rows.Select(r => r.Form).ToList(), game);
+    Console.WriteLine($"A  {FileName(args[1])}");
+    Console.WriteLine($"B  {FileName(args[2])}");
+    Console.WriteLine();
+    QuestCompare.Print(rows, a, b, f => game?.Describe(f) ?? "");
+    foreach (var e in questsA.Errors) Console.Error.WriteLine($"not decoded, so not compared: A: {e}");
+    foreach (var e in questsB.Errors) Console.Error.WriteLine($"not decoded, so not compared: B: {e}");
+    int failed = questsA.Errors.Count + questsB.Errors.Count;
+    string result = $"{questsA.ByKey.Count} quest records in A, {questsB.ByKey.Count} in B: {rows.Count} quests differ, {failed} records not decoded";
+    Console.Error.WriteLine(result);
+    Log($"compare --quests: {result}");
+    var warnings = a.Warnings.Concat(bodyA.Warnings).Select(w => $"A: {w}").Concat(b.Warnings.Concat(bodyB.Warnings).Select(w => $"B: {w}"))
+        .Concat(game?.Warnings ?? []).Concat(notes).ToList();
+    foreach (var w in warnings) Console.Error.WriteLine($"warning: {w}");
+    return failed + warnings.Count > 0 ? 1 : 0;
+}
+
 string FileName(string path) => redact ? "(redacted)" : Path.GetFileName(path);
 
 string Fix(Exception e)
@@ -727,6 +744,26 @@ static bool Take(List<string> a, string name)
     return found;
 }
 
+/// <summary>Loads the quests' names, in one pass over each plugin. Returns the notes for the quests that get no name or
+/// a wrong one.</summary>
+static List<string> LoadQuestNames(List<FormRef> quests, GameData? game)
+{
+    var notes = new List<string>();
+    if (game == null) return notes;
+    foreach (var grp in quests.Where(f => game.HasPlugin(f.Plugin)).GroupBy(f => f.Plugin, StringComparer.OrdinalIgnoreCase))
+        game.Load(grp.Key, grp.Select(f => f.LocalId).Distinct(), warnMissing: false);
+    var missing = quests.Where(f => !f.IsNull && !f.IsCreated && !f.Plugin.StartsWith('?') && !game.HasPlugin(f.Plugin))
+        .GroupBy(f => f.Plugin, StringComparer.OrdinalIgnoreCase).OrderByDescending(x => x.Count()).ToList();
+    if (missing.Count > 0)
+        notes.Add($"{missing.Sum(x => x.Count())} quest record(s) belong to {missing.Count} plugin(s) that aren't in {game.DataDir}, " +
+                  $"so they have no names (the mods were removed since the save?): " +
+                  string.Join(", ", missing.Take(5).Select(x => $"{x.Key} ({x.Count()})")) + (missing.Count > 5 ? ", ..." : ""));
+    foreach (var f in quests)
+        if (game.Get(f) is { Signature: not "QUST" } other)
+            notes.Add($"{f}: the form is a {other.Signature} in {other.Plugin}, not a quest (the plugin changed since the save?)");
+    return notes;
+}
+
 static string? Opt(string[] a, string name)
 {
     int i = Array.IndexOf(a, name);
@@ -761,7 +798,8 @@ static (int files, string[] flags, string[] values) CommandSpec(string cmd) => c
     "positions" => (1, ["--json", "--placed"], ["--plugin", "--filter", "--limit", "--lang"]),
     "size" => (1, ["--json"], ["--top"]),
     "ships" or "outposts" => (1, ["--json"], ["--lang"]),
-    "compare" or "extract" => (2, [], []),
+    "compare" => (2, ["--quests"], ["--lang"]),
+    "extract" => (2, [], []),
     _ => (0, [], []),
 };
 
@@ -801,6 +839,7 @@ static string? CheckOptions(string[] a, bool redact)
         if (s == "--lang" && !string.IsNullOrWhiteSpace(v) && !GameData.IsLanguageCode(v))
             return $"--lang \"{v}\" isn't a language code; give one such as en, de or fr";
     }
+    if (cmd == "compare" && a.Contains("--lang") && !a.Contains("--quests")) return "--lang goes with --quests: sf-save-reader compare <a.sfs> <b.sfs> --quests --data --lang de";
     if (cmd == "dump" && a.Contains("--no-records") && !a.Contains("--json")) return "--no-records goes with --json: sf-save-reader dump <file.sfs> --json --no-records";
     return null;
 }

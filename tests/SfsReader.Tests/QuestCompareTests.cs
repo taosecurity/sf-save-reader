@@ -1,0 +1,144 @@
+namespace SfsReader.Tests;
+
+/// <summary>compare --quests: the quests that differ between two made-up saves.</summary>
+public class QuestCompareTests(Xunit.Abstractions.ITestOutputHelper output)
+{
+    const uint Flags = 0x2, Stages = 0x80000000, Objectives = 0x20000000;
+
+    /// <summary>A quest record: its refid, the change flags and the data of the blocks.</summary>
+    static byte[] Quest(uint kind, uint payload, uint changeFlags, Writer data)
+    {
+        var d = data.ToArray();
+        return new Writer().U8(0x02 | 0x08 | 0x20).Ref(kind, payload).U32(changeFlags).Vsval(1).Vsval((uint)d.Length)
+            .Ref(kind, payload).Bytes(d).ToArray();
+    }
+
+    static byte[] Running(uint id, ushort stage) => Quest(1, id, Flags | Stages, new Writer().U32(1).Vsval(1).U16(stage).U8(1));
+
+    static FakeSave Save(params byte[][] quests) => new() { Groups = [(8, (uint)quests.Length)], Records = [.. quests] };
+
+    (int Code, string Out, string Err) Compare(FakeSave a, FakeSave b, params string[] options)
+    {
+        string pa = ToolRunner.WriteSfs(a.Build()), pb = ToolRunner.WriteSfs(b.Build());
+        try { return ToolRunner.Run(output, ["compare", pa, pb, .. options]); }
+        finally { File.Delete(pa); File.Delete(pb); }
+    }
+
+    static string Lines(params string[] lines) => string.Join("\n", lines);
+    static string Unix(string text) => text.Replace("\r\n", "\n");
+
+    [Fact]
+    public void Each_kind_of_difference_is_listed_and_the_same_quests_are_not()
+    {
+        var a = Save(
+            Running(0x101, 10),                                                                    // the same in both
+            Running(0x102, 20),                                                                    // finished in B
+            Quest(1, 0x103, Flags | Stages | Objectives, new Writer().U32(1)
+                .Vsval(2).U16(10).U8(1).U16(20).U8(0).Vsval(2).U32(5).U32(1).U32(0).U32(6).U32(0).U32(0)),
+            Quest(1, 0x105, Flags, new Writer().U32(0)));                                          // stopped, nothing done: like no record
+        var b = Save(
+            Running(0x101, 10),
+            Quest(1, 0x102, Flags | Stages, new Writer().U32(2).Vsval(2).U16(20).U8(1).U16(200).U8(1)),
+            Quest(1, 0x103, Flags | Stages | Objectives, new Writer().U32(1)
+                .Vsval(2).U16(10).U8(1).U16(20).U8(1).Vsval(1).U32(5).U32(3).U32(0)),
+            Running(0x104, 30),
+            Quest(1, 0x106, Flags | Stages, new Writer().U32(2).Vsval(1).U16(50).U8(1)));          // started and finished in between
+        var (code, text, err) = Compare(a, b, "--quests");
+        Assert.Equal(0, code);
+        Assert.Contains(Lines(
+            "Quests running in A only: 1",
+            "  00000102 Starfield.esm:102",
+            "    A: running, stage 20",
+            "    B: stopped, completed, stage 200",
+            "    stages done in B only: 200",
+            "",
+            "Quests running in B only: 1",
+            "  00000104 Starfield.esm:104",
+            "    A: no record",
+            "    B: running, stage 30",
+            "    stages done in B only: 30",
+            "",
+            "Quests running in both that differ: 1",
+            "  00000103 Starfield.esm:103",
+            "    A: running, stage 10",
+            "    B: running, stage 20",
+            "    stages done in B only: 20",
+            "    objectives: A 5=1; B 5=3",
+            "",
+            "Quests running in neither that differ: 1",
+            "  00000106 Starfield.esm:106",
+            "    A: no record",
+            "    B: stopped, completed, stage 50",
+            "    stages done in B only: 50",
+            "",
+            "Note: objectives are shown as index=state"), Unix(text));
+        Assert.DoesNotContain("Starfield.esm:101", text);
+        Assert.DoesNotContain("Starfield.esm:105", text);
+        Assert.Contains("4 quest records in A, 5 in B: 4 quests differ, 0 records not decoded", err);
+    }
+
+    [Fact]
+    public void A_lower_stage_done_in_one_save_only_is_a_difference()
+    {
+        var a = Save(Quest(1, 0x101, Flags | Stages, new Writer().U32(1).Vsval(2).U16(10).U8(1).U16(30).U8(1)));
+        var (code, text, _) = Compare(a, Save(Running(0x101, 30)), "--quests");
+        Assert.Equal(0, code);
+        Assert.Contains("Quests running in both that differ: 1", text);
+        Assert.Contains("stages done in A only: 10", text);
+    }
+
+    [Fact]
+    public void Quests_are_matched_by_plugin_and_object_ID_when_the_plugin_lists_differ()
+    {
+        // The same mod quest has the FormID 01000801 in A and 02000801 in B, where another plugin loads before it.
+        FakeSave With(uint formId, params string[] full)
+        {
+            var s = Save(Quest(0, 1, Flags | Stages, new Writer().U32(1).Vsval(1).U16(10).U8(1)));
+            s.Full = [.. full];
+            s.FormIds = [formId];
+            return s;
+        }
+        var a = With(0x01000801, "Starfield.esm", "Made-Up-Full.esm");
+        var (code, text, err) = Compare(a, With(0x02000801, "Starfield.esm", "Made-Up-Other.esm", "Made-Up-Full.esm"), "--quests");
+        Assert.Equal(0, code);
+        Assert.Contains("0 quests differ", err);
+
+        // The same FormID, but another mod's quest: two differences, and each save lacks the other's plugin.
+        (code, text, _) = Compare(a, With(0x01000801, "Starfield.esm", "Made-Up-Other.esm"), "--quests");
+        Assert.Equal(0, code);
+        Assert.Contains("Quests running in A only: 1", text);
+        Assert.Contains("Quests running in B only: 1", text);
+        Assert.Contains("no record (its plugin isn't in this save's list)", text);
+    }
+
+    [Fact]
+    public void A_quest_that_does_not_decode_is_said_and_not_compared()
+    {
+        var bad = Save(Quest(1, 0x101, Flags, new Writer().U32(1).U8(0)));   // a byte left over
+        var (code, text, err) = Compare(Save(Running(0x101, 10)), bad, "--quests");
+        Assert.Equal(1, code);
+        Assert.DoesNotContain("Starfield.esm:101", text);
+        Assert.Contains("not decoded, so not compared: B: quest 00000101 Starfield.esm:101", err);
+        Assert.Contains("0 quests differ, 1 records not decoded", err);
+    }
+
+    [Fact]
+    public void Without_quests_compare_shows_the_header_plugins_and_sections_and_redact_hides_the_names()
+    {
+        var (_, text, _) = Compare(Save(Running(0x101, 10)), Save(Running(0x101, 20)));
+        Assert.Contains("Header fields that differ:", text);
+        Assert.DoesNotContain("Quests running", text);
+
+        (_, text, _) = Compare(Save(Running(0x101, 10)), Save(Running(0x101, 20)), "--quests", "--redact");
+        Assert.DoesNotContain("Header fields that differ:", text);
+        Assert.StartsWith(Lines("A  (redacted)", "B  (redacted)", ""), Unix(text));
+    }
+
+    [Fact]
+    public void Lang_without_quests_is_a_usage_error()
+    {
+        var (code, _, err) = Compare(Save(), Save(), "--lang", "de");
+        Assert.Equal(2, code);
+        Assert.Contains("--lang goes with --quests", err);
+    }
+}

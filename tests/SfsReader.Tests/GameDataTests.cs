@@ -401,6 +401,27 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         finally { File.Delete(path); }
     }
 
+    [Fact]
+    public void Compare_quests_names_the_quests_that_differ()
+    {
+        string a = RecordAndQuestSave(), b = ToolRunner.WriteSfs(new FakeSave().Build());
+        string empty = Directory.CreateDirectory(Path.Combine(dir, "Empty")).FullName;
+        try
+        {
+            Plugin("Starfield.esm", 0x1, [],
+                Group("QUST", Record("QUST", 0x00000123, [.. Sub("EDID", Z("MadeUpQuest")), .. Sub("FULL", Z("A Made-Up Quest"))])));
+            var (code, text, _) = ToolRunner.Run(output, "compare", a, b, "--quests", "--data", dir);
+            Assert.Equal(0, code);
+            Assert.Contains("[MadeUpQuest]", text);
+            Assert.Contains("A Made-Up Quest", text);
+
+            (code, _, var err) = ToolRunner.Run(output, "compare", a, b, "--quests", "--data", empty);
+            Assert.Equal(1, code);
+            Assert.Contains("1 quest record(s) belong to 1 plugin(s) that aren't in", err);
+        }
+        finally { File.Delete(a); File.Delete(b); }
+    }
+
     // ---- overrides of placed references (--placed) ----
 
     static byte[] Floats(params float[] v) => v.SelectMany(BitConverter.GetBytes).ToArray();

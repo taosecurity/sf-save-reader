@@ -1,0 +1,98 @@
+namespace SfsReader;
+
+/// <summary>A quest whose state differs between two saves. A side is null when that save has no record of the quest.</summary>
+public sealed record QuestDifference(FormRef Form, QuestState? A, QuestState? B)
+{
+    public bool RunningInA => A?.Enabled ?? false;
+    public bool RunningInB => B?.Enabled ?? false;
+    /// <summary>The done stages of each side that the other side doesn't have done.</summary>
+    public IReadOnlyList<ushort> StagesOnlyInA => QuestCompare.Done(A).Except(QuestCompare.Done(B)).Order().ToList();
+    public IReadOnlyList<ushort> StagesOnlyInB => QuestCompare.Done(B).Except(QuestCompare.Done(A)).Order().ToList();
+    public bool ObjectivesDiffer => !QuestCompare.Objectives(A).SequenceEqual(QuestCompare.Objectives(B));
+}
+
+/// <summary>Compares the quest state of two saves (compare --quests).</summary>
+public static class QuestCompare
+{
+    /// <summary>One save's quests by plugin and object ID, never by raw FormID: a save numbers its forms by its own
+    /// plugin list. A record that didn't decode has no state and is named in <see cref="Errors"/>.</summary>
+    public sealed class SaveQuests
+    {
+        public Dictionary<(string Plugin, uint Id), (FormRef Form, QuestState? State)> ByKey { get; } = [];
+        public List<string> Errors { get; } = [];
+
+        public static SaveQuests Read(byte[] inner, SaveBody body)
+        {
+            var s = new SaveQuests();
+            foreach (var r in body.Records.Where(r => r.FormType == 8))
+            {
+                QuestState? q = null;
+                try { q = QuestState.Decode(inner, r); }
+                catch (InvalidDataException e) { s.Errors.Add(e.Message); }
+                s.ByKey[Key(r.Form)] = (r.Form, q);
+            }
+            return s;
+        }
+    }
+
+    static (string, uint) Key(FormRef f) => f.IsCreated ? ("", f.FormId) : (f.Plugin.ToLowerInvariant(), f.LocalId);
+
+    /// <summary>The quests that differ, by plugin and object ID. A quest that didn't decode in either save is left
+    /// out: its state isn't known. A quest with no record counts as not running with nothing done.</summary>
+    public static List<QuestDifference> Between(SaveQuests a, SaveQuests b)
+    {
+        var list = new List<QuestDifference>();
+        foreach (var key in a.ByKey.Keys.Union(b.ByKey.Keys).Order())
+        {
+            bool inA = a.ByKey.TryGetValue(key, out var qa), inB = b.ByKey.TryGetValue(key, out var qb);
+            if ((inA && qa.State is null) || (inB && qb.State is null)) continue;
+            if (!Same(qa.State, qb.State)) list.Add(new QuestDifference(inA ? qa.Form : qb.Form, qa.State, qb.State));
+        }
+        return list;
+    }
+
+    static bool Same(QuestState? a, QuestState? b) =>
+        (a?.Status ?? "stopped") == (b?.Status ?? "stopped") && (a?.Completed ?? false) == (b?.Completed ?? false)
+        && Done(a).SequenceEqual(Done(b)) && Objectives(a).SequenceEqual(Objectives(b));
+
+    internal static IEnumerable<ushort> Done(QuestState? q) => (q?.Stages ?? []).Where(s => s.Done).Select(s => s.Index).Distinct().Order();
+
+    /// <summary>Index and state of each objective that has a state; state 0 is the same as not being in the record.</summary>
+    internal static IEnumerable<(uint Index, uint State)> Objectives(QuestState? q) =>
+        (q?.Objectives ?? []).Where(o => o.State != 0).Select(o => (o.Index, o.State)).Order();
+
+    /// <param name="name">The quest's name, or an empty text.</param>
+    public static void Print(IReadOnlyList<QuestDifference> rows, SaveGame a, SaveGame b, Func<FormRef, string> name)
+    {
+        Group("Quests running in A only", rows.Where(r => r.RunningInA && !r.RunningInB));
+        Group("Quests running in B only", rows.Where(r => !r.RunningInA && r.RunningInB));
+        Group("Quests running in both that differ", rows.Where(r => r.RunningInA && r.RunningInB));
+        Group("Quests running in neither that differ", rows.Where(r => !r.RunningInA && !r.RunningInB));
+        if (rows.Any(r => r.ObjectivesDiffer))
+            Console.WriteLine("Note: objectives are shown as index=state: 1 shown, 2 completed, 3 completed and shown, 4 failed, 5 failed and shown.");
+
+        void Group(string title, IEnumerable<QuestDifference> group)
+        {
+            var list = group.ToList();
+            Console.WriteLine($"{title}: {list.Count:N0}");
+            foreach (var r in list)
+            {
+                Console.WriteLine($"  {r.Form}{(name(r.Form) is { Length: > 0 } n ? "  " + n : "")}");
+                Console.WriteLine($"    A: {State(r.A, a, r.Form)}");
+                Console.WriteLine($"    B: {State(r.B, b, r.Form)}");
+                if (r.StagesOnlyInA.Count > 0) Console.WriteLine($"    stages done in A only: {string.Join(" ", r.StagesOnlyInA)}");
+                if (r.StagesOnlyInB.Count > 0) Console.WriteLine($"    stages done in B only: {string.Join(" ", r.StagesOnlyInB)}");
+                if (r.ObjectivesDiffer) Console.WriteLine($"    objectives: A {ObjectiveText(r.A)}; B {ObjectiveText(r.B)}");
+            }
+            Console.WriteLine();
+        }
+    }
+
+    static string State(QuestState? q, SaveGame g, FormRef form) =>
+        q != null ? $"{q.Status}{(q.Completed ? ", completed" : "")}, stage {q.CurrentStage?.ToString() ?? "-"}"
+        : form.IsCreated || g.Plugins.Any(p => p.Name.Equals(form.Plugin, StringComparison.OrdinalIgnoreCase)) ? "no record"
+        : "no record (its plugin isn't in this save's list)";
+
+    static string ObjectiveText(QuestState? q) =>
+        string.Join(" ", Objectives(q).Select(o => $"{o.Index}={o.State}")) is { Length: > 0 } s ? s : "(none)";
+}
