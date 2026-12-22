@@ -579,7 +579,7 @@ int Run()
                 foreach (var n in OutpostNotes()) Console.WriteLine($"Note: {n}");
             }
             // What each record names, for the warning: every beacon, linked object and location, not each kind of object once.
-            var named = rows.SelectMany(r => r.Outpost.Linked.Select(x => (x.Form, Base: BaseObject.Of(x))).Append((r.Outpost.Beacon, r.Outpost.BeaconBase)))
+            var named = rows.SelectMany(r => r.Outpost.Linked.Select(x => (x.Form, Base: BaseObject.Of(x))).Append((Form: r.Outpost.Beacon, Base: (FormRef?)r.Outpost.BeaconBase)))
                 .DistinctBy(x => x.Form.FormId).Select(x => x.Base is FormRef b ? new[] { b } : [])
                 .Concat(others.Select(o => Outposts.NamedBy(o).ToArray()));
             var warnings = g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []).Concat(MissingPluginsOf(named, game)).ToList();
