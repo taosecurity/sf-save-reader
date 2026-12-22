@@ -522,8 +522,8 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
             }
             var (_, _, qerr) = ToolRunner.Run(output, "quests", path, "--data", empty);
             Assert.Contains("1 quest record(s) belong to 1 plugin(s) that aren't in", qerr);
-            // Both warnings name the other reason too: a plugin that is only in the user's Documents is still installed.
-            const string Why = @"(the mods were removed since the save, or are only in Documents\My Games\Starfield\Data?): Starfield.esm (";
+            // Both warnings name the other reason too, in words that hold whichever of the two folders --data names.
+            const string Why = @"(the mods were removed since the save, or are only in the game's other Data folder? It has two: its own and Documents\My Games\Starfield\Data): Starfield.esm (";
             Assert.Contains(Why, qerr);
             Assert.Contains(Why, ToolRunner.Run(output, "records", path, "--data", empty).Err);
 

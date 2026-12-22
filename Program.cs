@@ -9,7 +9,7 @@ using SfsReader;
 
 const int SchemaVersion = 1;
 // Ends the warning about records of plugins that aren't in the Data folder.
-const string WhyMissing = @"(the mods were removed since the save, or are only in Documents\My Games\Starfield\Data?)";
+const string WhyMissing = @"(the mods were removed since the save, or are only in the game's other Data folder? It has two: its own and Documents\My Games\Starfield\Data)";
 string version = typeof(SaveFile).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
                      .Split('+')[0] ?? "0.0.0";
 string tool = $"sf-save-reader {version}";
