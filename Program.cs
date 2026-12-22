@@ -641,8 +641,6 @@ int Run()
                 Console.Error.WriteLine("fix: give extract a new output file name");
                 return 2;
             }
-            if (Path.GetFullPath(args[2]).Equals(Path.GetFullPath(args[1]), StringComparison.OrdinalIgnoreCase))
-                throw new IOException("output path is the input save");
             MustExist(args[1]);
             var c = SfsContainer.Load(args[1]);
             writing = true;
@@ -827,7 +825,6 @@ string Fix(Exception e)
             "check the path. Steam saves are in Documents\\My Games\\Starfield\\Saves; put the path in quotes if it has spaces",
         UnauthorizedAccessException =>
             "this account can't read the file; copy the save to a folder you own and run the reader on the copy",
-        IOException when m.StartsWith("output path") => "give extract a new output file name",
         IOException => "close the program that has the file open (the game, an editor), or copy the save first",
         InvalidDataException when m.StartsWith("the container claims") =>
             "this file is not a Starfield save, or a damaged one; try another save, or copy it again from the game's Saves folder",

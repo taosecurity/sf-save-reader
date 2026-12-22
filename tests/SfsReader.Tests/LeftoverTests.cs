@@ -47,6 +47,28 @@ public class LeftoverTests(Xunit.Abstractions.ITestOutputHelper output)
         finally { File.Delete(path); File.Delete(existing); }
     }
 
+    [Fact]
+    public void Extract_to_a_name_that_differs_only_in_letter_case_works_where_case_counts()
+    {
+        string dir = Directory.CreateTempSubdirectory("sfsreader-test-").FullName;
+        string save = Path.Combine(dir, "save.dat"), target = Path.Combine(dir, "Save.dat");
+        try
+        {
+            File.Move(ToolRunner.WriteSfs(PositionTests.Save().Build()), save);
+            if (File.Exists(target))
+            {
+                output.WriteLine("NOT TESTED here: this drive ignores letter case, so the two names are one file");
+                return;
+            }
+            var (code, _, err) = ToolRunner.Run(output, "extract", save, target);
+            Assert.Equal("", err);        // before: "error: save.dat: output path is the input save", exit 3
+            Assert.Equal(0, code);
+            Assert.True(File.Exists(target));
+            output.WriteLine("Tested: extract wrote a file whose name differs from the save's only in letter case");
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
