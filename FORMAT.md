@@ -314,7 +314,7 @@ Status rules from the Papyrus functions: enabled + pending = starting; enabled =
 
 Placed objects (save type 0, REFR) and actors (save type 1, ACHR) whose change flags include 0x02000000 hold where the save puts them. Added 2026-12-10 from our own saves and the game's own plugins only; no engine code was read for it.
 
-**References.** The first reference is the cell the object is in (in a few records a worldspace). The third is the record's own form. The second is usually the same as the first; what it means when it differs isn't identified.
+**References.** The first reference is the cell the object is in (in a few records a worldspace). The third is the record's own form. The second is usually the same as the first. When it differs, it is the base object for a created reference whose change flags leave out 0x8000 (see "The base object of a created reference"), and otherwise most often another cell or a worldspace.
 
 **Data.** The data starts with the position block, whatever other change flags are set:
 
@@ -330,6 +330,24 @@ An angle the save leaves out is 0. After the block, a record with flag bit 3 or 
 
 - References the save keeps at their placed spot: in two of those saves, 352 references from the Shattered Space plugin have the saved x, y and z within 0.01 of the plugin's DATA position. Every angle the save stores matches the plugin's angle about the same axis (x: 19 of 19, y: 14 of 14, z: 269 of 269), and each angle the save leaves out is 0 in the plugin.
 - First references: the 25 different first references of those records that belong to the Shattered Space plugin are 24 CELL records and 1 WRLD.
+
+## The base object of a created reference (save types 0, 1 and 38)
+
+A reference that a plugin placed has its base object (what it is a copy of) in the plugin. References created during play (refid kind 2) aren't in any plugin, and only some of their records name the base. Added 2026-12-21 from our own saves and the game's own plugins only; no engine code was read for it.
+
+**The rule.** In the record of a created object, actor or hazard (save types 0, 1 and 38), look at change flag 0x8000:
+
+- **Clear:** the second reference is the base object. The first is the cell or worldspace the reference is in, and the third is the record's own form.
+- **Set** (also when the change flags are absent, since they are then 0x80008000): the record doesn't name its base. The second reference is then the same as the first, the record's own form, or another cell or worldspace, or the list is laid out in another way.
+
+Don't use the rule on a reference a plugin placed. When its second reference differs from the first, it is most often another cell or a worldspace, never the base object.
+
+`[file]`: tested on five of our own save-version-153 saves from four characters (levels 6 to 165):
+
+- **139,989 created records have the flag clear.** All of them have their own form third and a plugin's form second.
+- Looked up in the plugins, every one of those 139,989 second references is something the game can place, and none is a cell or a worldspace: all 28,982 actors name an NPC_ record, all 1,536 hazards a HAZD record, and the 109,471 objects name furniture, statics, items, leveled lists, pack-ins, ship templates (GBFM) and the like.
+- **737,831 created records of these types have the flag set**, so the rule gives no base for them: 71% to 95% of them, depending on the save.
+- References a plugin placed, with their own form third: the second reference is never the base object the plugin gives them (0 of 23,326). When it differs from the first, it is a worldspace or a cell in most records.
 
 ## Not in this file
 
