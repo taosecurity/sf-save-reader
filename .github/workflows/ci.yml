@@ -39,7 +39,8 @@ jobs:
       - name: The pinned SDK is the one in use
         run: v=$(dotnet --version); [ "$v" = "$DOTNET_SDK_VERSION" ] || { echo "dotnet uses SDK $v, not $DOTNET_SDK_VERSION"; exit 1; }
       - name: Tests
-        run: dotnet test tests/SfsReader.Tests -c Release
+        # Detailed, so the log also shows what a passing test printed: "Tested: ..." or "NOT TESTED here: ...".
+        run: dotnet test tests/SfsReader.Tests -c Release --logger "console;verbosity=detailed"
       - name: Release publish (what the zip is made from)
         run: dotnet publish SfsReader.csproj -c Release -f net10.0 --self-contained false -o publish
       - name: The program starts and gives the documented exit codes
