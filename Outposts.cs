@@ -6,7 +6,7 @@ namespace SfsReader;
 /// <param name="Cell">The cell the beacon is in.</param>
 /// <param name="Location">The outpost's location, or null when no record leads to one.</param>
 /// <param name="Linked">The records linked to the beacon, in the save's order (not the beacon itself).</param>
-/// <param name="OthersInCell">How many other created references in the beacon's cell name a base object but not the beacon.</param>
+/// <param name="OthersInCell">How many other created references are in the beacon's cell, also those whose records name no base object.</param>
 public sealed record Outpost(FormRef Beacon, FormRef BeaconBase, FormRef Cell, FormRef? Location,
                              IReadOnlyList<ChangeRecord> Linked, int OthersInCell);
 
@@ -54,7 +54,7 @@ public static class Outposts
             if (r.FormType is not (0 or 1)) continue;
             if (wanted.Contains(r.Form.FormId) && r.References.FirstOrDefault(f => locations.ContainsKey(f.FormId)) is { IsNull: false } l)
                 markerLocation.TryAdd(r.Form.FormId, l);
-            if (BaseObject.Of(r) != null && cells.Contains(r.References[0].FormId))
+            if (r.Form.IsCreated && r.References.Count > 0 && cells.Contains(r.References[0].FormId))
                 inCell[r.References[0].FormId] = inCell.GetValueOrDefault(r.References[0].FormId) + 1;
         }
 
@@ -62,9 +62,9 @@ public static class Outposts
         {
             var own = linked.GetValueOrDefault(b.Record.Form.FormId) ?? [];
             var cell = b.Record.References[0];
-            int named = own.Count(r => BaseObject.Of(r) != null && r.References[0].FormId == cell.FormId);
+            int linkedHere = own.Count(r => r.Form.IsCreated && r.References[0].FormId == cell.FormId);
             return new Outpost(b.Record.Form, b.Base, cell, markerLocation.TryGetValue(markers[i], out var l) ? l : null,
-                               own, inCell[cell.FormId] - 1 - named);   // the 1 is the beacon
+                               own, inCell[cell.FormId] - 1 - linkedHere);   // the 1 is the beacon
         }).ToList();
         var reached = outposts.Where(o => o.Location != null).Select(o => o.Location!.Value.FormId).ToHashSet();
         return (outposts, locations.Values.Where(l => !reached.Contains(l.Form.FormId)).ToList());

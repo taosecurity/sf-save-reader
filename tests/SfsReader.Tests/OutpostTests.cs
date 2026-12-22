@@ -29,7 +29,7 @@ public class OutpostTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         Full = ["Starfield.esm", "SFBGS050.esm"],
         FormIds = [0x01038AC9, 0x01000777],                                                    // a faction beacon, a made-up keyword
-        Groups = [(0, 11), (1, 1), (36, 3)],
+        Groups = [(0, 12), (1, 1), (36, 3)],
         Records =
         [
             Created(0x820, 0x700, (1, Beacon), 0x1, (1, BelongsTo), (2, 0x820), (1, MarkerLink), (2, 0x821)),   // links to itself, too
@@ -37,9 +37,11 @@ public class OutpostTests(Xunit.Abstractions.ITestOutputHelper output)
             Created(0x822, 0x700, (1, 0x900), 0x1, (1, BelongsTo), (2, 0x820)),
             Created(0x823, 0x701, (1, 0x900), 0x1, (1, 0x399), (1, BelongsTo), (2, 0x820)),
             Created(0x826, 0x700, (1, 0x901), 0x1, (2, 0x820)),                                 // names the beacon, but not as its owner
-            Created(0x827, 0x700, (2, 0x700), 0x8001),                                          // names no base object: not counted
+            Created(0x827, 0x700, (2, 0x700), 0x8001),                                          // names no base object: still an object in the cell
             Created(0x828, 0x702, (1, 0x901), 0x1, (1, BelongsTo), (2, 0x899)),                 // belongs to something else
             Created(0x829, 0x702, (1, 0x901), 0x1),
+            // No change flags, and only two references: the cell and itself.
+            new Writer().U8(0x08).Ref(2, 0x82A).Vsval(2).Ref(2, 0x702).Ref(2, 0x82A).ToArray(),
             Created(0x840, 0x702, (0, 1), 0x1),
             Created(0x841, 0x703, (1, Beacon), 0x8001),                                         // 0x8000 set: the second reference isn't the base
             new Writer().U8(0x0A).Ref(1, 0x950).U32(0x1).Vsval(3).Ref(2, 0x703).Ref(1, Beacon).Ref(1, 0x950).ToArray(), // a plugin's reference
@@ -71,10 +73,10 @@ public class OutpostTests(Xunit.Abstractions.ITestOutputHelper output)
             "              2  Starfield.esm:900",
             "              1  Starfield.esm:34",
             "              1  Starfield.esm:902",
-            "            1  other created objects in the beacon's cell",
+            "            2  other created objects in the beacon's cell",
             "  beacon FF000840 in cell FF000702, location not found",
             "            0  linked objects",
-            "            2  other created objects in the beacon's cell",
+            "            3  other created objects in the beacon's cell",
             "Outpost locations that no beacon leads to (a quest's, for example)",
             "  FF000831  names SFBGS050.esm:777",
         ], text.Replace("\r", "").Split('\n')[..12]);
@@ -94,7 +96,7 @@ public class OutpostTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(["2C60E9", "38AC9"], outposts.Select(o => o.GetProperty("beaconObject").GetProperty("localId").GetString()));
         Assert.Equal(["FF000830", null], outposts.Select(o => o.GetProperty("location").GetString()));
         Assert.Equal([4, 0], outposts.Select(o => o.GetProperty("linkedObjects").GetInt32()));
-        Assert.Equal([1, 2], outposts.Select(o => o.GetProperty("otherObjectsInBeaconCell").GetInt32()));
+        Assert.Equal([2, 3], outposts.Select(o => o.GetProperty("otherObjectsInBeaconCell").GetInt32()));
         Assert.Equal([3, 1], outposts[0].GetProperty("cells").EnumerateArray().Select(c => c.GetProperty("objects").GetInt32()));
         Assert.Equal([2, 1, 1], outposts[0].GetProperty("kinds").EnumerateArray().Select(k => k.GetProperty("objects").GetInt32()));
         var other = Assert.Single(root.GetProperty("otherOutpostLocations").EnumerateArray());
@@ -108,7 +110,7 @@ public class OutpostTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         var save = Save();
         for (uint i = 0; i < 4; i++) save.Records.Insert(5, Created(0x860 + i, 0x700, (1, 0x910 + i), 0x1, (1, BelongsTo), (2, 0x820)));
-        save.Groups[0] = (0, 15);
+        save.Groups[0] = (0, 16);
         var (_, text, _) = Run(save);
         Assert.Contains("            8  linked objects in 2 cell(s)", text);
         Assert.Contains("              2  of 2 other kinds", text);
