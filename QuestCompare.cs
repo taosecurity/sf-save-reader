@@ -11,14 +11,17 @@ public sealed record QuestDifference(FormRef Form, QuestState? A, QuestState? B)
     public bool ObjectivesDiffer => !QuestCompare.Objectives(A).SequenceEqual(QuestCompare.Objectives(B));
 }
 
-/// <summary>Quest state that every save of one group has and no save of the other.</summary>
-public sealed record QuestTraits(bool Running, bool Completed, IReadOnlyList<ushort> Stages, IReadOnlyList<(uint Index, uint State)> Objectives)
+/// <summary>Quest state that every save of one group has and no save of the other. Running counts a quest that is
+/// starting; the status tells the two apart.</summary>
+/// <param name="Status">The group's status ("running or starting" when its saves differ), or an empty text when a save
+/// of the other group has it too or the quest is stopped in a save of this group.</param>
+public sealed record QuestTraits(string Status, bool Running, bool Completed, IReadOnlyList<ushort> Stages, IReadOnlyList<(uint Index, uint State)> Objectives)
 {
-    public bool Any => Running || Completed || Stages.Count > 0 || Objectives.Count > 0;
+    public bool Any => Status.Length > 0 || Completed || Stages.Count > 0 || Objectives.Count > 0;
 
     public override string ToString() => string.Join("; ", new[]
     {
-        Running ? "running" : "", Completed ? "completed" : "",
+        Status, Completed ? "completed" : "",
         Stages.Count > 0 ? $"stages done {string.Join(" ", Stages)}" : "",
         Objectives.Count > 0 ? $"objectives {string.Join(" ", Objectives.Select(o => $"{o.Index}={o.State}"))}" : "",
     }.Where(s => s.Length > 0));
@@ -92,12 +95,16 @@ public static class QuestCompare
         bool Flag(Func<QuestState?, bool> has) => these.All(has) && !those.Any(has);
         List<T> Items<T>(Func<QuestState?, IEnumerable<T>> of) =>
             these.Select(of).Aggregate((x, y) => x.Intersect(y)).Except(those.SelectMany(of)).ToList();
-        return new QuestTraits(Flag(q => q?.Enabled ?? false), Flag(q => q?.Completed ?? false), Items(Done), Items(Objectives));
+        var status = these.Select(StatusOf).Distinct().Order(StringComparer.Ordinal).ToList();
+        bool told = !status.Contains("stopped") && !status.Intersect(those.Select(StatusOf)).Any();
+        return new QuestTraits(told ? string.Join(" or ", status) : "", Flag(q => q?.Enabled ?? false), Flag(q => q?.Completed ?? false), Items(Done), Items(Objectives));
     }
 
     static bool Same(QuestState? a, QuestState? b) =>
-        (a?.Status ?? "stopped") == (b?.Status ?? "stopped") && (a?.Completed ?? false) == (b?.Completed ?? false)
+        StatusOf(a) == StatusOf(b) && (a?.Completed ?? false) == (b?.Completed ?? false)
         && Done(a).SequenceEqual(Done(b)) && Objectives(a).SequenceEqual(Objectives(b));
+
+    static string StatusOf(QuestState? q) => q?.Status ?? "stopped";
 
     internal static IEnumerable<ushort> Done(QuestState? q) => (q?.Stages ?? []).Where(s => s.Done).Select(s => s.Index).Distinct().Order();
 

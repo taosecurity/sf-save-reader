@@ -379,11 +379,11 @@ Quests running in neither that differ: 20
 Note: objectives are shown as index=state: 1 shown, 2 completed, 3 completed and shown, 4 failed, 5 failed and shown.
 ```
 
-Quests are matched by plugin and number inside the plugin, so two saves with different load orders compare correctly. A save with no record of a quest counts as not running with nothing done, and an objective in state 0 counts as not there. A quest that doesn't decode is named in a message and left out (exit code 1).
+Quests are matched by plugin and number inside the plugin, so two saves with different load orders compare correctly. The four groups count a quest that is still starting as running. A save with no record of a quest counts as not running with nothing done, and an objective in state 0 counts as not there. A quest that doesn't decode is named in a message and left out (exit code 1).
 
 #### `--good` and `--bad`: what the bad saves share
 
-When you have several saves with a problem and several without it, name each group. `compare` then lists what every bad save has and no good one (running, completed, stages done, objective states), and also the reverse, since a stage missing from every bad save can matter as much as an extra one. Each group takes one or more `.sfs` files, and every save goes after `--good` or `--bad`. This excerpt is from one good save and two bad ones:
+When you have several saves with a problem and several without it, name each group. `compare` then lists what every bad save has and no good one (status, completed, stages done, objective states), and also the reverse, since a stage missing from every bad save can matter as much as an extra one. Each group takes one or more `.sfs` files, and every save goes after `--good` or `--bad`. This excerpt is from one good save and two bad ones:
 
 ```
 > sf-save-reader compare --good "Save12_....sfs" --bad "Save13_....sfs" "Save14_....sfs" --quests --redact

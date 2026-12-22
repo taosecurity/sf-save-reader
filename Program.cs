@@ -906,6 +906,7 @@ static string? CheckOptions(string[] a, bool redact)
         List<string> good = SaveGroup(a, "--good"), bad = SaveGroup(a, "--bad");
         if (good.Count == 0 || bad.Count == 0) return $"--good and --bad each need one or more saves: {usage}";
         if (!a.Contains("--quests") && !a.Contains("--plugin")) return $"--good and --bad go with --quests or --plugin: {usage}";
+        if (good.Concat(bad).Any(string.IsNullOrWhiteSpace)) return $"a save after --good or --bad has an empty name: {usage}";
         // One save in both groups (a wildcard that matched too much) would leave nothing to find.
         if (good.Select(Path.GetFullPath).Intersect(bad.Select(Path.GetFullPath), StringComparer.OrdinalIgnoreCase).FirstOrDefault() is string both)
             return $"{(redact ? "(save)" : both)} is in both --good and --bad";

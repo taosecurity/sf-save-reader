@@ -189,6 +189,43 @@ public class QuestCompareTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Contains("2 good and 2 bad saves: 4 quests tell them apart, 0 records not decoded", err);
     }
 
+    static byte[] WithFlags(uint id, uint questFlags) => Quest(1, id, Flags, new Writer().U32(questFlags));
+
+    [Fact]
+    public void Good_and_bad_tell_a_quest_that_is_starting_or_stopping_from_one_that_is_running_or_stopped()
+    {
+        const uint starting = 0x81, running = 0x1, stopping = 0x80;
+        FakeSave[] good =
+        [
+            Save(WithFlags(0x101, running), WithFlags(0x104, starting)),
+            Save(WithFlags(0x101, running)),
+        ];
+        FakeSave[] bad =
+        [
+            Save(WithFlags(0x101, starting), WithFlags(0x102, starting), WithFlags(0x103, stopping), WithFlags(0x104, starting), WithFlags(0x105, starting)),
+            Save(WithFlags(0x101, starting), WithFlags(0x102, starting), WithFlags(0x103, stopping), WithFlags(0x104, starting), WithFlags(0x105, running)),
+        ];
+        var (code, text, _) = CompareGroups(good, bad, "--quests");
+        Assert.Equal(0, code);
+        // Not listed: 104 (starting in one good save too).
+        Assert.Contains(Lines(
+            "Quests running in every bad save and no good one: 2",
+            "  00000102 Starfield.esm:102",
+            "    every bad save, no good one: starting",
+            "  00000105 Starfield.esm:105",
+            "    every bad save, no good one: running or starting",
+            "",
+            "Quests running in every good save and no bad one: 0",
+            "",
+            "Other quests with state that every save of one group has and none of the other: 2",
+            "  00000101 Starfield.esm:101",
+            "    every bad save, no good one: starting",
+            "    every good save, no bad one: running",
+            "  00000103 Starfield.esm:103",
+            "    every bad save, no good one: stopping",
+            ""), Unix(text));
+    }
+
     [Fact]
     public void Good_and_bad_leave_out_a_quest_that_does_not_decode_in_one_save()
     {
@@ -215,6 +252,8 @@ public class QuestCompareTests(Xunit.Abstractions.ITestOutputHelper output)
         Refused("--good and --bad go with --quests or --plugin", "--good", "a.sfs", "--bad", "b.sfs");
         Refused("unexpected argument 'c.sfs'", "c.sfs", "--good", "a.sfs", "--bad", "b.sfs", "--quests");
         Refused("b.sfs is in both --good and --bad", "--good", "a.sfs", "b.sfs", "--bad", "b.sfs", "--quests");
+        Refused("a save after --good or --bad has an empty name", "--good", "", "--bad", "b.sfs", "--quests");
+        Refused("a save after --good or --bad has an empty name", "--good", "a.sfs", "--bad", "b.sfs", "", "--quests");
 
         var (code, _, err) = ToolRunner.Run(output, "quests", "a.sfs", "--good", "b.sfs");
         Assert.Equal(2, code);
