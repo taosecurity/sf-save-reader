@@ -115,6 +115,16 @@ public class ReleaseFilesTests
         foreach (var l in lines) Assert.Contains("override", l);
     }
 
+    // A Steam library is searched in two cases, and it can be on a network drive nobody named: the privacy lines give both.
+    [Theory]
+    [InlineData("README.md")]
+    [InlineData("AGENTS.md")]
+    public void The_privacy_lines_name_both_searches_of_the_steam_libraries(string doc)
+    {
+        var line = File.ReadAllLines(Repo(doc)).Single(l => l.Contains("or a Steam library (with", StringComparison.Ordinal));
+        Assert.Contains("(with `--data auto`, or with the Documents folder as `--data` when a master is missing", line);
+    }
+
     // `positions` also ends with exit code 1 when a position record doesn't decode (code review round 8).
     [Theory]
     [InlineData("README.md", "1 = done with warnings")]
