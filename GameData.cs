@@ -50,8 +50,9 @@ public sealed class GameData(string dataDir, string language = "en", string? mas
     public string? MastersDir { get; private set; } = string.IsNullOrWhiteSpace(mastersDir) ? null : mastersDir;
     /// <summary>Finds <see cref="MastersDir"/> when it wasn't given: called once, for the first master that
     /// <see cref="DataDir"/> lacks, so a run that misses none never looks for a second folder. Name is what the
-    /// warning about a master in neither folder calls it: its path can hold the user's name.</summary>
-    public Func<(string Dir, string Name)?>? FindMastersDir { get; init; }
+    /// warning about a master in neither folder calls it: its path can hold the user's name. With Dir null, the
+    /// warning says that the folder wasn't found; with a null answer, it doesn't mention a second folder.</summary>
+    public Func<(string? Dir, string Name)?>? FindMastersDir { get; init; }
     public string Language { get; } = string.IsNullOrWhiteSpace(language) ? "en"
         : IsLanguageCode(language)
             ? language
@@ -352,7 +353,8 @@ public sealed class GameData(string dataDir, string language = "en", string? mas
             from = $" in {MastersDir}";
         if (path == null)
         {
-            Warn($"{forPlugin}: master {master} isn't in {DataDir}{(MastersDir == null ? "" : $" or {mastersDirName}")}; counted as a full plugin");
+            string second = mastersDirName == null ? "" : MastersDir == null ? $", and {mastersDirName} wasn't found" : $" or {mastersDirName}";
+            Warn($"{forPlugin}: master {master} isn't in {DataDir}{second}; counted as a full plugin");
             return "full";
         }
         try
@@ -368,7 +370,7 @@ public sealed class GameData(string dataDir, string language = "en", string? mas
         }
     }
 
-    string? mastersDirName = mastersDir;
+    string? mastersDirName = string.IsNullOrWhiteSpace(mastersDir) ? null : mastersDir;
     bool lookedForMastersDir;
     void LookForMastersDir()
     {

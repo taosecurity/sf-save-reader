@@ -26,6 +26,7 @@ static class ToolRunner
             psi.Environment["HOME"] = home;
             psi.Environment.Remove("XDG_CONFIG_HOME");      // these two can point Documents elsewhere
             psi.Environment.Remove("XDG_DOCUMENTS_DIR");
+            psi.Environment.Remove("STARFIELD_DATA");       // so only a Steam folder in the made-up home is found on Linux
         }
         using var p = Process.Start(psi)!;
         var stdout = p.StandardOutput.ReadToEndAsync();

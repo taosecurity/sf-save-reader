@@ -623,6 +623,57 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         finally { File.Delete(path); }
     }
 
+    /// <summary>The other direction: --data names the Documents folder, and the master is in the game's own Data folder.
+    /// Like the test above, it needs a moved home folder, so it runs on Linux only.</summary>
+    [Fact]
+    public void With_the_documents_folder_as_data_a_missing_master_is_looked_for_in_the_games_own_folder()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            output.WriteLine("NOT TESTED here: the Documents folder as --data (a test can't move that folder on Windows)");
+            return;
+        }
+        output.WriteLine("Tested: the Documents folder as --data");
+        string home = Path.Combine(dir, "Home");
+        string documents = Directory.CreateDirectory(Path.Combine(home, "Documents", "My Games", "Starfield", "Data")).FullName;
+        string game = Directory.CreateDirectory(Path.Combine(home, ".steam", "steam", "steamapps", "common", "Starfield", "Data")).FullName;
+        void PluginIn(string folder, string name, uint flags, string[] masters, params byte[][] groups)
+        {
+            Plugin(name, flags, masters, groups);
+            File.Move(Path.Combine(dir, name), Path.Combine(folder, name), overwrite: true);
+        }
+        PluginIn(game, "Starfield.esm", 0x1, []);
+        PluginIn(game, "GameLight.esm", 0x101, []);
+        PluginIn(documents, "Made-Up-Full.esm", 0x1, ["GameLight.esm"], Group("CELL", Record("REFR", 0x00000901, Sub("EDID", Z("MadeUpRef")))));
+        // A record of Made-Up-Full.esm: the first entry of the save's form ID list, as itself and as its one reference.
+        var record = new Writer().U8(0x02 | 0x08 | 0x20).Ref(0, 1).U32(0x1).Vsval(1).Vsval(4).Ref(0, 1).U32(0).ToArray();
+        string path = ToolRunner.WriteSfs(new FakeSave { FormIds = [0x01000901], Groups = [(0, 1)], Records = [record] }.Build());
+        const string Own = "the game's own Data folder";
+        string noGame = $"warning: {documents} has no Starfield.esm; is it the game's Data folder?\n";
+        try
+        {
+            var (code, text, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", documents);
+            Assert.Equal((1, noGame), (code, err));
+            Assert.Contains("[MadeUpRef]", text);
+
+            // The log names the folder that was found; with --redact without its path, which nobody typed.
+            (_, _, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", documents, "--verbose");
+            Assert.Contains($"masters that aren't there are looked for in {game}\n", err);
+            (_, _, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", documents, "--verbose", "--redact");
+            Assert.Contains($"masters that aren't there are looked for in {Own}\n", err);
+            Assert.DoesNotContain(game, err);
+
+            // The warning names both folders, and says so when the game's own wasn't found.
+            File.Delete(Path.Combine(game, "GameLight.esm"));
+            (_, _, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", documents);
+            Assert.Equal($"{noGame}warning: Made-Up-Full.esm: master GameLight.esm isn't in {documents} or {Own}; counted as a full plugin\n", err);
+            File.Delete(Path.Combine(game, "Starfield.esm"));
+            (_, _, err) = ToolRunner.RunAtHome(home, output, "records", path, "--data", documents);
+            Assert.Equal($"{noGame}warning: Made-Up-Full.esm: master GameLight.esm isn't in {documents}, and {Own} wasn't found; counted as a full plugin\n", err);
+        }
+        finally { File.Delete(path); }
+    }
+
     [Fact]
     public void Compare_names_the_quests_and_records_that_differ()
     {

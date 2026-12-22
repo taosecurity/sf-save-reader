@@ -717,14 +717,19 @@ GameData? Game(string[] a)
         throw new DirectoryNotFoundException("the --data folder doesn't exist");
     }
     Log($"--data: {dir}");
-    (string, string)? SecondFolder()
+    // The game has two Data folders: when --data is the one in Documents, the second one is the game's own.
+    (string?, string)? SecondFolder()
     {
-        if (DataFolder.InDocuments(dir) is not string documents) return null;
-        // The path holds the Windows user name, and nobody typed it, so the warning about a master in neither folder
+        bool isDocuments = DataFolder.IsDocuments(dir);
+        string? second = isDocuments ? DataFolder.Find() : DataFolder.InDocuments(dir);
+        if (second != null && OutPath.Same(second, dir)) second = null;   // STARFIELD_DATA can name the one in Documents
+        if (second == null && !isDocuments) return null;
+        // The path can hold the Windows user name, and nobody typed it, so the warning about a master in neither folder
         // names the folder without it, and so does the log with --redact.
-        const string Name = @"Documents\My Games\Starfield\Data";
-        Log($"masters that aren't there are looked for in {(redact ? Name : documents)}");
-        return (documents, Name);
+        string name = isDocuments ? "the game's own Data folder" : @"Documents\My Games\Starfield\Data";
+        Log(second == null ? $"masters that aren't there: {name} wasn't found"
+                           : $"masters that aren't there are looked for in {(redact ? name : second)}");
+        return (second, name);
     }
     var game = new GameData(dir, Opt(a, "--lang") ?? "en") { Log = Log, FindMastersDir = SecondFolder };
     // Printed with the other warnings at the end, and counted in the exit code like them.
