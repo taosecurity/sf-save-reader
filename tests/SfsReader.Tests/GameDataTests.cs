@@ -202,9 +202,11 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         {
             var gd = new GameData(dir, mastersDir: second);
             Assert.Equal("(no name)  [ChildThing]", gd.Describe(Ref("Child.esm", 0x900)));
-            Assert.Equal(2, gd.Warnings.Count);
-            Assert.StartsWith($"{second}: can't list the folder (", gd.Warnings[0]);
-            Assert.Equal("Child.esm: master NotThere.esm isn't in the Data folder; counted as a full plugin", gd.Warnings[1]);
+            // On Linux root (as in a container) can list any folder, so only the second warning is left.
+            bool listed = !OperatingSystem.IsWindows() && Environment.IsPrivilegedProcess;
+            Assert.Equal(listed ? 1 : 2, gd.Warnings.Count);
+            if (!listed) Assert.StartsWith($"{second}: can't list the folder (", gd.Warnings[0]);
+            Assert.Equal("Child.esm: master NotThere.esm isn't in the Data folder; counted as a full plugin", gd.Warnings[^1]);
         }
         finally
         {
