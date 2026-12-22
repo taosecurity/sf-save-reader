@@ -24,6 +24,14 @@ public class QuestCompareTests(Xunit.Abstractions.ITestOutputHelper output)
         finally { File.Delete(pa); File.Delete(pb); }
     }
 
+    /// <summary>compare with the saves in two groups.</summary>
+    (int Code, string Out, string Err) CompareGroups(FakeSave[] good, FakeSave[] bad, params string[] options)
+    {
+        string[] g = [.. good.Select(s => ToolRunner.WriteSfs(s.Build()))], b = [.. bad.Select(s => ToolRunner.WriteSfs(s.Build()))];
+        try { return ToolRunner.Run(output, ["compare", "--good", .. g, "--bad", .. b, .. options]); }
+        finally { foreach (string f in g.Concat(b)) File.Delete(f); }
+    }
+
     static string Lines(params string[] lines) => string.Join("\n", lines);
     static string Unix(string text) => text.Replace("\r\n", "\n");
 
@@ -132,6 +140,85 @@ public class QuestCompareTests(Xunit.Abstractions.ITestOutputHelper output)
         (_, text, _) = Compare(Save(Running(0x101, 10)), Save(Running(0x101, 20)), "--quests", "--redact");
         Assert.DoesNotContain("Header fields that differ:", text);
         Assert.StartsWith(Lines("A  (redacted)", "B  (redacted)", ""), Unix(text));
+    }
+
+    static byte[] Finished(uint id, ushort stage) => Quest(1, id, Flags | Stages, new Writer().U32(2).Vsval(1).U16(stage).U8(1));
+    static byte[] WithObjective(uint id, uint state) =>
+        Quest(1, id, Flags | Objectives, new Writer().U32(1).Vsval(1).U32(5).U32(state).U32(0));
+
+    [Fact]
+    public void Good_and_bad_list_what_every_save_of_one_group_has_and_none_of_the_other()
+    {
+        FakeSave[] good =
+        [
+            Save(Running(0x101, 10), Running(0x103, 10), Running(0x104, 10), Finished(0x105, 200), WithObjective(0x106, 1)),
+            Save(Running(0x101, 10), Running(0x104, 10), Finished(0x105, 200), WithObjective(0x106, 1)),
+        ];
+        FakeSave[] bad =
+        [
+            Save(Running(0x101, 10), Running(0x102, 20), Running(0x103, 10), Finished(0x105, 100), WithObjective(0x106, 3), Running(0x107, 5)),
+            Save(Running(0x101, 10), Running(0x102, 30), Running(0x103, 10), Finished(0x105, 100), WithObjective(0x106, 3)),
+        ];
+        var (code, text, err) = CompareGroups(good, bad, "--quests", "--redact");
+        Assert.Equal(0, code);
+        // Not listed: 101 (the same in all), 103 (in one good save too) and 107 (in one bad save only).
+        // 102 runs in both bad saves, but at different stages, so no stage is listed.
+        Assert.StartsWith(Lines(
+            "Good 1  (redacted)",
+            "Good 2  (redacted)",
+            "Bad 1  (redacted)",
+            "Bad 2  (redacted)",
+            "",
+            "Quests running in every bad save and no good one: 1",
+            "  00000102 Starfield.esm:102",
+            "    every bad save, no good one: running",
+            "",
+            "Quests running in every good save and no bad one: 1",
+            "  00000104 Starfield.esm:104",
+            "    every good save, no bad one: running; stages done 10",
+            "",
+            "Other quests with state that every save of one group has and none of the other: 2",
+            "  00000105 Starfield.esm:105",
+            "    every bad save, no good one: stages done 100",
+            "    every good save, no bad one: stages done 200",
+            "  00000106 Starfield.esm:106",
+            "    every bad save, no good one: objectives 5=3",
+            "    every good save, no bad one: objectives 5=1",
+            "",
+            "Note: objectives are shown as index=state"), Unix(text));
+        Assert.Contains("2 good and 2 bad saves: 4 quests tell them apart, 0 records not decoded", err);
+    }
+
+    [Fact]
+    public void Good_and_bad_leave_out_a_quest_that_does_not_decode_in_one_save()
+    {
+        var damaged = Save(Quest(1, 0x101, Flags, new Writer().U32(1).U8(0)));   // a byte left over
+        var (code, text, err) = CompareGroups([Save()], [Save(Running(0x101, 10)), damaged], "--quests");
+        Assert.Equal(1, code);
+        Assert.DoesNotContain("Starfield.esm:101", text);
+        Assert.Contains("not decoded, so not compared: Bad 2: quest 00000101 Starfield.esm:101", err);
+    }
+
+    [Fact]
+    public void Good_and_bad_usage_errors_say_what_is_missing()
+    {
+        void Refused(string expected, params string[] args)
+        {
+            var (code, text, err) = ToolRunner.Run(output, ["compare", .. args]);
+            Assert.Equal(2, code);
+            Assert.Equal("", text);
+            Assert.Contains(expected, err);
+            Assert.Contains("fix: every save goes after --good or --bad;", err);
+        }
+        Refused("--good and --bad each need one or more saves", "--good", "a.sfs", "--quests");
+        Refused("--good and --bad each need one or more saves", "--good", "--bad", "a.sfs", "--quests");
+        Refused("--good and --bad go with --quests", "--good", "a.sfs", "--bad", "b.sfs");
+        Refused("unexpected argument 'c.sfs'", "c.sfs", "--good", "a.sfs", "--bad", "b.sfs", "--quests");
+        Refused("b.sfs is in both --good and --bad", "--good", "a.sfs", "b.sfs", "--bad", "b.sfs", "--quests");
+
+        var (code, _, err) = ToolRunner.Run(output, "quests", "a.sfs", "--good", "b.sfs");
+        Assert.Equal(2, code);
+        Assert.Contains("unknown option --good for 'quests'", err);
     }
 
     [Fact]

@@ -11,7 +11,23 @@ public sealed record QuestDifference(FormRef Form, QuestState? A, QuestState? B)
     public bool ObjectivesDiffer => !QuestCompare.Objectives(A).SequenceEqual(QuestCompare.Objectives(B));
 }
 
-/// <summary>Compares the quest state of two saves (compare --quests).</summary>
+/// <summary>Quest state that every save of one group has and no save of the other.</summary>
+public sealed record QuestTraits(bool Running, bool Completed, IReadOnlyList<ushort> Stages, IReadOnlyList<(uint Index, uint State)> Objectives)
+{
+    public bool Any => Running || Completed || Stages.Count > 0 || Objectives.Count > 0;
+
+    public override string ToString() => string.Join("; ", new[]
+    {
+        Running ? "running" : "", Completed ? "completed" : "",
+        Stages.Count > 0 ? $"stages done {string.Join(" ", Stages)}" : "",
+        Objectives.Count > 0 ? $"objectives {string.Join(" ", Objectives.Select(o => $"{o.Index}={o.State}"))}" : "",
+    }.Where(s => s.Length > 0));
+}
+
+/// <summary>A quest that tells the good saves from the bad ones.</summary>
+public sealed record QuestSplit(FormRef Form, QuestTraits BadOnly, QuestTraits GoodOnly);
+
+/// <summary>Compares the quest state of two saves, or of good and bad saves (compare --quests).</summary>
 public static class QuestCompare
 {
     /// <summary>One save's quests by plugin and object ID, never by raw FormID: a save numbers its forms by its own
@@ -51,6 +67,33 @@ public static class QuestCompare
         return list;
     }
 
+    /// <summary>The quests with state that every bad save has and no good one, or the other way round. As in
+    /// <see cref="Between"/>, a quest that didn't decode in one of the saves is left out, and no record counts as not
+    /// running with nothing done. The form is the first save's that has a record, the bad saves first.</summary>
+    public static List<QuestSplit> Split(IReadOnlyList<SaveQuests> good, IReadOnlyList<SaveQuests> bad)
+    {
+        var list = new List<QuestSplit>();
+        foreach (var key in bad.Concat(good).SelectMany(s => s.ByKey.Keys).Distinct().Order())
+        {
+            var records = bad.Concat(good).Where(s => s.ByKey.ContainsKey(key)).Select(s => s.ByKey[key]).ToList();
+            if (records.Any(r => r.State is null)) continue;
+            var inBad = bad.Select(s => s.ByKey.GetValueOrDefault(key).State).ToList();
+            var inGood = good.Select(s => s.ByKey.GetValueOrDefault(key).State).ToList();
+            var split = new QuestSplit(records[0].Form, Only(inBad, inGood), Only(inGood, inBad));
+            if (split.BadOnly.Any || split.GoodOnly.Any) list.Add(split);
+        }
+        return list;
+    }
+
+    /// <summary>What every state in <paramref name="these"/> has and none in <paramref name="those"/>.</summary>
+    static QuestTraits Only(List<QuestState?> these, List<QuestState?> those)
+    {
+        bool Flag(Func<QuestState?, bool> has) => these.All(has) && !those.Any(has);
+        List<T> Items<T>(Func<QuestState?, IEnumerable<T>> of) =>
+            these.Select(of).Aggregate((x, y) => x.Intersect(y)).Except(those.SelectMany(of)).ToList();
+        return new QuestTraits(Flag(q => q?.Enabled ?? false), Flag(q => q?.Completed ?? false), Items(Done), Items(Objectives));
+    }
+
     static bool Same(QuestState? a, QuestState? b) =>
         (a?.Status ?? "stopped") == (b?.Status ?? "stopped") && (a?.Completed ?? false) == (b?.Completed ?? false)
         && Done(a).SequenceEqual(Done(b)) && Objectives(a).SequenceEqual(Objectives(b));
@@ -61,6 +104,31 @@ public static class QuestCompare
     internal static IEnumerable<(uint Index, uint State)> Objectives(QuestState? q) =>
         (q?.Objectives ?? []).Where(o => o.State != 0).Select(o => (o.Index, o.State)).Order();
 
+    const string ObjectiveNote = "Note: objectives are shown as index=state: 1 shown, 2 completed, 3 completed and shown, 4 failed, 5 failed and shown.";
+
+    /// <param name="name">The quest's name, or an empty text.</param>
+    public static void Print(IReadOnlyList<QuestSplit> rows, Func<FormRef, string> name)
+    {
+        Group("Quests running in every bad save and no good one", rows.Where(r => r.BadOnly.Running));
+        Group("Quests running in every good save and no bad one", rows.Where(r => r.GoodOnly.Running));
+        Group("Other quests with state that every save of one group has and none of the other",
+              rows.Where(r => !r.BadOnly.Running && !r.GoodOnly.Running));
+        if (rows.Any(r => r.BadOnly.Objectives.Count + r.GoodOnly.Objectives.Count > 0)) Console.WriteLine(ObjectiveNote);
+
+        void Group(string title, IEnumerable<QuestSplit> group)
+        {
+            var list = group.ToList();
+            Console.WriteLine($"{title}: {list.Count:N0}");
+            foreach (var r in list)
+            {
+                Console.WriteLine($"  {r.Form}{(name(r.Form) is { Length: > 0 } n ? "  " + n : "")}");
+                if (r.BadOnly.Any) Console.WriteLine($"    every bad save, no good one: {r.BadOnly}");
+                if (r.GoodOnly.Any) Console.WriteLine($"    every good save, no bad one: {r.GoodOnly}");
+            }
+            Console.WriteLine();
+        }
+    }
+
     /// <param name="name">The quest's name, or an empty text.</param>
     public static void Print(IReadOnlyList<QuestDifference> rows, SaveGame a, SaveGame b, Func<FormRef, string> name)
     {
@@ -68,8 +136,7 @@ public static class QuestCompare
         Group("Quests running in B only", rows.Where(r => !r.RunningInA && r.RunningInB));
         Group("Quests running in both that differ", rows.Where(r => r.RunningInA && r.RunningInB));
         Group("Quests running in neither that differ", rows.Where(r => !r.RunningInA && !r.RunningInB));
-        if (rows.Any(r => r.ObjectivesDiffer))
-            Console.WriteLine("Note: objectives are shown as index=state: 1 shown, 2 completed, 3 completed and shown, 4 failed, 5 failed and shown.");
+        if (rows.Any(r => r.ObjectivesDiffer)) Console.WriteLine(ObjectiveNote);
 
         void Group(string title, IEnumerable<QuestDifference> group)
         {

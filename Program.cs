@@ -45,6 +45,9 @@ const string Usage = """
                                         header fields, plugins and sections that differ between two saves;
                                         with --quests, the quests that differ instead: running in one save only,
                                         or with other stages done or other objectives
+      compare --good <saves> --bad <saves> --quests [--data [DIR]] [--lang en]
+                                        several saves in two groups (one or more .sfs files in each): the quest state
+                                        that every bad save has and no good one, and the other way round
       extract <file.sfs> <out.bin>      write the decompressed save data to a NEW file (never overwrites)
 
     options for every command:
@@ -162,7 +165,7 @@ if (args.Length < 2)
 if (CheckOptions(args, redact) is string usageError)
 {
     Console.Error.WriteLine($"error: {Scrub(usageError)}");
-    Console.Error.WriteLine($"fix: the save file comes right after the command, then the options; `sf-save-reader --help` lists each command's options");
+    Console.Error.WriteLine($"fix: {(IsCompare(args[0]) && Grouped(args) ? "every save goes after --good or --bad" : "the save file comes right after the command, then the options")}; `sf-save-reader --help` lists each command's options");
     Log($"usage error: {Scrub(usageError)}");
     return 2;
 }
@@ -571,6 +574,8 @@ int Run()
             PrintWalk(FileName(args[1]), g, body);
             return g.Warnings.Count + body.Warnings.Count == 0 ? 0 : 1;
         }
+        case "compare" when Grouped(args):
+            return CompareGroups(SaveGroup(args, "--good"), SaveGroup(args, "--bad"));
         case "compare" when args.Length >= 3:
         {
             var (ca, a) = Load(args[1]);
@@ -691,6 +696,35 @@ int CompareQuests(SfsContainer ca, SaveGame a, SfsContainer cb, SaveGame b)
     return failed + warnings.Count > 0 ? 1 : 0;
 }
 
+int CompareGroups(List<string> good, List<string> bad)
+{
+    var warnings = new List<string>();
+    int failed = 0;
+    // One save at a time: only its quest states are kept, not its unpacked data.
+    List<QuestCompare.SaveQuests> ReadAll(List<string> paths, string group) => paths.Select((path, i) =>
+    {
+        var (c, g) = Load(path);
+        var body = ParseBody(c, g);
+        var quests = QuestCompare.SaveQuests.Read(c.Inner, body);
+        Console.WriteLine($"{group} {i + 1}  {FileName(path)}");
+        foreach (var e in quests.Errors) Console.Error.WriteLine($"not decoded, so not compared: {group} {i + 1}: {e}");
+        failed += quests.Errors.Count;
+        warnings.AddRange(g.Warnings.Concat(body.Warnings).Select(w => $"{group} {i + 1}: {w}"));
+        return quests;
+    }).ToList();
+    var rows = QuestCompare.Split(ReadAll(good, "Good"), ReadAll(bad, "Bad"));
+    var game = Game(args);
+    var notes = LoadQuestNames(rows.Select(r => r.Form).ToList(), game);
+    Console.WriteLine();
+    QuestCompare.Print(rows, f => game?.Describe(f) ?? "");
+    string result = $"{good.Count} good and {bad.Count} bad saves: {rows.Count} quests tell them apart, {failed} records not decoded";
+    Console.Error.WriteLine(result);
+    Log($"compare --quests: {result}");
+    warnings.AddRange((game?.Warnings ?? []).Concat(notes));
+    foreach (var w in warnings) Console.Error.WriteLine($"warning: {w}");
+    return failed + warnings.Count > 0 ? 1 : 0;
+}
+
 string FileName(string path) => redact ? "(redacted)" : Path.GetFileName(path);
 
 string Fix(Exception e)
@@ -764,6 +798,15 @@ static List<string> LoadQuestNames(List<FormRef> quests, GameData? game)
     return notes;
 }
 
+static bool IsCompare(string command) => command.Equals("compare", StringComparison.OrdinalIgnoreCase);
+
+/// <summary>Whether compare gets its saves in two groups (--good, --bad) instead of as two files.</summary>
+static bool Grouped(string[] a) => a.Contains("--good") || a.Contains("--bad");
+
+/// <summary>The saves after --good or --bad, up to the next option.</summary>
+static List<string> SaveGroup(string[] a, string name) =>
+    a.SelectMany((s, i) => s == name ? a.Skip(i + 1).TakeWhile(x => !x.StartsWith("--")) : []).ToList();
+
 static string? Opt(string[] a, string name)
 {
     int i = Array.IndexOf(a, name);
@@ -812,7 +855,19 @@ static string? CheckOptions(string[] a, bool redact)
     string cmd = a[0].ToLowerInvariant();
     var spec = CommandSpec(cmd);
     if (spec.files == 0) return null;
-    if (a[1].StartsWith("--")) return $"{a[1]} comes before the save file: sf-save-reader {cmd} <file.sfs> [options]";
+    bool grouped = cmd == "compare" && Grouped(a);
+    if (grouped)
+    {
+        const string usage = "sf-save-reader compare --good <saves> --bad <saves> --quests";
+        List<string> good = SaveGroup(a, "--good"), bad = SaveGroup(a, "--bad");
+        if (good.Count == 0 || bad.Count == 0) return $"--good and --bad each need one or more saves: {usage}";
+        if (!a.Contains("--quests")) return $"--good and --bad go with --quests: {usage}";
+        // One save in both groups (a wildcard that matched too much) would leave nothing to find.
+        if (good.Select(Path.GetFullPath).Intersect(bad.Select(Path.GetFullPath), StringComparer.OrdinalIgnoreCase).FirstOrDefault() is string both)
+            return $"{(redact ? "(save)" : both)} is in both --good and --bad";
+        spec.files = 0;   // every save belongs to a group
+    }
+    else if (a[1].StartsWith("--")) return $"{a[1]} comes before the save file: sf-save-reader {cmd} <file.sfs> [options]";
     // compare and extract read their two files from the first two places, so an option may not come between them.
     if (spec.files == 2 && (a.Length < 3 || a[2].StartsWith("--")))
         return $"'{cmd}' needs its two files right after the command: sf-save-reader {cmd} " +
@@ -832,6 +887,11 @@ static string? CheckOptions(string[] a, bool redact)
             continue;
         }
         if (spec.flags.Contains(s)) continue;
+        if (grouped && s is "--good" or "--bad")
+        {
+            while (i + 1 < a.Length && !a[i + 1].StartsWith("--")) i++;
+            continue;
+        }
         if (!spec.values.Contains(s)) return $"unknown option {s} for '{cmd}'";
         if (i + 1 >= a.Length || a[i + 1].StartsWith("--")) return $"{s} needs a value";
         string v = a[++i];
