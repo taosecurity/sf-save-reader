@@ -142,20 +142,21 @@ string Scrub(string text)
     }
     return text;
 }
-// The command line hides more: any argument that isn't the command, an option or an option's value may be a save
-// name, also a mistyped one that names no file.
-Log($"command: {string.Join(" ", args.Select((a, i) =>
-    redact && (IsFileArg(a, i) || i > 0 && !a.StartsWith("--") && args[i - 1] != "--data" && !TakesValue(args[i - 1])) ? "(save)" : a))}");
+// The command line hides more: any argument that isn't a command, an option or an option's value may be a save
+// name, also a mistyped one that names no file, or one in the command's place.
+string first = args.Length == 0 ? "" : redact && !IsCommand(args[0]) && !args[0].StartsWith("--") ? "(save)" : args[0];
+Log($"command: {string.Join(" ", args.Select((a, i) => i == 0 ? first :
+    redact && (IsFileArg(a, i) || !a.StartsWith("--") && args[i - 1] != "--data" && !TakesValue(args[i - 1])) ? "(save)" : a))}");
 
 if (args.Length < 2)
 {
-    Console.Error.WriteLine($"error: {(args.Length == 0 ? "no command" : $"'{args[0]}' needs a save file")}");
+    Console.Error.WriteLine($"error: {(args.Length == 0 ? "no command" : $"'{first}' needs a save file")}");
     rawErr.WriteLine($"\n{Usage}");
     return 2;
 }
 
 // A mistyped option is a usage error, never ignored (`--no-record` would otherwise write the whole JSON).
-if (CheckOptions(args) is string usageError)
+if (CheckOptions(args, redact) is string usageError)
 {
     Console.Error.WriteLine($"error: {Scrub(usageError)}");
     Console.Error.WriteLine($"fix: the save file comes right after the command, then the options; `sf-save-reader --help` lists each command's options");
@@ -616,7 +617,7 @@ int Run()
             return 0;
         }
         default:
-            Console.Error.WriteLine($"error: unknown command or missing argument: {args[0]}");
+            Console.Error.WriteLine($"error: unknown command or missing argument: {first}");
             rawErr.WriteLine($"\n{Usage}");
             return 2;
     }
@@ -750,23 +751,28 @@ static List<string> NotListed(SaveGame g, string? plugin) =>
     plugin == null || g.Plugins.Any(p => p.Name.Equals(plugin, StringComparison.OrdinalIgnoreCase)) ? []
         : [$"{plugin} isn't in the save's plugin list, so no record matches; `dump` lists the save's plugins"];
 
+/// <summary>How many files a command takes, and its options without and with a value. No files: not a command.</summary>
+static (int files, string[] flags, string[] values) CommandSpec(string cmd) => cmd switch
+{
+    "dump" => (1, ["--json", "--no-records"], []),
+    "walk" => (1, [], []),
+    "records" => (1, ["--json"], ["--type", "--plugin", "--limit", "--lang"]),
+    "quests" => (1, ["--json", "--details"], ["--lang", "--filter"]),
+    "positions" => (1, ["--json", "--placed"], ["--plugin", "--filter", "--limit", "--lang"]),
+    "size" => (1, ["--json"], ["--top"]),
+    "ships" or "outposts" => (1, ["--json"], ["--lang"]),
+    "compare" or "extract" => (2, [], []),
+    _ => (0, [], []),
+};
+
+static bool IsCommand(string a) => CommandSpec(a.ToLowerInvariant()).files > 0;
+
 /// <summary>The usage error in a command's arguments (the options for every command already taken out), or null.
 /// An unknown command is left to Run(), which says so.</summary>
-static string? CheckOptions(string[] a)
+static string? CheckOptions(string[] a, bool redact)
 {
     string cmd = a[0].ToLowerInvariant();
-    (int files, string[] flags, string[] values) spec = cmd switch
-    {
-        "dump" => (1, ["--json", "--no-records"], []),
-        "walk" => (1, [], []),
-        "records" => (1, ["--json"], ["--type", "--plugin", "--limit", "--lang"]),
-        "quests" => (1, ["--json", "--details"], ["--lang", "--filter"]),
-        "positions" => (1, ["--json", "--placed"], ["--plugin", "--filter", "--limit", "--lang"]),
-        "size" => (1, ["--json"], ["--top"]),
-        "ships" or "outposts" => (1, ["--json"], ["--lang"]),
-        "compare" or "extract" => (2, [], []),
-        _ => (0, [], []),
-    };
+    var spec = CommandSpec(cmd);
     if (spec.files == 0) return null;
     if (a[1].StartsWith("--")) return $"{a[1]} comes before the save file: sf-save-reader {cmd} <file.sfs> [options]";
     // compare and extract read their two files from the first two places, so an option may not come between them.
@@ -779,7 +785,7 @@ static string? CheckOptions(string[] a)
         string s = a[i];
         if (!s.StartsWith("--"))
         {
-            if (++files > spec.files) return $"unexpected argument '{s}' for '{cmd}'";
+            if (++files > spec.files) return $"unexpected argument '{(redact ? "(save)" : s)}' for '{cmd}'";
             continue;
         }
         if (s == "--data")   // an option for every command; its folder is optional (Game())

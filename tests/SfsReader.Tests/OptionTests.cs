@@ -76,6 +76,7 @@ public class OptionTests(Xunit.Abstractions.ITestOutputHelper output)
     [InlineData("dump", "Save1_Test-Pilot.sf")]
     [InlineData("dump", "--json", "Save1_Test-Pilot.sf")]
     [InlineData("compare", "Save1_Test-Pilot.sf", "Save2_Test-Pilot.sf")]
+    [InlineData("dump", "other.sfs", "Save1_Test-Pilot.sf")]        // one file too many
     public void With_redact_the_log_hides_a_mistyped_save_name(params string[] command)
     {
         string log = Path.Combine(Path.GetTempPath(), $"sfsreader-test-{Guid.NewGuid():N}.log");
@@ -87,6 +88,27 @@ public class OptionTests(Xunit.Abstractions.ITestOutputHelper output)
             Assert.Contains($"command: {command[0]} ", text);
             Assert.Contains("(save)", text);
             Assert.DoesNotContain("Test-Pilot", text + err);
+        }
+        finally { File.Delete(log); }
+    }
+
+    // The command forgotten: the save's name stands in its place.
+    [Theory]
+    [InlineData("Save1_Test-Pilot.sfs")]
+    [InlineData("Save1_Test-Pilot.sfs", "--json")]
+    [InlineData("Save1_Test-Pilot.sf", "Save2_Test-Pilot.sfs")]
+    public void With_redact_a_save_name_in_the_command_s_place_is_hidden(params string[] args)
+    {
+        string log = Path.Combine(Path.GetTempPath(), $"sfsreader-test-{Guid.NewGuid():N}.log");
+        try
+        {
+            var (code, _, err) = ToolRunner.Run(output, [.. args, "--redact", "--log", log]);
+            Assert.Equal(2, code);
+            string text = File.ReadAllText(log);
+            Assert.Contains("command: (save)", text);
+            Assert.Contains("(save)", err);
+            Assert.DoesNotContain("Test-Pilot", text + err);
+            Assert.Contains("Save1_Test-Pilot", ToolRunner.Run(output, args).Err);   // without --redact it is named
         }
         finally { File.Delete(log); }
     }
