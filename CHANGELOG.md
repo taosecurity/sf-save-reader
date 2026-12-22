@@ -2,6 +2,11 @@
 
 ## 0.5.0 (unreleased)
 
+### What's new
+
+- New command `ships` lists the ships the player owns, says which one is the home ship and which was the one before, and shows the template each ship was made from. With `--data` it names them. It also counts two scripted ship parts (armillaries and pressurized tanks) over the whole save. The output says what it can't tell: whether a ship was changed in the ship builder, and which ship a part belongs to. `--json` writes the same data.
+- FORMAT.md describes where a save keeps the player's ships, which object a created reference was made from, and the start of the script (Papyrus) data.
+
 ### Fixes
 
 - `records --limit 0` and `positions --limit 0` list everything, as leaving `--limit` out does. Before, they printed nothing and gave no message.

@@ -234,9 +234,11 @@ public sealed class GameData(string dataDir, string language = "en")
     /// "(no name)  [EditorID]" when it has no name; empty when the form isn't found or has neither.
     /// A placed reference takes a missing name or editor ID from its base object, and when both have an editor ID
     /// it shows "[RefEditorID -> BaseEditorID]". (Keep this text stable: report tools built on the reader compare it.)</summary>
-    public string Describe(FormRef f)
+    public string Describe(FormRef f) => Describe(Get(f));
+
+    /// <summary>The same text for a record already found (empty for null).</summary>
+    public string Describe(PluginRecord? r)
     {
-        var r = Get(f);
         if (r == null) return "";
         string name = r.Name, edid = r.EditorId;
         if (r.BasePlugin.Length > 0 && Get(r.BasePlugin, r.BaseLocalId) is { } b)

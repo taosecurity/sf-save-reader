@@ -305,6 +305,34 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         finally { File.Delete(path); }
     }
 
+    [Fact]
+    public void Ships_with_data_names_the_placed_ship_and_every_template()
+    {
+        Plugin("Starfield.esm", 0x1, [],
+            Group("GBFM", Record("GBFM", 0x00000900, Sub("EDID", Z("MadeUpShipA"))), Record("GBFM", 0x00000902, Sub("EDID", Z("MadeUpShipB"))),
+                          Record("GBFM", 0x00000905, [.. Sub("EDID", Z("MadeUpShipC")), .. Sub("FULL", Z("Made-Up Hauler"))])),
+            Group("CELL", Record("REFR", 0x00000901, [.. Sub("EDID", Z("MadeUpShipRef")), .. Sub("NAME", U32(0x00000905))])));
+        string path = ToolRunner.WriteSfs(ShipTests.Save().Build());
+        try
+        {
+            var (code, text, err) = ToolRunner.Run(output, "ships", path, "--data", dir);
+            Assert.Equal(0, code);
+            Assert.Equal("", err);
+            text = text.Replace("\r", "");
+            Assert.Contains("  00000901 Starfield.esm:901  [MadeUpShipRef]\n    made from Starfield.esm:905  Made-Up Hauler  [MadeUpShipC]\n", text);
+            Assert.Contains("  FF000812 (created)  (home ship)\n    made from Starfield.esm:900  (no name)  [MadeUpShipA]\n", text);
+            Assert.Contains("  FF000813 (created)\n    made from a template the save doesn't name\n", text);
+
+            // A Data folder without the plugin: no names, and a warning for the plugin.
+            string empty = Directory.CreateDirectory(Path.Combine(dir, "Empty")).FullName;
+            (code, text, err) = ToolRunner.Run(output, "ships", path, "--data", empty);
+            Assert.Equal(1, code);
+            Assert.Contains("made from a template that wasn't found in the Data folder", text);
+            Assert.Contains("aren't in " + empty, err);
+        }
+        finally { File.Delete(path); }
+    }
+
     /// <summary>A made-up save with one type-0 record and one quest record (running, stage 10).</summary>
     static string RecordAndQuestSave()
     {

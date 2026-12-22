@@ -25,6 +25,9 @@ sealed class FakeSave
     /// <summary>The procedural instance table's FormID runs (first FormID, length) when <see cref="Tables"/> is set.</summary>
     public List<(uint First, uint Count)> ProceduralRuns = [(0xFF000800, 2), (0xFF000A00, 1)];
 
+    /// <summary>The script data (global data type 1001) to write instead of the 20 zero bytes in <see cref="Entries"/>.</summary>
+    public byte[]? ScriptData;
+
     /// <summary>The made-up global data entries: (table 1, 2 or 3, the entry's bytes). Types 0 and 2 get their
     /// file positions filled in when the tail is written.</summary>
     static readonly (int Table, byte[] Bytes)[] Entries =
@@ -69,9 +72,10 @@ sealed class FakeSave
         void Table(int n)
         {
             if (!Tables) return;
-            foreach (var (t, bytes) in Entries.Where(e => e.Table == n))
+            foreach (var (t, made) in Entries.Where(e => e.Table == n))
             {
-                uint type = BitConverter.ToUInt32(bytes, 0);
+                uint type = BitConverter.ToUInt32(made, 0);
+                var bytes = type == 1001 && ScriptData is { } s ? new Writer().U32(1001).U32((uint)s.Length).Bytes(s).ToArray() : made;
                 if (type == 0) stringSlot = w.Length + 4;
                 if (type == 2) procSlot = w.Length + 4;
                 w.Bytes(bytes);

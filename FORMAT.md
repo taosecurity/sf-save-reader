@@ -155,6 +155,21 @@ The loader reads the same entries `[code 0x141824020]` and follows the positions
 
 `[file]`: in three of our saves (12 MB, 38 MB and 116 MB unpacked), walking each table with these rules reads exactly the slot's entry count and ends exactly where the next section starts. The two biggest entries are type 5 (0.7 MB, 8.0 MB and 4.5 MB) and type 1001 (1.6 MB, 5.4 MB and 10.0 MB). Every other entry stays under 1 MB.
 
+### The script (Papyrus) data
+
+The data of the type 1001 entry starts with the parts below. Every name is a u32 index into the entry's own string table, not into the save's.
+
+| Part | Layout |
+|---|---|
+| version | u16, 10 in every save we've read |
+| string table | u32 count, then for each string a u16 length and that many bytes |
+| type table | u32 script type count, u32 struct type count. For each script type: name, parent name, u32 variable count and that many (name, type name) pairs, u32 guard count and that many names. For each struct type: name, u32 member count and that many (name, type name) pairs |
+| object table | u32 count, then for each script object: u64 object ID, script type name, the form it is attached to (u16 kind, u16, a 3-byte refid) and a u8. An object whose kind is 3 has one more byte |
+
+The rest of the entry (the objects' variables and what follows) isn't described here.
+
+`[file]`: checked on five of our own save-version-153 saves from four characters: each script object's type is a string of the table.
+
 ## VSVAL: variable-size count
 
 Counts in the change forms and the type directory are stored as a VSVAL.
@@ -309,6 +324,22 @@ Status rules from the Papyrus functions: enabled + pending = starting; enabled =
 `[file]`: on all 13 PC saves, 798 of 798 quest records decode with the data bytes and the reference list both used up exactly. In those saves every quest record has the change-flags field. `[in game]`: confirmed on 2026-11-10 by a controlled pair of saves (one faction questline finished in game; all 14 of its quests read as done at stage 10000, matching the game's script log).
 
 **Created aliases** (corrected 2026-12-10). This file first said 3 more references for an alias whose "created" flag is set. None of our own saves has such an alias, so that count was never checked on a save. The first one seen was in an outside PC save (game 1.16.244, about 230 mods): one quest record with change flags 0x9C000002, 2,800 references and 15,012 data bytes, where the alias list holds a single created alias. `[file]`: with 3 more references the blocks use every data byte but only 2,799 of the 2,800 references, and the quest's story event (a change-location event, value kinds 0, 2, 2, 3) reads as (created reference, created reference, none). With 4 more references every byte and every reference is used, and the event reads as (actor, none, location), the same shape as all 991 other change-location events in that save and in 11 of our own save-version-153 saves. Across those 12 saves (7,264 quest records), this is the only record with a created alias. What the 4 references mean isn't identified.
+
+### The player's ships
+
+The quest `SQ_PlayerShip` (Starfield.esm, form 000174A2) keeps the player's ships in its aliases. Added 2026-12-21 from our own saves and the game's own plugins only; no engine code was read for it.
+
+In the alias list, an alias that holds several forms has one entry for each form, with the same alias ID in each. Three aliases name ships:
+
+| Alias ID | Name in the plugin | Holds |
+|---|---|---|
+| 16 | `HomeShip` | the home ship |
+| 18 | `PlayerShips` | every ship the player owns, one entry each |
+| 19 | `PreviousHomeShip` | the home ship before that one |
+
+Each entry is the ship's reference: one that a plugin placed (the Frontier is Starfield.esm 0003F7E8), or one created during play. The template a created ship was made from is its base object (see "The base object of a created reference"); for a placed ship it is in the plugin. Ship templates are GBFM records. A ship changed in the ship builder isn't marked in any field we know.
+
+`[file]`: in five of our own save-version-153 saves from four characters the quest's record decodes exactly and alias 18 holds 11, 5, 4, 3 and 1 ships. The home ship is among them in all five. In one save the previous home ship isn't, and its record names no template.
 
 ## Reference positions (save types 0 and 1, change flag 0x02000000)
 

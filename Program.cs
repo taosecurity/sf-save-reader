@@ -34,6 +34,9 @@ const string Usage = """
                                         what takes the space in the save: each section, and the change records by
                                         type and by plugin, split into changed forms and objects created during play
                                         (the N biggest rows of each list, default 10, 0 = all; the rest summed)
+      ships <file.sfs> [--data [DIR]] [--lang en] [--json]
+                                        the ships the player owns, the home ship, and the template each was made from
+                                        (named with --data); how many scripted ship parts the whole save holds
       compare <a.sfs> <b.sfs>           header fields, plugins and sections that differ between two saves
       extract <file.sfs> <out.bin>      write the decompressed save data to a NEW file (never overwrites)
 
@@ -46,7 +49,7 @@ const string Usage = """
                                         STARFIELD_DATA, the Steam libraries, then X:\XboxGames\Starfield\Content\Data
       --help, --version
 
-    Change records (walk, records, quests, positions, size, dump --json) are read for save version 153 (Starfield 1.16.244) only.
+    Change records (walk, records, quests, positions, size, ships, dump --json) are read for save version 153 (Starfield 1.16.244) only.
     """;
 
 // Names from a save or a plugin can hold control characters, line breaks or bidi marks: everything printed goes
@@ -252,7 +255,7 @@ int Run()
                     Console.WriteLine($"#{r.Index,-6} 0x{r.Offset:X8} type {r.FormType,-3} {r.Form,-48} change 0x{r.ChangeFlags:X8}" +
                                       $"{(r.HasChangeFlags ? "" : " (absent)")}  {r.References.Count} refs, {r.DataSize} bytes" +
                                       $"{(game?.Describe(r.Form) is { Length: > 0 } d ? "  " + d : "")}");
-            var notes = NotListed(g, plugin).Concat(MissingPlugins(list, game)).ToList();
+            var notes = NotListed(g, plugin).Concat(MissingPlugins(list.Select(r => r.Form), game)).ToList();
             foreach (var w in g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []).Concat(notes)) Console.Error.WriteLine($"warning: {w}");
             return g.Warnings.Count + body.Warnings.Count + (game?.Warnings.Count ?? 0) + notes.Count == 0 ? 0 : 1;
         }
@@ -409,7 +412,7 @@ int Run()
                     }));
             Console.Error.WriteLine($"{list.Count} position records: {decoded} decoded, {failed} not decoded, {shown} shown");
             Log($"positions: {list.Count} records, {decoded} decoded, {failed} not decoded, {shown} shown");
-            var notes = NotListed(g, plugin).Concat(MissingPlugins(toLoad, game)).ToList();   // the records that were loaded: the shown ones, or all with --filter
+            var notes = NotListed(g, plugin).Concat(MissingPlugins(toLoad.Select(r => r.Form), game)).ToList();   // the records that were loaded: the shown ones, or all with --filter
             foreach (var w in g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []).Concat(notes))
                 Console.Error.WriteLine($"warning: {w}");
             return failed > 0 || g.Warnings.Count + body.Warnings.Count + (game?.Warnings.Count ?? 0) + notes.Count > 0 ? 1 : 0;
@@ -441,6 +444,71 @@ int Run()
             else PrintSize(FileName(args[1]), report, top);
             foreach (var w in report.Warnings) Console.Error.WriteLine($"warning: {w}");
             return report.Warnings.Count == 0 ? 0 : 1;
+        }
+        case "ships":
+        {
+            var (c, g) = Load(args[1]);
+            var body = ParseBody(c, g);
+            var game = Game(args);
+            var notes = new List<string>();
+            // Each part that can't be read is a warning, and the other one is still shown.
+            IReadOnlyList<OwnedShip>? ships = null;
+            try { ships = OwnedShips.Read(c.Inner, body); }
+            catch (InvalidDataException e) { notes.Add($"the owned ships can't be read: {e.Message}"); }
+            IReadOnlyDictionary<string, int>? scripts = null;
+            try { scripts = PapyrusData.CountObjects(c.Inner, SaveTables.Read(c.Inner, g)!); }
+            catch (InvalidDataException e) { notes.Add($"the scripted ship parts can't be counted: {e.Message}"); }
+
+            game?.LoadMany((ships ?? []).SelectMany(s => s.Base is FormRef b ? new[] { s.Form, b } : [s.Form]));
+            // The template: from the save for a created ship, from the plugin for a ship the plugin placed.
+            var rows = (ships ?? []).Select(s =>
+            {
+                var placed = game?.Get(s.Form);
+                string plugin = s.Base?.Plugin ?? placed?.BasePlugin ?? "";
+                uint local = s.Base?.LocalId ?? placed?.BaseLocalId ?? 0;
+                return (Ship: s, Name: placed?.EditorId ?? "", Plugin: plugin, Local: local,
+                        BaseName: plugin.Length == 0 ? "" : game?.Describe(game.Get(plugin, local)) ?? "");
+            }).ToList();
+            var parts = new[] { ("ArmillaryScript", "armillaries (part of a ship's grav drive)"), ("TrapPressurizedTankScript", "pressurized tanks") }
+                .Select(p => (Script: p.Item1, What: p.Item2, Objects: scripts?.GetValueOrDefault(p.Item1))).ToList();
+            int owned = rows.Count(r => r.Ship.Owned);
+            Log($"ships: {(ships == null ? "not read" : $"{owned} owned, {rows.Count - owned} other")}, script types {scripts?.Count.ToString() ?? "not read"}");
+
+            if (args.Contains("--json"))
+                rawOut.WriteLine(JsonSerializer.Serialize(new
+                {
+                    schemaVersion = SchemaVersion, tool, file = FileName(args[1]),
+                    ships = ships == null ? null : rows.Select(r => new
+                    {
+                        form = r.Ship.Form.ToString(), formId = $"{r.Ship.Form.FormId:X8}", plugin = r.Ship.Form.Plugin,
+                        localId = $"{r.Ship.Form.LocalId:X}", editorId = r.Name, created = r.Ship.Form.IsCreated,
+                        owned = r.Ship.Owned, homeShip = r.Ship.Home, previousHomeShip = r.Ship.PreviousHome,
+                        template = r.Plugin.Length == 0 ? null : new { plugin = r.Plugin, localId = $"{r.Local:X}", name = r.BaseName },
+                    }),
+                    scriptedParts = scripts == null ? null : parts.Select(p => new { script = p.Script, objects = p.Objects }),
+                    notes = ShipNotes(),
+                }, new JsonSerializerOptions { WriteIndented = true }));
+            else
+            {
+                Console.WriteLine($"Owned ships     {(ships == null ? "not read (see the warning)" : owned.ToString("N0"))}");
+                foreach (var r in rows)
+                {
+                    string roles = string.Join(", ", new[] { r.Ship.Home ? "home ship" : "", r.Ship.PreviousHome ? "previous home ship" : "",
+                                                             r.Ship.Owned ? "" : "not in the list of owned ships" }.Where(x => x.Length > 0));
+                    Console.WriteLine($"  {r.Ship.Form}{(r.Name.Length > 0 ? $"  [{r.Name}]" : "")}{(roles.Length > 0 ? $"  ({roles})" : "")}");
+                    Console.WriteLine("    made from " + (r.Plugin.Length > 0 ? $"{r.Plugin}:{r.Local:X}{(r.BaseName.Length > 0 ? "  " + r.BaseName : "")}"
+                        : r.Ship.Form.IsCreated ? "a template the save doesn't name"
+                        : game == null ? "a template its plugin names (--data shows it)" : "a template that wasn't found in the Data folder"));
+                }
+                Console.WriteLine("Scripted ship parts in the whole save");
+                if (scripts == null) Console.WriteLine("  not read (see the warning)");
+                else foreach (var p in parts) Console.WriteLine($"  {p.Objects,9:N0}  {p.Script}: {p.What}");
+                foreach (var n in ShipNotes()) Console.WriteLine($"Note: {n}");
+            }
+            var warnings = g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []).Concat(notes)
+                .Concat(MissingPlugins(rows.SelectMany(r => r.Ship.Base is FormRef b ? new[] { r.Ship.Form, b } : [r.Ship.Form]), game)).ToList();
+            foreach (var w in warnings) Console.Error.WriteLine($"warning: {w}");
+            return warnings.Count == 0 ? 0 : 1;
         }
         case "walk":
         {
@@ -601,12 +669,12 @@ static string? Opt(string[] a, string name)
 }
 
 /// <summary>The note for records that belong to plugins missing from the Data folder (they get no names), or none.</summary>
-static List<string> MissingPlugins(IEnumerable<ChangeRecord> records, GameData? game)
+static List<string> MissingPlugins(IEnumerable<FormRef> forms, GameData? game)
 {
     if (game == null) return [];
     // A plugin name starting with '?' is an index the save's own plugin list doesn't have: not a plugin of the Data folder.
-    var missing = records.Where(r => !r.Form.IsNull && !r.Form.IsCreated && !r.Form.Plugin.StartsWith('?') && !game.HasPlugin(r.Form.Plugin))
-        .GroupBy(r => r.Form.Plugin, StringComparer.OrdinalIgnoreCase).OrderByDescending(x => x.Count()).ToList();
+    var missing = forms.Where(f => !f.IsNull && !f.IsCreated && !f.Plugin.StartsWith('?') && !game.HasPlugin(f.Plugin))
+        .GroupBy(f => f.Plugin, StringComparer.OrdinalIgnoreCase).OrderByDescending(x => x.Count()).ToList();
     return missing.Count == 0 ? [] :
         [$"{missing.Sum(x => x.Count())} record(s) belong to {missing.Count} plugin(s) that aren't in {game.DataDir}, " +
          "so they have no names (the mods were removed since the save?): " +
@@ -631,6 +699,7 @@ static string? CheckOptions(string[] a)
         "quests" => (1, ["--json", "--details"], ["--lang", "--filter"]),
         "positions" => (1, ["--json", "--placed"], ["--plugin", "--filter", "--limit", "--lang"]),
         "size" => (1, ["--json"], ["--top"]),
+        "ships" => (1, ["--json"], ["--lang"]),
         "compare" or "extract" => (2, [], []),
         _ => (0, [], []),
     };
@@ -680,6 +749,13 @@ static string AnglesText(float? x, float? y, float? z)
     static string One(float? r) => r is float a ? Positions.Degrees(a).ToString("F1") is "-0.0" ? "0.0" : Positions.Degrees(a).ToString("F1") : "-";
     return $"angles x {One(x)} y {One(y)} z {One(z)}";
 }
+
+/// <summary>What the output of ships can't say, printed with every run.</summary>
+static string[] ShipNotes() =>
+[
+    "no field is known that says whether a ship was changed in the ship builder. The template is what the ship was made from, not the parts it has now.",
+    "the part counts cover every place the save keeps these scripts for: other people's ships too, and some places that aren't ships. This reader can't tell which ship a part belongs to.",
+];
 
 static object RecordJson(ChangeRecord r) => new
 {

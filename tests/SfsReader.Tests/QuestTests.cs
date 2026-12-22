@@ -106,6 +106,7 @@ public class QuestTests
         var refs = Enumerable.Range(1, 9).Select(i => Ref((uint)i)).ToArray();
         var q = Decode(0x10000000, w, refs);
         Assert.Equal(refs, q.AliasForms);
+        Assert.Equal([new QuestAlias(0, refs[1]), new QuestAlias(1, refs[2])], q.Aliases!);
         Assert.Equal(10, q.ReferencesUsed);
     }
 

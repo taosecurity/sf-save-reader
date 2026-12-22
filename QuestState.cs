@@ -7,6 +7,9 @@ public readonly record struct QuestStage(ushort Index, bool Done);
 /// 4 failed, 5 failed and shown) and value.</summary>
 public readonly record struct QuestObjective(uint Index, uint State, uint Value);
 
+/// <summary>A quest alias in a quest record: the alias ID and the form it holds (no form when it is empty).</summary>
+public readonly record struct QuestAlias(uint Id, FormRef Form);
+
 /// <summary>
 /// The quest state held in the data of a save form type 8 (QUST) change record. Written from FORMAT.md,
 /// "Quest state", only: one block per change-flag bit that is set, in the order 0, 1, 2, 31, 29, 28, 27, 26, 25, 24;
@@ -27,6 +30,9 @@ public sealed class QuestState
     public IReadOnlyList<QuestObjective>? Objectives { get; private set; }
     /// <summary>Forms named in the alias block (change-flag bit 28), in order; empty when the block is absent.</summary>
     public IReadOnlyList<FormRef> AliasForms { get; private set; } = [];
+    /// <summary>The alias block's list of aliases, in order; an alias that holds several forms has one entry for each.
+    /// Null when the block is absent.</summary>
+    public IReadOnlyList<QuestAlias>? Aliases { get; private set; }
     /// <summary>Number of data bytes and references the decoder used (both equal the record's on success).</summary>
     public int BytesUsed { get; private set; }
     public int ReferencesUsed { get; private set; }
@@ -100,7 +106,7 @@ public sealed class QuestState
                         q.Objectives = list;
                         break;
                     }
-                    case 28: q.AliasForms = ReadAliases(ref cur, refs); break;
+                    case 28: q.ReadAliases(ref cur, refs); break;
                     case 27:
                     {
                         cur.U32();
@@ -135,18 +141,20 @@ public sealed class QuestState
         return q;
     }
 
-    static List<FormRef> ReadAliases(ref SaveBody.Cursor cur, RefList refs)
+    void ReadAliases(ref SaveBody.Cursor cur, RefList refs)
     {
         var forms = new List<FormRef>();
+        var aliases = new List<QuestAlias>();
         cur.U8(); // has instance
         ushort n1 = cur.U16();
         for (int i = 0; i < n1; i++) forms.Add(refs.Next("alias block"));
         uint n2 = cur.U32();
         for (uint i = 0; i < n2; i++)
         {
-            cur.U32(); // alias ID
+            uint id = cur.U32();
             bool created = cur.U8() != 0;
             forms.Add(refs.Next("alias block"));
+            aliases.Add(new QuestAlias(id, forms[^1]));
             if (created) for (int j = 0; j < 4; j++) forms.Add(refs.Next("alias block")); // 4, not 3: FORMAT.md
         }
         uint n3 = cur.U32();
@@ -167,7 +175,7 @@ public sealed class QuestState
                 }
             }
         }
-        return forms;
+        (AliasForms, Aliases) = (forms, aliases);
     }
 
     sealed class RefList(IReadOnlyList<FormRef> refs)
