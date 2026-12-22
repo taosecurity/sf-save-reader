@@ -200,7 +200,7 @@ catch (Exception e) when (e is IOException or InvalidDataException or Unauthoriz
     string where = redact && !aboutData ? Hidden(current) : current;
     Console.Error.WriteLine($"error: {where}: {Scrub(e.Message)}");
     Console.Error.WriteLine($"fix: {Fix(e)}");
-    Log($"error: {e.GetType().Name}: {Scrub(e.Message)}");
+    Log($"error: {where}: {e.GetType().Name}: {Scrub(e.Message)}");
     // One frame per line: the log writer escapes line breaks inside a line.
     foreach (string frame in Scrub(e.StackTrace ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
         Log(frame.TrimEnd('\r'));

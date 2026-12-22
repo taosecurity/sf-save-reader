@@ -323,6 +323,7 @@ public class QuestCompareTests(Xunit.Abstractions.ITestOutputHelper output)
                 var (code, _, err) = ToolRunner.Run(output, ["compare", .. saves, .. what, "--redact", "--log", log]);
                 Assert.Equal(3, code);
                 Assert.Contains($"error: {label} (save): ", err);
+                Assert.Contains($"error: {label} (save): InvalidDataException: ", File.ReadAllText(log));
                 foreach (string s in new[] { x, y, z, cut }) Assert.DoesNotContain(Path.GetFileNameWithoutExtension(s), err + File.ReadAllText(log));
                 (code, _, err) = ToolRunner.Run(output, ["compare", .. saves, .. what]);
                 Assert.Equal(3, code);

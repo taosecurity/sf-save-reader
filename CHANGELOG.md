@@ -5,7 +5,7 @@
 ### What's new
 
 - With `--data`, a plugin's master that isn't in the Data folder is now looked for in `Documents\My Games\Starfield\Data` too. A light or medium master that is only there is counted as what it is, so the plugin's own records get their names. Only that folder's list of file names and the header of the missing master are read. Plugins that are only there still give no names.
-- In a `compare` run with `--redact`, an error says which save it is about: `Good 2 (save)`.
+- In a `compare` run with `--redact`, an error says which save it is about: `Good 2 (save)`. The error line in the log now names the save too, for every command.
 - `compare` without `--quests` or `--plugin` now says on stderr that `--data` does nothing there.
 
 ### Example
