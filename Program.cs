@@ -218,6 +218,9 @@ finally
 
 int Run()
 {
+    // --data is accepted by every command; these show nothing from the game's plugins, so say so (compare has its own note).
+    if (args.Contains("--data") && args[0].ToLowerInvariant() is "dump" or "walk" or "size" or "extract")
+        Console.Error.WriteLine($"note: --data does nothing here: {args[0].ToLowerInvariant()} shows no names from the game's plugins");
     switch (args[0].ToLowerInvariant())
     {
         case "dump":

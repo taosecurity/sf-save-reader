@@ -252,6 +252,42 @@ public class OptionTests(Xunit.Abstractions.ITestOutputHelper output)
         finally { File.Delete(path); }
     }
 
+    [Theory]
+    [InlineData("dump")]
+    [InlineData("dump", "--json")]
+    [InlineData("walk")]
+    [InlineData("size")]
+    [InlineData("extract")]
+    public void A_command_that_shows_no_names_says_that_data_does_nothing(string command, string? option = null)
+    {
+        string note = $"note: --data does nothing here: {command} shows no names from the game's plugins";
+        string path = ToolRunner.WriteSfs(PositionTests.Save().Build());
+        var made = new List<string>();
+        string[] Args(params string[] data)
+        {
+            if (command != "extract") return option == null ? [command, path, .. data] : [command, path, option, .. data];
+            made.Add(Path.Combine(Path.GetTempPath(), $"sfsreader-test-{Guid.NewGuid():N}.bin"));
+            return [command, path, made[^1], .. data];
+        }
+        try
+        {
+            var (plainCode, plain, plainErr) = ToolRunner.Run(output, Args());
+            Assert.DoesNotContain("--data", plainErr);
+            foreach (string[] data in new[] { new[] { "--data" }, ["--data", Path.GetTempPath()] })
+            {
+                var (code, text, err) = ToolRunner.Run(output, Args(data));
+                Assert.Equal(plainCode, code);
+                if (command != "extract") Assert.Equal(plain, text);
+                Assert.Contains(note, err);
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+            foreach (string f in made) File.Delete(f);
+        }
+    }
+
     [Fact]
     public void Help_after_other_arguments_shows_the_help()
     {
