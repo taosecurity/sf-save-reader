@@ -140,6 +140,17 @@ public class OptionTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Contains(args[0], ToolRunner.Run(output, args).Err);
     }
 
+    [Theory]
+    [InlineData("qests")]
+    [InlineData("Save1.sfs")]   // a save and no command
+    public void An_unknown_command_without_a_file_is_called_one(string word)
+    {
+        var (code, _, err) = ToolRunner.Run(output, word);
+        Assert.Equal(2, code);
+        Assert.Contains($"error: unknown command: {word}", err);
+        Assert.Contains("error: 'quests' needs a save file", ToolRunner.Run(output, "quests").Err);
+    }
+
     // A save given as the --data folder by mistake: one that exists, one that doesn't, and one without the .sfs ending.
     [Theory]
     [InlineData(".sfs", true)]

@@ -163,7 +163,7 @@ Log($"command: {string.Join(" ", args.Select((a, i) => i == 0 ? first :
 
 if (args.Length < 2)
 {
-    Console.Error.WriteLine($"error: {(args.Length == 0 ? "no command" : firstHidden ? HiddenCommand : $"'{first}' needs a save file")}");
+    Console.Error.WriteLine($"error: {(args.Length == 0 ? "no command" : firstHidden ? HiddenCommand : IsCommand(first) ? $"'{first}' needs a save file" : $"unknown command: {first}")}");
     rawErr.WriteLine($"\n{Usage}");
     return 2;
 }
