@@ -347,6 +347,38 @@ public class OptionTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal("", text);
     }
 
+    // Before: every one of these got the line about where the files go, or no fix: line at all.
+    [Theory]
+    [InlineData("give each save once", "compare", "--good", "a.sfs", "a.sfs", "--bad", "b.sfs", "--quests")]
+    [InlineData("give each save once, after --good or after --bad", "compare", "--good", "a.sfs", "--bad", "a.sfs", "--quests")]
+    [InlineData("add --quests, or --plugin", "compare", "--good", "a.sfs", "--bad", "b.sfs")]
+    [InlineData("may have come out empty", "compare", "--good", "", "--bad", "b.sfs", "--quests")]
+    [InlineData("the plugin's name after --plugin", "records", "a.sfs", "--plugin", "")]
+    [InlineData("put the whole path in quotes", "walk", "a.sfs", "b.sfs")]
+    [InlineData("check the spelling of the option", "walk", "a.sfs", "--json")]
+    [InlineData("write the value right after --filter", "quests", "a.sfs", "--filter")]
+    [InlineData("for example --type 8", "records", "a.sfs", "--type", "x")]
+    [InlineData("for example --limit 100", "records", "a.sfs", "--limit", "-1")]
+    [InlineData("for example --top 20", "size", "a.sfs", "--top", "x")]
+    [InlineData("leave --lang out for English", "quests", "a.sfs", "--lang", "../x")]
+    [InlineData("take out --quests or --plugin", "compare", "a.sfs", "b.sfs", "--quests", "--plugin", "x.esm")]
+    [InlineData("or take out --lang", "compare", "a.sfs", "b.sfs", "--lang", "de")]
+    [InlineData("add --json, or take out --no-records", "dump", "a.sfs", "--no-records")]
+    [InlineData("add --data auto", "positions", "a.sfs", "--placed")]
+    [InlineData("give --log a new file name", "dump", "a.sfs", "--log")]
+    [InlineData("give a command and a save file", "--redact")]
+    [InlineData("right after the command", "quests")]
+    [InlineData("use a command from the usage below", "qests")]
+    [InlineData("use a command from the usage below", "qests", "a.sfs")]
+    public void Each_usage_error_has_its_own_fix_line(string expected, params string[] args)
+    {
+        var (code, text, err) = ToolRunner.Run(output, args);
+        Assert.Equal(2, code);
+        Assert.Equal("", text);
+        string fix = Assert.Single(err.Split('\n'), l => l.StartsWith("fix: "));
+        Assert.Contains(expected, fix);
+    }
+
     [Fact]
     public void The_log_holds_the_stack_trace_one_frame_per_line()
     {

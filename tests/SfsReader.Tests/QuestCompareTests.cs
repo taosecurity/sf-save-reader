@@ -239,21 +239,24 @@ public class QuestCompareTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void Good_and_bad_usage_errors_say_what_is_missing()
     {
-        void Refused(string expected, params string[] args)
+        const string order = "fix: every save goes after --good or --bad;";
+        const string once = "fix: give each save once, after --good or after --bad;";
+        const string empty = "fix: give each save's file name; a variable or pattern in the command may have come out empty;";
+        void Refused(string fix, string expected, params string[] args)
         {
             var (code, text, err) = ToolRunner.Run(output, ["compare", .. args]);
             Assert.Equal(2, code);
             Assert.Equal("", text);
             Assert.Contains(expected, err);
-            Assert.Contains("fix: every save goes after --good or --bad;", err);
+            Assert.Contains(fix, err);
         }
-        Refused("--good and --bad each need one or more saves", "--good", "a.sfs", "--quests");
-        Refused("--good and --bad each need one or more saves", "--good", "--bad", "a.sfs", "--quests");
-        Refused("--good and --bad go with --quests or --plugin", "--good", "a.sfs", "--bad", "b.sfs");
-        Refused("unexpected argument 'c.sfs'", "c.sfs", "--good", "a.sfs", "--bad", "b.sfs", "--quests");
-        Refused("b.sfs is in both --good and --bad", "--good", "a.sfs", "b.sfs", "--bad", "b.sfs", "--quests");
-        Refused("a save after --good or --bad has an empty name", "--good", "", "--bad", "b.sfs", "--quests");
-        Refused("a save after --good or --bad has an empty name", "--good", "a.sfs", "--bad", "b.sfs", "", "--quests");
+        Refused(order, "--good and --bad each need one or more saves", "--good", "a.sfs", "--quests");
+        Refused(order, "--good and --bad each need one or more saves", "--good", "--bad", "a.sfs", "--quests");
+        Refused("fix: add --quests, or --plugin with a plugin's file name;", "--good and --bad go with --quests or --plugin", "--good", "a.sfs", "--bad", "b.sfs");
+        Refused(order, "unexpected argument 'c.sfs'", "c.sfs", "--good", "a.sfs", "--bad", "b.sfs", "--quests");
+        Refused(once, "b.sfs is in both --good and --bad", "--good", "a.sfs", "b.sfs", "--bad", "b.sfs", "--quests");
+        Refused(empty, "a save after --good or --bad has an empty name", "--good", "", "--bad", "b.sfs", "--quests");
+        Refused(empty, "a save after --good or --bad has an empty name", "--good", "a.sfs", "--bad", "b.sfs", "", "--quests");
 
         var (code, _, err) = ToolRunner.Run(output, "quests", "a.sfs", "--good", "b.sfs");
         Assert.Equal(2, code);

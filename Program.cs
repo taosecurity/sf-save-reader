@@ -101,6 +101,7 @@ if (li >= 0)
     if (li + 1 >= rest.Count || rest[li + 1].StartsWith("--"))
     {
         Console.Error.WriteLine("error: --log needs a file name, for example --log sf-save-reader.log");
+        Console.Error.WriteLine("fix: give --log a new file name, for example --log sf-save-reader.log");
         return 2;
     }
     logPath = rest[li + 1];
@@ -165,17 +166,21 @@ Log($"command: {string.Join(" ", args.Select((a, i) => i == 0 ? first :
 if (args.Length < 2)
 {
     Console.Error.WriteLine($"error: {(args.Length == 0 ? "no command" : firstHidden ? HiddenCommand : IsCommand(first) ? $"'{first}' needs a save file" : $"unknown command: {first}")}");
+    Console.Error.WriteLine(args.Length == 0 ? "fix: give a command and a save file; the usage below shows them"
+        : IsCommand(first) ? "fix: give the save file right after the command, as the usage below shows"
+        : "fix: use a command from the usage below");
     rawErr.WriteLine($"\n{Usage}");
     return 2;
 }
 
 // A mistyped option is a usage error, never ignored (`--no-record` would otherwise write the whole JSON).
-if (CheckOptions(args, redact) is string usageError)
+if (CheckOptions(args, redact) is var (usageError, usageFix))
 {
     Console.Error.WriteLine($"error: {Scrub(usageError)}");
-    string places = IsCompare(args[0]) && Grouped(args) ? "every save goes after --good or --bad"
-        : $"{(CommandSpec(args[0].ToLowerInvariant()).files == 2 ? "both files come" : "the save file comes")} right after the command, then the options";
-    Console.Error.WriteLine($"fix: {places}; `sf-save-reader --help` lists each command's options");
+    // No fix of its own: the error is about where the files go.
+    string fix = usageFix ?? (IsCompare(args[0]) && Grouped(args) ? "every save goes after --good or --bad"
+        : $"{(CommandSpec(args[0].ToLowerInvariant()).files == 2 ? "both files come" : "the save file comes")} right after the command, then the options");
+    Console.Error.WriteLine($"fix: {fix}; `sf-save-reader --help` lists each command's options");
     Log($"usage error: {Scrub(usageError)}");
     return 2;
 }
@@ -348,6 +353,7 @@ int Run()
             if (placedToo && !args.Contains("--data"))
             {
                 Console.Error.WriteLine("error: --placed needs --data (the game's Data folder), for example --placed --data auto");
+                Console.Error.WriteLine("fix: add --data auto, or --data with the game's Data folder");
                 return 2;
             }
             string? plugin = Opt(args, "--plugin"), filter = Opt(args, "--filter");
@@ -648,6 +654,7 @@ int Run()
         }
         default:
             Console.Error.WriteLine($"error: {(firstHidden ? HiddenCommand : $"unknown command or missing argument: {first}")}");
+            Console.Error.WriteLine("fix: use a command from the usage below");
             rawErr.WriteLine($"\n{Usage}");
             return 2;
     }
@@ -945,9 +952,9 @@ static (int files, string[] flags, string[] values) CommandSpec(string cmd) => c
 
 static bool IsCommand(string a) => CommandSpec(a.ToLowerInvariant()).files > 0;
 
-/// <summary>The usage error in a command's arguments (the options for every command already taken out), or null.
-/// An unknown command is left to Run(), which says so.</summary>
-static string? CheckOptions(string[] a, bool redact)
+/// <summary>The usage error in a command's arguments (the options for every command already taken out), or null,
+/// with its fix (null when the error is about where the files go). An unknown command is left to Run(), which says so.</summary>
+static (string Error, string? Fix)? CheckOptions(string[] a, bool redact)
 {
     string cmd = a[0].ToLowerInvariant();
     var spec = CommandSpec(cmd);
@@ -958,36 +965,41 @@ static string? CheckOptions(string[] a, bool redact)
     {
         const string usage = "sf-save-reader compare --good <saves> --bad <saves> --quests (or --plugin NAME)";
         List<string> good = SaveGroup(a, "--good"), bad = SaveGroup(a, "--bad");
-        if (good.Count == 0 || bad.Count == 0) return $"--good and --bad each need one or more saves: {usage}";
-        if (!a.Contains("--quests") && !a.Contains("--plugin")) return $"--good and --bad go with --quests or --plugin: {usage}";
-        if (good.Concat(bad).Any(string.IsNullOrWhiteSpace)) return $"a save after --good or --bad has an empty name: {usage}";
+        const string once = "give each save once, after --good or after --bad";
+        if (good.Count == 0 || bad.Count == 0) return ($"--good and --bad each need one or more saves: {usage}", null);
+        if (!a.Contains("--quests") && !a.Contains("--plugin"))
+            return ($"--good and --bad go with --quests or --plugin: {usage}", "add --quests, or --plugin with a plugin's file name");
+        if (good.Concat(bad).Any(string.IsNullOrWhiteSpace))
+            return ($"a save after --good or --bad has an empty name: {usage}", "give each save's file name; a variable or pattern in the command may have come out empty");
         // One save in both groups (a wildcard that matched too much) would leave nothing to find.
         int both = good.FindIndex(g => bad.Exists(b => OutPath.Same(g, b)));
         if (both >= 0)
-            return redact ? $"(save) is in both --good and --bad (Good {both + 1} and Bad {bad.FindIndex(b => OutPath.Same(good[both], b)) + 1})"
-                          : $"{Path.GetFullPath(good[both])} is in both --good and --bad";
+            return (redact ? $"(save) is in both --good and --bad (Good {both + 1} and Bad {bad.FindIndex(b => OutPath.Same(good[both], b)) + 1})"
+                           : $"{Path.GetFullPath(good[both])} is in both --good and --bad", once);
         // One save given twice would be counted as two saves that agree.
         foreach (var (name, label, group) in new[] { ("--good", "Good", good), ("--bad", "Bad", bad) })
             for (int i = 1; i < group.Count; i++)
             {
                 int same = group.FindIndex(s => OutPath.Same(s, group[i]));   // the first place of this save
                 if (same < i)
-                    return redact ? $"(save) is given more than once after {name} ({label} {same + 1} and {label} {i + 1})"
-                                  : $"{Path.GetFullPath(group[i])} is given more than once after {name}";
+                    return (redact ? $"(save) is given more than once after {name} ({label} {same + 1} and {label} {i + 1})"
+                                   : $"{Path.GetFullPath(group[i])} is given more than once after {name}", once);
             }
         spec.files = 0;   // every save belongs to a group
     }
-    else if (a[1].StartsWith("--")) return $"{a[1]} comes before the save file: {form}";
+    else if (a[1].StartsWith("--")) return ($"{a[1]} comes before the save file: {form}", null);
     // compare and extract read their two files from the first two places, so an option may not come between them.
     if (spec.files == 2 && (a.Length < 3 || a[2].StartsWith("--")))
-        return $"'{cmd}' needs its two files right after the command: {form}";
+        return ($"'{cmd}' needs its two files right after the command: {form}", null);
     int files = 0;
     for (int i = 1; i < a.Length; i++)
     {
         string s = a[i];
         if (!s.StartsWith("--"))
         {
-            if (++files > spec.files) return $"unexpected argument '{(redact ? "(save)" : s)}' for '{cmd}'";
+            if (++files > spec.files)
+                return ($"unexpected argument '{(redact ? "(save)" : s)}' for '{cmd}'",
+                        grouped ? null : "remove it, or if it is part of a path with spaces, put the whole path in quotes");
             continue;
         }
         if (s == "--data")   // an option for every command; its folder is optional (Game())
@@ -1001,18 +1013,24 @@ static string? CheckOptions(string[] a, bool redact)
             while (i + 1 < a.Length && !a[i + 1].StartsWith("--")) i++;
             continue;
         }
-        if (!spec.values.Contains(s)) return $"unknown option {s} for '{cmd}'";
-        if (i + 1 >= a.Length || a[i + 1].StartsWith("--")) return $"{s} needs a value";
+        if (!spec.values.Contains(s)) return ($"unknown option {s} for '{cmd}'", "check the spelling of the option");
+        if (i + 1 >= a.Length || a[i + 1].StartsWith("--")) return ($"{s} needs a value", $"write the value right after {s}");
         string v = a[++i];
-        if (s is "--type" or "--limit" or "--top" && !(int.TryParse(v, out int n) && n >= 0)) return $"{s} needs a whole number, not '{v}'";
+        if (s is "--type" or "--limit" or "--top" && !(int.TryParse(v, out int n) && n >= 0))
+            return ($"{s} needs a whole number, not '{v}'",
+                    $"give {s} a whole number of 0 or more, for example {s} {(s == "--type" ? 8 : s == "--top" ? 20 : 100)}");
         // Created objects have no plugin, so an empty name would list them.
-        if (s == "--plugin" && string.IsNullOrWhiteSpace(v)) return "--plugin needs a plugin's file name, for example --plugin MyMod.esm";
+        if (s == "--plugin" && string.IsNullOrWhiteSpace(v))
+            return ("--plugin needs a plugin's file name, for example --plugin MyMod.esm", "give the plugin's name after --plugin; `dump` lists a save's plugins");
         if (s == "--lang" && !string.IsNullOrWhiteSpace(v) && !GameData.IsLanguageCode(v))
-            return $"--lang \"{v}\" isn't a language code; give one such as en, de or fr";
+            return ($"--lang \"{v}\" isn't a language code; give one such as en, de or fr", "leave --lang out for English, or give a code such as de");
     }
-    if (cmd == "compare" && a.Contains("--quests") && a.Contains("--plugin")) return "compare takes --quests or --plugin, not both; run it once for each";
-    if (cmd == "compare" && a.Contains("--lang") && !a.Contains("--quests") && !a.Contains("--plugin")) return "--lang goes with --quests or --plugin: sf-save-reader compare <a.sfs> <b.sfs> --quests --data --lang de";
-    if (cmd == "dump" && a.Contains("--no-records") && !a.Contains("--json")) return "--no-records goes with --json: sf-save-reader dump <file.sfs> --json --no-records";
+    if (cmd == "compare" && a.Contains("--quests") && a.Contains("--plugin"))
+        return ("compare takes --quests or --plugin, not both; run it once for each", "take out --quests or --plugin");
+    if (cmd == "compare" && a.Contains("--lang") && !a.Contains("--quests") && !a.Contains("--plugin"))
+        return ("--lang goes with --quests or --plugin: sf-save-reader compare <a.sfs> <b.sfs> --quests --data --lang de", "add --quests or --plugin NAME, or take out --lang");
+    if (cmd == "dump" && a.Contains("--no-records") && !a.Contains("--json"))
+        return ("--no-records goes with --json: sf-save-reader dump <file.sfs> --json --no-records", "add --json, or take out --no-records");
     return null;
 }
 
