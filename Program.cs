@@ -8,6 +8,8 @@ using SfsReader;
 // Exit codes: 0 = done, 1 = done with warnings (or quest records that didn't decode), 2 = usage error, 3 = error.
 
 const int SchemaVersion = 1;
+// Ends the warning about records of plugins that aren't in the Data folder.
+const string WhyMissing = @"(the mods were removed since the save, or are only in Documents\My Games\Starfield\Data?)";
 string version = typeof(SaveFile).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
                      .Split('+')[0] ?? "0.0.0";
 string tool = $"sf-save-reader {version}";
@@ -855,7 +857,7 @@ static List<string> LoadQuestNames(List<FormRef> quests, GameData? game)
         .GroupBy(f => f.Plugin, StringComparer.OrdinalIgnoreCase).OrderByDescending(x => x.Count()).ToList();
     if (missing.Count > 0)
         notes.Add($"{missing.Sum(x => x.Count())} quest record(s) belong to {missing.Count} plugin(s) that aren't in {game.DataDir}, " +
-                  $"so they have no names (the mods were removed since the save?): " +
+                  $"so they have no names {WhyMissing}: " +
                   string.Join(", ", missing.Take(5).Select(x => $"{x.Key} ({x.Count()})")) + (missing.Count > 5 ? ", ..." : ""));
     foreach (var f in quests)
         if (game.Get(f) is { Signature: not "QUST" } other)
@@ -892,7 +894,7 @@ static List<string> MissingPluginsOf(IEnumerable<FormRef[]> records, GameData? g
         .Select(x => (Plugin: x.Key, Records: x.Distinct().ToList())).OrderByDescending(x => x.Records.Count).ToList();
     return missing.Count == 0 ? [] :
         [$"{missing.SelectMany(x => x.Records).Distinct().Count()} record(s) belong to {missing.Count} plugin(s) that aren't in {game.DataDir}, " +
-         "so they have no names (the mods were removed since the save?): " +
+         $"so they have no names {WhyMissing}: " +
          string.Join(", ", missing.Take(5).Select(x => $"{x.Plugin} ({x.Records.Count})")) + (missing.Count > 5 ? ", ..." : "")];
 }
 

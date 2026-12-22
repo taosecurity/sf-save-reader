@@ -446,7 +446,7 @@ With `--data <folder>`, `records`, `quests`, `positions`, `ships`, `outposts` an
 
 A plugin's master that isn't in that folder is also looked for in `Documents\My Games\Starfield\Data`, when that folder exists, because the game loads plugins from there too. Only its list of file names and the header of the missing master are read there, to tell whether the master is light, medium or full, which decides how the plugin numbers its own records. Plugins that are only there still give no names, `positions --placed` reads no overrides from there, and on Linux the folder inside the Proton prefix isn't looked in.
 
-`quests --data` also warns about quest records whose plugin isn't in the folder (the mod was removed since the save) and about a quest record whose form is now something else in its plugin (the mod changed since the save).
+`quests --data` also warns about quest records whose plugin isn't in the folder (the mod was removed since the save, or is only in `Documents\My Games\Starfield\Data`) and about a quest record whose form is now something else in its plugin (the mod changed since the save).
 
 ### Where saves and plugins are
 

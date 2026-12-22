@@ -522,6 +522,10 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
             }
             var (_, _, qerr) = ToolRunner.Run(output, "quests", path, "--data", empty);
             Assert.Contains("1 quest record(s) belong to 1 plugin(s) that aren't in", qerr);
+            // Both warnings name the other reason too: a plugin that is only in the user's Documents is still installed.
+            const string Why = @"(the mods were removed since the save, or are only in Documents\My Games\Starfield\Data?): Starfield.esm (";
+            Assert.Contains(Why, qerr);
+            Assert.Contains(Why, ToolRunner.Run(output, "records", path, "--data", empty).Err);
 
             // A warning from reading the plugins: a localized plugin with no strings file.
             Plugin("Starfield.esm", 0x81, [],

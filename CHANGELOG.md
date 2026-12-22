@@ -28,6 +28,7 @@ Older versions than 0.6.0 weren't tested for these.
 - `compare --good --bad`: a save given twice in one group counted as two saves that agree; it is now refused. 0.6.0 has this.
 - On Linux, two saves whose paths differ only in letter case were taken for one. 0.6.0 has this.
 - A light or medium master that is only in `Documents\My Games\Starfield\Data` was counted as a full plugin, so the plugin's own records could get no names. 0.6.0 has this.
+- The warning about records of plugins that aren't in the Data folder gave only one reason, that the mods were removed. It now also names the other: they are only in `Documents\My Games\Starfield\Data`. 0.6.0 has this.
 - A usage error of `compare` or `extract` with an option before the files showed the form with one file. 0.6.0 has this.
 - With `--redact`, a mistyped command was shown only as `(save)`; it is now called an unknown command. 0.6.0 has this.
 - `--help` now says that `--redact` also covers the log, and lists a status or completed difference for `compare --quests`.
