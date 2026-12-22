@@ -32,7 +32,7 @@ Older versions than 0.6.0 weren't tested for these.
 - A usage error of `compare` or `extract` with an option before the files showed the form with one file. 0.6.0 has this.
 - With `--redact`, a mistyped command was shown only as `(save)`; it is now called an unknown command. 0.6.0 has this.
 - A mistyped command without a file, or a save without a command, got "needs a save file". It is now called an unknown command. 0.6.0 has this.
-- `--help` now says that `--redact` also covers the log, and lists a status or completed difference for `compare --quests`.
+- `--help` now says that only the commands that show `--data` use it, that `--redact` also covers the log, and lists a status or completed difference for `compare --quests`.
 - The docs: `compare --good --bad --plugin` was described as what every bad save shares; it lists the records that differ between every good and every bad save. Added: the usage errors and stderr lines of `compare`, what FORMAT.md says about the second reference of a position record, that `--redact` keeps ship and outpost data, and the limit on a save's claimed size.
 
 ## 0.6.0 (2026-12-22)

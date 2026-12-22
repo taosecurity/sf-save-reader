@@ -261,6 +261,7 @@ public class OptionTests(Xunit.Abstractions.ITestOutputHelper output)
             var (code, text, err) = ToolRunner.Run(output, "positions", path, "--placed", "--help");
             Assert.Equal(0, code);
             Assert.Contains("options for every command:", text);
+            Assert.Contains("for the commands that show --data above (the others", text);   // dump, walk, size and extract ignore it
             Assert.DoesNotContain("unknown option", err);
         }
         finally { File.Delete(path); }
