@@ -31,13 +31,13 @@ It prints its results to the console. Nothing else is written unless you ask:
   holds everything in the save, including the player's name, so treat it like the save itself.
 
 The output and the log name the save file, the player's name, the plugins in the save and your quest, location, ship and outpost
-data. The log also lists the paths it used, so it can include your Windows user name. Without `--redact`, read them
-before you share them.
+data. The log also lists the paths it used, so it can include your Windows user name. Read them before you share them,
+also with `--redact`: it doesn't hide folder paths.
 
 ## `--redact`
 
 `--redact` replaces the save's file name and the player's name with `(redacted)` in the output, and the save's file
-name with `(save)` in error lines and the log. Plugin names, locations and quest states stay. The format has no platform or account ID field that sf-save-reader reads.
+name with `(save)` in error lines and the log. Other paths stay, such as the `--data` folder in a warning or the log. Plugin names, locations and quest states stay. The format has no platform or account ID field that sf-save-reader reads.
 
 ## Personal data
 

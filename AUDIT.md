@@ -2,6 +2,14 @@
 
 Backfilled on 2026-12-04 from our review notes; each review ran on the date in its heading.
 
+## Release review of 0.5.0 (2026-12-22)
+
+- Both reviews covered the whole release diff, `v0.4.0..f57fd80` (12 commits).
+- `/code-review high` took 3 rounds. Round 1 found 2 blocking findings: the `outposts` count of other created objects left out those whose records name no base object (fixed in 146498e), and `--redact` still showed a save name given in the command's place or as an extra argument (f31b332). Round 2 found 1: the same count left out hazards (f57fd80). Each was fixed with a test before the next round. Round 3 was clean on f57fd80.
+- `/security-review` round 1 was clean on f57fd80, with no finding.
+- Judged not blocking and left as they are: if two outpost beacons shared a cell, each would count the other's objects as "other created objects" (none of the 56 beacons in 39 saves shares a cell); with `--redact`, a mistyped save name that also stands where an option's value goes still shows; and a hand-made save that lists the same struct twice in its script data can end `size` with an error instead of a warning (no game save is known to do this).
+- The docs changes after f57fd80 are this section, the date in CHANGELOG.md, and the wording in README.md and PRIVACY.md that `--redact` doesn't hide folder paths, such as the `--data` folder.
+
 ## Release review of 0.4.0 (2026-12-17)
 
 - Both reviews covered the whole release diff, `e5a47c0..be1d540` (public main against the reviewed commit).

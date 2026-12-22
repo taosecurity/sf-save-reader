@@ -369,7 +369,7 @@ With `--data <folder>`, `records`, `quests`, `positions`, `ships` and `outposts`
 
 sf-save-reader collects nothing and makes no network calls (the one exception is a Steam library on a network drive, which `--data auto` may read; see the limits below). See [PRIVACY.md](PRIVACY.md) for what it reads and writes.
 
-A save's file name holds the character ID and the player name (in hex), and the header holds the player name. `--redact` replaces both with `(redacted)` in the output, and the file name with `(save)` in error lines and the log, so you can share the output. Plugin names, locations and quest states stay. The format has no platform or account ID field that sf-save-reader reads.
+A save's file name holds the character ID and the player name (in hex), and the header holds the player name. `--redact` replaces both with `(redacted)` in the output, and the file name with `(save)` in error lines and the log, so you can share the output. Plugin names, locations and quest states stay. So do other paths, such as the `--data` folder in a warning or the log: if yours holds your Windows user name, change it before you share them. The format has no platform or account ID field that sf-save-reader reads.
 
 ## Logging and troubleshooting
 
