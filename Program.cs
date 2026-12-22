@@ -183,8 +183,8 @@ try
 catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or FormatException
                               or OverflowException or ArgumentException or OutOfMemoryException)
 {
-    // --redact hides the save's name; an error about the --data folder names the folder.
-    bool aboutData = current.StartsWith("--data") || current == Opt(args, "--data");
+    // --redact hides the save's name; an error about the --data folder names the folder, unless a save was given there by mistake.
+    bool aboutData = current.StartsWith("--data") || current == Opt(args, "--data") && !IsFileArg(current, 1);
     string where = redact && !aboutData ? "(save)" : current;
     Console.Error.WriteLine($"error: {where}: {Scrub(e.Message)}");
     Console.Error.WriteLine($"fix: {Fix(e)}");

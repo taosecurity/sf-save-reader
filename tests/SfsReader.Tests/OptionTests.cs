@@ -113,6 +113,28 @@ public class OptionTests(Xunit.Abstractions.ITestOutputHelper output)
         finally { File.Delete(log); }
     }
 
+    // A save given as the --data folder by mistake: one that exists, one that doesn't, and one without the .sfs ending.
+    [Theory]
+    [InlineData(".sfs", true)]
+    [InlineData(".sfs", false)]
+    [InlineData(".bak", true)]
+    public void With_redact_a_save_given_as_the_data_folder_is_hidden(string ending, bool exists)
+    {
+        string path = ToolRunner.WriteSfs(PositionTests.Save().Build());
+        string wrong = Path.Combine(Path.GetTempPath(), $"Save1_Test-Pilot-{Guid.NewGuid():N}{ending}");
+        string log = Path.Combine(Path.GetTempPath(), $"sfsreader-test-{Guid.NewGuid():N}.log");
+        if (exists) File.Copy(path, wrong);
+        try
+        {
+            var (code, text, err) = ToolRunner.Run(output, "quests", path, "--data", wrong, "--redact", "--verbose", "--log", log);
+            Assert.Equal(3, code);
+            Assert.Contains("error: (save): the --data folder doesn't exist", err);
+            Assert.DoesNotContain("Test-Pilot", text + err + File.ReadAllText(log));
+            Assert.Contains($"error: {wrong}: the --data folder doesn't exist", ToolRunner.Run(output, "quests", path, "--data", wrong).Err);
+        }
+        finally { File.Delete(path); File.Delete(wrong); File.Delete(log); }
+    }
+
     [Fact]
     public void With_redact_the_log_keeps_the_values_of_options()
     {
