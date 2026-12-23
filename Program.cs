@@ -71,7 +71,7 @@ const string Usage = """
 // Names from a save or a plugin can hold control characters, line breaks or bidi marks: everything printed goes
 // through SafeText, which writes them as escapes. Only the help text and the JSON (whose serializer escapes them
 // already) are written to the raw streams.
-TextWriter rawOut = Console.Out, rawErr = Console.Error;
+TextWriter rawOut = new ScreenWriter(Console.Out), rawErr = Console.Error;
 Console.SetOut(new SafeText.Writer(rawOut));
 Console.SetError(new SafeText.Writer(rawErr));
 
@@ -200,6 +200,15 @@ try
     int code = Run();
     Log($"exit {code} after {clock.ElapsedMilliseconds} ms");
     return code;
+}
+catch (ScreenException e)
+{
+    // No fault of the save or of any other file that was read.
+    Console.Error.WriteLine($"error: the screen output couldn't be written: {Scrub(e.Message)}");
+    Console.Error.WriteLine("fix: send the output to a place with room, then run the command again");
+    Log($"error: the screen output couldn't be written: {Scrub(e.Message)}");
+    Log($"exit 3 after {clock.ElapsedMilliseconds} ms");
+    return 3;
 }
 catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or FormatException
                               or OverflowException or ArgumentException or OutOfMemoryException)
@@ -1241,4 +1250,25 @@ void PrintDump(string file, SfsContainer c, SaveGame g)
         Console.WriteLine($"  0x{s.Offset:X8}  {s.Size,12:N0}  {s.Name}");
     foreach (var w in g.Warnings)
         Console.WriteLine($"WARNING         {w}");
+}
+
+/// <summary>A write to the screen output failed. An IOException still, so that extract keeps its own words for it.</summary>
+sealed class ScreenException(IOException e) : IOException(e.Message, e);
+
+/// <summary>The screen output, so that a failed write (a full disk behind it) isn't taken for a fault of the save.</summary>
+sealed class ScreenWriter(TextWriter screen) : TextWriter
+{
+    public override System.Text.Encoding Encoding => screen.Encoding;
+    public override IFormatProvider FormatProvider => screen.FormatProvider;
+    public override void Write(char value) => Write(value.ToString());
+    public override void Write(string? value) => Guard(() => screen.Write(value));
+    public override void WriteLine() => Guard(screen.WriteLine);
+    public override void WriteLine(string? value) => Guard(() => screen.WriteLine(value));
+    public override void Flush() => Guard(screen.Flush);
+
+    static void Guard(Action write)
+    {
+        try { write(); }
+        catch (IOException e) { throw new ScreenException(e); }
+    }
 }

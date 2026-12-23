@@ -96,6 +96,44 @@ public class LeftoverTests(Xunit.Abstractions.ITestOutputHelper output)
         finally { File.Delete(path); File.Delete(target); }
     }
 
+    /// <summary>A full disk behind the screen output is no fault of the save, in any command.</summary>
+    [Theory]
+    [InlineData("dump")]
+    [InlineData("dump", "--json")]
+    [InlineData("walk")]
+    [InlineData("size")]
+    [InlineData("records")]
+    [InlineData("quests")]
+    [InlineData("positions")]
+    [InlineData("ships")]
+    [InlineData("outposts")]
+    [InlineData("compare")]
+    [InlineData("compare", "--quests")]
+    public void A_command_that_cannot_write_its_screen_output_says_so_and_does_not_blame_the_save(string command, string? option = null)
+    {
+        if (!OperatingSystem.IsLinux() || !File.Exists("/dev/full"))
+        {
+            output.WriteLine("NOT TESTED here: needs Linux's /dev/full");
+            return;
+        }
+        // quests prints only quest records, which the other made-up save doesn't hold.
+        var save = command == "quests" ? QuestCompareTests.Save(QuestCompareTests.Running(0x123, 10)) : PositionTests.Save();
+        string path = ToolRunner.WriteSfs(save.Build());
+        try
+        {
+            var (code, err) = ToolRunner.RunToFullDisk(output,
+                [command, path, .. command == "compare" ? new[] { path } : [], .. option == null ? Array.Empty<string>() : [option]]);
+            Assert.Equal(3, code);
+            // Before: "error: <save>: No space left on device", with "fix: close the program that has the file open".
+            Assert.Contains("error: the screen output couldn't be written: ", err);
+            Assert.Contains("fix: send the output to a place with room, then run the command again", err);
+            Assert.DoesNotContain("close the program", err);
+            Assert.DoesNotContain(Path.GetFileName(path), err);
+            output.WriteLine("Tested: a screen that takes no more text");
+        }
+        finally { File.Delete(path); }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

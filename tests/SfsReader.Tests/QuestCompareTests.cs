@@ -13,9 +13,9 @@ public class QuestCompareTests(Xunit.Abstractions.ITestOutputHelper output)
             .Ref(kind, payload).Bytes(d).ToArray();
     }
 
-    static byte[] Running(uint id, ushort stage) => Quest(1, id, Flags | Stages, new Writer().U32(1).Vsval(1).U16(stage).U8(1));
+    internal static byte[] Running(uint id, ushort stage) => Quest(1, id, Flags | Stages, new Writer().U32(1).Vsval(1).U16(stage).U8(1));
 
-    static FakeSave Save(params byte[][] quests) => new() { Groups = [(8, (uint)quests.Length)], Records = [.. quests] };
+    internal static FakeSave Save(params byte[][] quests) => new() { Groups = [(8, (uint)quests.Length)], Records = [.. quests] };
 
     (int Code, string Out, string Err) Compare(FakeSave a, FakeSave b, params string[] options)
     {
