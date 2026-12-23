@@ -701,7 +701,8 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         var record = new Writer().U8(0x02 | 0x08 | 0x20).Ref(0, 1).U32(0x1).Vsval(1).Vsval(4).Ref(0, 1).U32(0).ToArray();
         string path = ToolRunner.WriteSfs(new FakeSave { FormIds = [0x01000901], Groups = [(0, 1)], Records = [record] }.Build());
         const string Own = "the game's own Data folder";
-        string noGame = $"warning: {documents} has no Starfield.esm; is it the game's Data folder?{Environment.NewLine}";
+        string noGame = $"warning: {documents} has no Starfield.esm: it is the Data folder in Documents, so the game's own records " +
+                        $"have no names; for those, give the game's own Data folder{Environment.NewLine}";
         try
         {
             var (code, text, err) = Run("records", path, "--data", documents);

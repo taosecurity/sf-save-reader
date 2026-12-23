@@ -735,7 +735,9 @@ GameData? Game(string[] a)
     var game = new GameData(dir, Opt(a, "--lang") ?? "en") { Log = Log, FindMastersDir = SecondFolder };
     // Printed with the other warnings at the end, and counted in the exit code like them.
     if (!GameData.HasFile(dir, "Starfield.esm"))
-        game.Warnings.Add($"{dir} has no Starfield.esm; is it the game's Data folder?");
+        game.Warnings.Add(DataFolder.IsDocuments(dir)
+            ? $"{dir} has no Starfield.esm: it is the Data folder in Documents, so the game's own records have no names; for those, give the game's own Data folder"
+            : $"{dir} has no Starfield.esm; is it the game's Data folder?");
     return game;
 }
 
