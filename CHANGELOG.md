@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.7.2 (not yet released)
+
+Run your check again with this version if more than 50 plugins gave a warning, or if a plugin may be cut off (an unfinished download or copy).
+
+### Example
+
+A made-up plugin that is cut off inside a record's header. 0.7.1 ended this run without a word and with exit code 0. Now the run ends with exit code 1:
+
+    > sf-save-reader records MadeUp.sfs --data Data
+    #0      0x00000150 type 8   01000800 Patch.esm:800                           change 0x00000002  1 refs, 4 bytes  (no name)  [MadeUp01000800]
+    #1      0x00000161 type 8   01000801 Patch.esm:801                           change 0x00000002  1 refs, 4 bytes
+    ...
+    warning: Patch.esm: can't read its records (the file is cut off at 0x9B, inside the record or group header at 0x91)
+
+### Fixes
+
+0.7.1 has all of these. The first two were also run on 0.7.0 and 0.1.3, which have them; the others weren't tested on older versions.
+
+- With `--data`, only the first 50 warnings about plugins were kept, so a damaged plugin behind them was never named. Every warning is now printed, each text once.
+- A plugin file that was cut off inside a record or group header, or inside a group, gave no warning, and the forms behind the cut had no names without a word. It now gives a warning with the place of the cut. A file cut off exactly between two groups, or right after its header, still looks whole (README, "Limits").
+- With `STARFIELD_DATA` naming `Documents\My Games\Starfield\Data`, and that folder as the `--data` folder, a missing master was not looked for in the game's own Data folder. The search now goes on past that folder.
+- With that Documents folder as `--data` and no `Starfield.esm` in it, the warning asked whether it is the game's Data folder. It now says which folder it is, and to give the game's own.
+- A command whose screen output couldn't be written (a full disk behind a redirected output) blamed the save and said to close the program that has it open. It now says that the screen output couldn't be written. `--help` and `--version` still end with an unhandled error there.
+
+### Library
+
+- `GameData.Warnings` now holds every warning. A caller that uses `Load` with its default `warnMissing` can get one for each missing form.
+
 ## 0.7.1 (2026-12-22)
 
 ### Example

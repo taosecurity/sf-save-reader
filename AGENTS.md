@@ -16,7 +16,7 @@ Don't use it to edit or repair a save: it never writes to a save.
 
 ## 3. Install
 
-From the release: download `sf-save-reader-<version>.zip` (latest 0.7.1; 0.7.0 was the one before) from https://github.com/taosecurity/sf-save-reader/releases and unzip it into an empty folder. The program is `sf-save-reader.exe` in the `sf-save-reader-<version>` folder inside it. The checksum is in `sf-save-reader-<version>.zip.sha256`.
+From the release: download `sf-save-reader-<version>.zip` (latest 0.7.2; 0.7.1 was the one before) from https://github.com/taosecurity/sf-save-reader/releases and unzip it into an empty folder. The program is `sf-save-reader.exe` in the `sf-save-reader-<version>` folder inside it. The checksum is in `sf-save-reader-<version>.zip.sha256`.
 
 From source:
 
@@ -34,7 +34,7 @@ The program is then `bin\Release\net10.0\sf-save-reader.exe`. The commands below
 sf-save-reader --version
 ```
 
-Expected output: `sf-save-reader 0.7.1`, exit code 0.
+Expected output: `sf-save-reader 0.7.2`, exit code 0.
 
 To run the fragment tests (made-up data only, no saves needed): `dotnet test tests\SfsReader.Tests -c Release` (expect all tests passed).
 
@@ -82,7 +82,7 @@ Steam saves are in `%USERPROFILE%\Documents\My Games\Starfield\Saves`. Quote eve
 ## 6. Inputs and outputs
 
 - Input: one `.sfs` file (two for `compare`, or any number in its `--good` and `--bad` groups). Game Pass saves must be exported to `.sfs` first (README, "Where saves and plugins are").
-- `--data [DIR]`: the game's Data folder. With no folder: `STARFIELD_DATA`, then the Steam libraries, then `X:\XboxGames\Starfield\Content\Data`. A plugin's master that isn't in that folder is also looked for in `Documents\My Games\Starfield\Data`, when that folder exists: only its list of file names and the header of the missing master are read there, to tell a light or medium master from a full one. With that folder as `--data`, the second folder is the game's own Data folder, found as `--data` alone finds it. A warning about a master in neither folder names the second one without its path. A warning about the second folder itself (a damaged master there, or a folder that can't be listed) holds its full path, also with `--redact`; the log then leaves the path out.
+- `--data [DIR]`: the game's Data folder. With no folder: `STARFIELD_DATA`, then the Steam libraries, then `X:\XboxGames\Starfield\Content\Data`. A plugin's master that isn't in that folder is also looked for in `Documents\My Games\Starfield\Data`, when that folder exists: only its list of file names and the header of the missing master are read there, to tell a light or medium master from a full one. With that folder as `--data`, the second folder is the game's own Data folder, found as `--data` alone finds it, passing over the Documents folder itself; if the Documents folder holds no `Starfield.esm`, a warning says which folder it is and that the game's own records have no names. A warning about a master in neither folder names the second one without its path. A warning about the second folder itself (a damaged master there, or a folder that can't be listed) holds its full path, also with `--redact`; the log then leaves the path out.
 - Output: text on stdout; with `--json`, one JSON object with `schemaVersion` 1, `tool`, `file` and the data. Warnings, the quest count line and the `positions` count line (`N position records: ... decoded, ... not decoded, ... shown`) go to stderr. So do these lines of `compare`: the count line of `--quests` (`N quest records in A, M in B: ...`, or `N good and M bad saves: ...`) and of `--plugin` (`N saves: M records of <plugin> differ`), `not decoded, so not compared: ...`, and `note: --data does nothing here: ...` when `--data` is given without `--quests` or `--plugin`. `dump`, `walk`, `size` and `extract` print that note too when `--data` is given.
 - Files written: only the ones you name (`--log <file>`, which is replaced, but never a game or mod file name such as `.sfs`, `.esm`, `.ba2`, `.exe`, `.ini` or `Plugins.txt` (also through a link), a folder, a name with a colon or ending in a dot, a file given as input or a file that starts like a save; `extract <save> <out.bin>`, which refuses the same names and an existing file, with exit code 2). Names from a save or a plugin are printed with control characters, line breaks and bidi marks as escapes (`\n`, `\u202e`, and `\U000e0001` for a character outside the basic plane).
 
@@ -93,7 +93,7 @@ Steam saves are in `%USERPROFILE%\Documents\My Games\Starfield\Saves`. Quote eve
 | 0 | Done. |
 | 1 | Done, with warnings (or some quest or position records didn't decode). |
 | 2 | Usage error (unknown command or option, missing argument, an option before the save file, an option with no value, a bad number for `--type`, `--limit` or `--top`, `compare` with both `--quests` and `--plugin`, with `--good` or `--bad` without the other or without `--quests` or `--plugin`, with one save in both groups, with one save given twice in a group, or with an empty save name after `--good` or `--bad`, an empty `--plugin` name, `--lang` on `compare` without `--quests` or `--plugin`, a `--lang` that is not a language code, `--no-records` without `--json`, `--log` without a file, or `--log` or `extract` naming a save, a mod file, a folder or an input). The save file comes right after the command, then the options. |
-| 3 | Error: the file is missing or unreadable, isn't a Starfield save, is cut off, or its save version isn't supported, or `extract` can't write its output file, or can't print its result line after writing it (the message then says the output file is complete). The `error:` line names the file and the `fix:` line says what to do. |
+| 3 | Error: the file is missing or unreadable, isn't a Starfield save, is cut off, or its save version isn't supported, or `extract` can't write its output file, or can't print its result line after writing it (the message then says the output file is complete), or a command's screen output can't be written, for example on a full disk (`--help` and `--version` end with an unhandled error there). The `error:` line names the file and the `fix:` line says what to do. |
 
 ## 8. Log
 
@@ -112,3 +112,4 @@ No log file unless asked for. `--verbose` writes `[verbose]` lines to stderr; `-
 9. `records`, `quests`, `positions`, `ships`, `outposts` and `compare` with `--quests` or `--plugin`, with `--data`, print a warning (exit 1) when records belong to plugins that aren't in the Data folder. A `--plugin` name the save doesn't list (for `compare`, a name none of its saves lists) gives a warning and exit 1.
 10. `positions --placed` reads the winning override (from plugins in the Data folder that list the reference's plugin as a master; a plugin that lists another as a master wins over it, else the later one in the save's plugin list); the order between unrelated full, light and medium plugins isn't in the save; the saved and placed positions may be in different cells; the bytes after the position block aren't identified; the second reference is identified only in part (for an object created during play whose change flags leave out 0x8000 it is the base object; otherwise it is most often the same as the first, or another cell or worldspace: FORMAT.md, "The base object of a created reference").
 11. Plugins that are only in `Documents\My Games\Starfield\Data` still give no names, `positions --placed` reads no overrides from there, and on Linux the folder inside the Proton prefix isn't looked in. With that folder as the `--data` folder, the game's own Data folder is looked in only for the header of a missing master, so plugins that are only there give no names.
+12. With `--data`, a plugin file cut off exactly between two top-level groups, or right after its header, gets no warning, and neither does a cut behind the last form the save needs (`positions --placed` reads the plugins that override a reference to the end). No warning doesn't prove a plugin is whole.

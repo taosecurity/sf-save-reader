@@ -22,8 +22,8 @@ sf-save-reader runs on your own computer. It collects no data and sends nothing 
 - with `--data`, `Documents\My Games\Starfield\Data`, when that folder exists and a plugin names a master that
   the Data folder doesn't have: only its list of file names and the header of that master are read there.
 - with `Documents\My Games\Starfield\Data` as the `--data` folder, when a plugin names a master that isn't there:
-  the game's own Data folder, found as `--data auto` finds it (above). Only its list of file names and the header
-  of that master are read there.
+  the game's own Data folder, found as `--data auto` finds it (above), passing over the Documents folder itself.
+  Only its list of file names and the header of that master are read there.
 
 ## What it writes
 

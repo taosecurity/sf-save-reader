@@ -446,7 +446,7 @@ With `--data <folder>`, `records`, `quests`, `positions`, `ships`, `outposts` an
 
 A plugin's master that isn't in that folder is also looked for in `Documents\My Games\Starfield\Data`, when that folder exists, because the game loads plugins from there too. Only its list of file names and the header of the missing master are read there, to tell whether the master is light, medium or full, which decides how the plugin numbers its own records. Plugins that are only there still give no names, `positions --placed` reads no overrides from there, and on Linux the folder inside the Proton prefix isn't looked in.
 
-It works the other way round too: with `Documents\My Games\Starfield\Data` as the `--data` folder, a missing master is looked for in the game's own Data folder, found in the order above. Only its list of file names and the header of that master are read there, so plugins that are only there give no names. A master that is in neither folder counts as full, with a warning that names the folders searched, and then the plugin's own records may get no names.
+It works the other way round too: with `Documents\My Games\Starfield\Data` as the `--data` folder, a missing master is looked for in the game's own Data folder: the first folder in the order above that holds `Starfield.esm` and isn't that Documents folder. Only its list of file names and the header of that master are read there, so plugins that are only there give no names. When the Documents folder holds no `Starfield.esm`, a warning says so: the game's own records then have no names, and for those you give the game's own Data folder. A master that is in neither folder counts as full, with a warning that names the folders searched, and then the plugin's own records may get no names.
 
 `quests --data` also warns about quest records whose plugin isn't in the folder (the mod was removed since the save, or is only in the game's other Data folder: it has two, its own and `Documents\My Games\Starfield\Data`) and about a quest record whose form is now something else in its plugin (the mod changed since the save).
 
@@ -473,16 +473,16 @@ A warning about a master that is missing names the second folder that was search
 
 ```
 error: Save12.sfs: save version 143 (game 1.14.74.0) isn't supported; this reader reads save version 153 only
-fix: sf-save-reader 0.7.1 reads change records for save version 153 (Starfield 1.16.244) only; ...
+fix: sf-save-reader 0.7.2 reads change records for save version 153 (Starfield 1.16.244) only; ...
 ```
 
 For a bug report, run the command again with `--log sf-save-reader.log --redact` and attach the log.
 
-Exit codes: 0 = done; 1 = done with warnings (or some quest or position records didn't decode); 2 = usage error (an unknown command or option, an option before the save file, a missing value or a bad number); 3 = error (the file can't be read, isn't a save, or its version isn't supported, or `extract` can't write its output file, or can't print its result line after writing it).
+Exit codes: 0 = done; 1 = done with warnings (or some quest or position records didn't decode); 2 = usage error (an unknown command or option, an option before the save file, a missing value or a bad number); 3 = error (the file can't be read, isn't a save, or its version isn't supported, or `extract` can't write its output file, or can't print its result line after writing it, or a command's screen output can't be written, for example on a full disk; `--help` and `--version` end with an unhandled error there).
 
 ## JSON output
 
-`dump --json`, `records --json`, `quests --json`, `positions --json`, `size --json`, `ships --json` and `outposts --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.7.1), `tool` (name and version), `file` and the data (`save` and `body`, `records`, `quests`, `positions`, `size`, `ships` with `scriptedParts` and `notes`, or `outposts` with `otherOutpostLocations` and `notes`). `size` holds the script data under `scriptData` and the key kinds under `proceduralInstances.keyKinds`. A new field may be added without a new schema version; a field that is renamed or removed raises it.
+`dump --json`, `records --json`, `quests --json`, `positions --json`, `size --json`, `ships --json` and `outposts --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.7.2), `tool` (name and version), `file` and the data (`save` and `body`, `records`, `quests`, `positions`, `size`, `ships` with `scriptedParts` and `notes`, or `outposts` with `otherOutpostLocations` and `notes`). `size` holds the script data under `scriptData` and the key kinds under `proceduralInstances.keyKinds`. A new field may be added without a new schema version; a field that is renamed or removed raises it.
 
 ## Using it as a library
 
@@ -510,6 +510,7 @@ var game = new GameData(@"C:\...\Starfield\Data") { Log = Console.Error.WriteLin
 - `dump --json` on a damaged version-153 save prints the header and plugin list with `body` null and a warning in `save.Warnings`, and ends with exit code 1.
 - With `--data`, `records`, `quests`, `positions`, `ships`, `outposts` and `compare` with `--quests` or `--plugin` print one warning line (exit code 1) naming the plugins of the save that aren't in the Data folder, and show no names for their records. `positions --placed` says "placed: not found" for each such record.
 - Names from a save or a plugin (the player name, plugin and master names, record names) are printed on one line: a control character, line break, bidi mark or zero-width character in a name appears as an escape such as `\n` or `\u202e`, so a crafted name can't fake a line or change your terminal. The JSON output keeps them as JSON escapes.
+- With `--data`, a plugin file that is cut off isn't always noticed. A file cut off exactly between two top-level groups, or right after its header, looks whole and gets no warning. Neither does a cut behind the last form the save needs, because reading stops there (`positions --placed` reads the plugins that override a reference to the end, so it sees such a cut in those).
 - With `--data`, a plugin that lists itself or a loop of plugins as masters gets no warning: sf-save-reader reads each master's header once for its kind and never follows masters, so nothing loops.
 - With `--data`, a plugin with both the light and the medium flag counts as medium, without a warning. None of the game's plugins has both.
 - With `--data`, a plugin header whose `XXXX` size runs past the header's end is read up to that point, without a warning; nothing past the header is read.
