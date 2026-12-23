@@ -2,6 +2,20 @@
 
 Backfilled on 2026-12-04 from our review notes; each review ran on the date in its heading.
 
+## Release review of 0.7.2 (2026-12-22)
+
+- Both reviews covered the whole release diff, `v0.7.1..708c171` (7 commits).
+- `/code-review high`, set to show older bugs and nits too, took 2 rounds.
+  - Round 1, on 41b62f4, had 8 findings, 2 of them blocking. Both were untrue lines in the docs, fixed with a test in 708c171: the README and AGENTS.md named only `--help` and `--version` as the cases that don't end with exit code 3 on a full disk, and AGENTS.md said that the `error:` line always names the file.
+  - Round 2, on 708c171, had 9 findings, none blocking. Most were repeats from round 1.
+- `/security-review` took 1 round, on 708c171, and was clean, with no finding. It checked that a master's name from a plugin still can't lead to a file outside the two folders, that the added warnings are printed with control characters escaped, that `extract` still can't write over the save or another file, and that the new messages don't show what `--redact` hides.
+- Judged not blocking and left as they are:
+  - Plugins: a file of full length whose missing part is only zeros can get no warning (6 of 144 made-up files; the README says so); a compressed record whose size field is damaged, or that has under 4 bytes of data, loses its name without a warning; and extra bytes after a plugin's last group bring the warning about a cut-off file (none of the 173 plugins in one game Data folder has any).
+  - Screen output and log: a screen output that was opened without write access is still blamed on the save, with the right exit code; a `--log` file on a disk that fills up during the run is blamed on the save too (judged from the code, not reproduced); on a full disk, `--help`, `--version`, a run with no arguments, and a command whose error messages or log are on that disk too, end with an unhandled error (the docs say so); and the log doesn't name a cut-off plugin, which only the warning on the screen does.
+  - Folders: the Documents Data folder isn't recognized when it is given through a link or junction (judged from the code, not reproduced).
+  - Library: `SaveBody` still keeps only its first 20 warnings, which are about bad form numbers in a damaged save.
+- The only changes after 708c171 are in the docs: this section, the date in CHANGELOG.md, the run with no arguments in the lines about a full disk (README.md, AGENTS.md and CHANGELOG.md), and the README's line about zeros.
+
 ## Release review of 0.7.1 (2026-12-22)
 
 - Both reviews covered the whole release diff, `v0.7.0..9d11780` (14 commits).
