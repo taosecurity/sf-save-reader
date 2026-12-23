@@ -763,6 +763,55 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         finally { File.Delete(a); File.Delete(b); }
     }
 
+    // ---- every warning is kept ----
+
+    [Fact]
+    public void Every_warning_is_kept_however_many_there_are()
+    {
+        // 60 plugins with a master that is nowhere, then one cut off inside a record: the last one is the one to act on.
+        var names = Enumerable.Range(1, 60).Select(i => $"MadeUp{i:00}.esm").ToList();
+        foreach (var name in names)
+            Plugin(name, 0x1, ["Gone.esm"], Group("MISC", Record("MISC", 0x01000900, Sub("EDID", Z("MadeUpThing")))));
+        Plugin("Starfield.esm", 0x1, []);
+        Plugin("ZCut.esm", 0x1, ["Starfield.esm"], Group("MISC", Record("MISC", 0x01000900, Sub("EDID", Z("CutThing")))));
+        string cut = Path.Combine(dir, "ZCut.esm");
+        File.WriteAllBytes(cut, File.ReadAllBytes(cut)[..^1]);
+        names.Add("ZCut.esm");
+
+        var gd = new GameData(dir);
+        foreach (var name in names) gd.Load(name, [0x900], warnMissing: false);
+        Assert.Equal(names, gd.Warnings.Select(w => w.Split(':')[0]));
+        Assert.Contains("can't read its records (", gd.Warnings[^1]);
+
+        // The command prints them all.
+        string path = ToolRunner.WriteSfs(new FakeSave
+        {
+            Full = ["Starfield.esm", .. names],
+            FormIds = [.. names.Select((_, i) => (uint)(i + 1) << 24 | 0x900)],
+            Groups = [(0, (uint)names.Count)],
+            Records = [.. names.Select((_, i) => new Writer().U8(0x02 | 0x08 | 0x20).Ref(0, (uint)i + 1).U32(0x1).Vsval(1).Vsval(4)
+                                                             .Ref(0, (uint)i + 1).U32(0).ToArray())],
+        }.Build());
+        try
+        {
+            var (code, _, err) = ToolRunner.Run(output, "records", path, "--data", dir);
+            Assert.Equal(1, code);
+            var warnings = err.Split('\n').Where(l => l.StartsWith("warning: ")).ToList();
+            Assert.Equal(60, warnings.Count(l => l.Contains("master Gone.esm isn't in")));
+            Assert.Contains(warnings, l => l.Contains("ZCut.esm: can't read its records ("));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void The_same_warning_is_kept_once()
+    {
+        var gd = new GameData(dir);
+        gd.Load("NotThere.esm", [0x900]);
+        gd.Load("NotThere.esm", [0x901]);
+        Assert.Equal([$"NotThere.esm: not in {dir}"], gd.Warnings);
+    }
+
     // ---- overrides of placed references (--placed) ----
 
     static byte[] Floats(params float[] v) => v.SelectMany(BitConverter.GetBytes).ToArray();

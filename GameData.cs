@@ -84,6 +84,8 @@ public sealed class GameData(string dataDir, string language = "en", string? mas
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
+    /// <summary>Every problem met while reading the plugins, each text once and with no limit on their number.
+    /// <see cref="Load"/> with its default <c>warnMissing</c> adds one for each form number a plugin doesn't have.</summary>
     public List<string> Warnings { get; } = [];
     /// <summary>Optional troubleshooting log (sf-save-reader --verbose / --log): which plugins were scanned, how many
     /// records matched, and where names came from. Null = no logging.</summary>
@@ -284,7 +286,7 @@ public sealed class GameData(string dataDir, string language = "en", string? mas
 
     void Warn(string w)
     {
-        if (warned.Count < 50 && warned.Add(w)) Warnings.Add(w);
+        if (warned.Add(w)) Warnings.Add(w);
     }
 
     // ---- plugin header ----
