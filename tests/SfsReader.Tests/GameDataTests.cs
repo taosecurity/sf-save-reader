@@ -649,6 +649,39 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         CheckDocumentsAsData(home, documents);
     }
 
+    /// <summary>STARFIELD_DATA can name the Data folder in Documents, and that folder can hold a Starfield.esm of its
+    /// own: the search for the game's own folder goes on past it. Linux only, where the made-up Steam folder is found
+    /// without STARFIELD_DATA.</summary>
+    [Fact]
+    public void A_STARFIELD_DATA_that_names_the_documents_folder_does_not_end_the_search_for_the_games_own()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            output.WriteLine("NOT TESTED here: STARFIELD_DATA naming the Documents folder (a test can't move that folder on Windows)");
+            return;
+        }
+        output.WriteLine("Tested: STARFIELD_DATA naming the Documents folder");
+        string home = Path.Combine(dir, "Home");
+        string documents = Directory.CreateDirectory(Path.Combine(home, "Documents", "My Games", "Starfield", "Data")).FullName;
+        string game = Directory.CreateDirectory(Path.Combine(home, ".steam", "steam", "steamapps", "common", "Starfield", "Data")).FullName;
+        void PluginIn(string folder, string name, uint flags, string[] masters)
+        {
+            Plugin(name, flags, masters);
+            File.Move(Path.Combine(dir, name), Path.Combine(folder, name), overwrite: true);
+        }
+        PluginIn(game, "Starfield.esm", 0x1, []);
+        PluginIn(game, "GameLight.esm", 0x101, []);
+        PluginIn(documents, "Starfield.esm", 0x1, ["GameLight.esm"]);
+        var record = new Writer().U8(0x02 | 0x08 | 0x20).Ref(0, 1).U32(0x1).Vsval(1).Vsval(4).Ref(0, 1).U32(0).ToArray();
+        string path = ToolRunner.WriteSfs(new FakeSave { FormIds = [0x00000901], Groups = [(0, 1)], Records = [record] }.Build());
+        try
+        {
+            var (code, _, err) = ToolRunner.RunAtHome(home, documents, output, "records", path, "--data", documents);
+            Assert.Equal((0, ""), (code, err));
+        }
+        finally { File.Delete(path); }
+    }
+
     /// <summary><paramref name="documents"/> is the Documents folder the program sees. The game's own folder is a
     /// made-up Steam one in <paramref name="home"/>; Windows finds it only through STARFIELD_DATA.</summary>
     void CheckDocumentsAsData(string home, string documents)

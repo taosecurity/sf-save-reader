@@ -721,8 +721,9 @@ GameData? Game(string[] a)
     (string?, string)? SecondFolder()
     {
         bool isDocuments = DataFolder.IsDocuments(dir);
-        string? second = isDocuments ? DataFolder.Find() : DataFolder.InDocuments(dir);
-        if (second != null && OutPath.Same(second, dir)) second = null;   // STARFIELD_DATA can name the one in Documents
+        // STARFIELD_DATA can name the Data folder in Documents, so the search for the game's own goes on past --data.
+        string? second = isDocuments ? DataFolder.Candidates().FirstOrDefault(d => GameData.HasFile(d, "Starfield.esm") && !OutPath.Same(d, dir))
+                                     : DataFolder.InDocuments(dir);
         if (second == null && !isDocuments) return null;
         // The path can hold the Windows user name, and nobody typed it, so the warning about a master in neither folder
         // names the folder without it, and so does the log with --redact.
