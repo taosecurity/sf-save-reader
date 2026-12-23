@@ -134,6 +134,28 @@ public class LeftoverTests(Xunit.Abstractions.ITestOutputHelper output)
         finally { File.Delete(path); }
     }
 
+    /// <summary>With the error messages or the log on the full disk too, nothing is left to report to: README and
+    /// AGENTS.md say that such a run ends with an unhandled error, not with exit code 3.</summary>
+    [Fact]
+    public void A_full_disk_behind_the_error_messages_or_the_log_ends_with_an_unhandled_error()
+    {
+        if (!OperatingSystem.IsLinux() || !File.Exists("/dev/full"))
+        {
+            output.WriteLine("NOT TESTED here: needs Linux's /dev/full");
+            return;
+        }
+        string path = ToolRunner.WriteSfs(PositionTests.Save().Build());
+        try
+        {
+            Assert.Equal(134, ToolRunner.RunAllToFullDisk(output, "records", path));
+            var (code, _, err) = ToolRunner.Run(output, "records", path, "--log", "/dev/full");
+            Assert.Equal(134, code);
+            Assert.Contains("Unhandled exception", err);
+            output.WriteLine("Tested: a full disk behind the error messages and the log");
+        }
+        finally { File.Delete(path); }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

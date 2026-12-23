@@ -478,7 +478,7 @@ fix: sf-save-reader 0.7.2 reads change records for save version 153 (Starfield 1
 
 For a bug report, run the command again with `--log sf-save-reader.log --redact` and attach the log.
 
-Exit codes: 0 = done; 1 = done with warnings (or some quest or position records didn't decode); 2 = usage error (an unknown command or option, an option before the save file, a missing value or a bad number); 3 = error (the file can't be read, isn't a save, or its version isn't supported, or `extract` can't write its output file, or can't print its result line after writing it, or a command's screen output can't be written, for example on a full disk; `--help` and `--version` end with an unhandled error there).
+Exit codes: 0 = done; 1 = done with warnings (or some quest or position records didn't decode); 2 = usage error (an unknown command or option, an option before the save file, a missing value or a bad number); 3 = error (the file can't be read, isn't a save, or its version isn't supported, or `extract` can't write its output file, or can't print its result line after writing it, or a command's screen output can't be written, for example on a full disk). `--help` and `--version`, and a command whose error messages or `--log` file are on the full disk too, end with an unhandled error there, not with 3.
 
 ## JSON output
 

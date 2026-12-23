@@ -53,10 +53,17 @@ static class ToolRunner
     }
 
     /// <summary>Runs the tool with its screen output sent to /dev/full (Linux only), which refuses every write.</summary>
-    public static (int Code, string Err) RunToFullDisk(Xunit.Abstractions.ITestOutputHelper output, params string[] args)
+    public static (int Code, string Err) RunToFullDisk(Xunit.Abstractions.ITestOutputHelper output, params string[] args) =>
+        RunToFullDisk(output, "> /dev/full", args);
+
+    /// <summary>The same with the error messages sent there too.</summary>
+    public static int RunAllToFullDisk(Xunit.Abstractions.ITestOutputHelper output, params string[] args) =>
+        RunToFullDisk(output, "> /dev/full 2>&1", args).Code;
+
+    static (int Code, string Err) RunToFullDisk(Xunit.Abstractions.ITestOutputHelper output, string redirect, string[] args)
     {
         var psi = new ProcessStartInfo("/bin/sh") { RedirectStandardError = true, UseShellExecute = false };
-        foreach (var a in new[] { "-c", "exec \"$0\" \"$@\" > /dev/full", DotnetHost(), Path.Combine(AppContext.BaseDirectory, "sf-save-reader.dll") }.Concat(args))
+        foreach (var a in new[] { "-c", $"exec \"$0\" \"$@\" {redirect}", DotnetHost(), Path.Combine(AppContext.BaseDirectory, "sf-save-reader.dll") }.Concat(args))
             psi.ArgumentList.Add(a);
         using var p = Process.Start(psi)!;
         var stderr = p.StandardError.ReadToEndAsync();
@@ -65,7 +72,7 @@ static class ToolRunner
             p.Kill(entireProcessTree: true);
             Assert.Fail("sf-save-reader didn't finish in 60 seconds");
         }
-        output.WriteLine($"sf-save-reader {string.Join(" ", args)} > /dev/full -> exit {p.ExitCode}\n{stderr.Result}");
+        output.WriteLine($"sf-save-reader {string.Join(" ", args)} {redirect} -> exit {p.ExitCode}\n{stderr.Result}");
         return (p.ExitCode, stderr.Result);
     }
 

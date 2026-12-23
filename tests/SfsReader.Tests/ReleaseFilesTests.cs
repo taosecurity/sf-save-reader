@@ -135,6 +135,18 @@ public class ReleaseFilesTests
         Assert.Contains("quest or position records didn't decode", line);
     }
 
+    // Exit code 3 doesn't cover every full disk, and its message doesn't always name a file (code review of 0.7.2, round 1).
+    // LeftoverTests runs these cases.
+    [Theory]
+    [InlineData("README.md", "Exit codes: 0 = done")]
+    [InlineData("AGENTS.md", "| 3 | Error:")]
+    public void Exit_code_3_names_the_full_disk_cases_it_does_not_cover(string doc, string start)
+    {
+        var line = File.ReadAllLines(Repo(doc)).Single(l => l.StartsWith(start, StringComparison.Ordinal));
+        Assert.Contains("a command whose error messages or `--log` file are on the full disk too, end with an unhandled error", line);
+        if (doc == "AGENTS.md") Assert.Contains("The `error:` line names the file (for the screen output it names none)", line);
+    }
+
     // One rule for a case twin (file or Strings folder) that the run looks up: the exact spelling, else the first in
     // sorted order, with a warning that names the one read. The docs say so.
     [Theory]

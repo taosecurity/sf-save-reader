@@ -22,7 +22,7 @@ A made-up plugin that is cut off inside a record's header. 0.7.1 ended this run 
 - A plugin file that was cut off inside a record or group header, or inside a group, gave no warning, and the forms behind the cut had no names without a word. It now gives a warning with the place of the cut. A file cut off exactly between two groups, or right after its header, still looks whole (README, "Limits").
 - With `STARFIELD_DATA` naming `Documents\My Games\Starfield\Data`, and that folder as the `--data` folder, a missing master was not looked for in the game's own Data folder. The search now goes on past that folder.
 - With that Documents folder as `--data` and no `Starfield.esm` in it, the warning asked whether it is the game's Data folder. It now says which folder it is, and to give the game's own.
-- A command whose screen output couldn't be written (a full disk behind a redirected output) blamed the save and said to close the program that has it open. It now says that the screen output couldn't be written. `--help` and `--version` still end with an unhandled error there.
+- A command whose screen output couldn't be written (a full disk behind a redirected output) blamed the save and said to close the program that has it open. It now says that the screen output couldn't be written. `--help` and `--version`, and a command whose error messages or `--log` file are on the full disk too, still end with an unhandled error there.
 
 ### Library
 
