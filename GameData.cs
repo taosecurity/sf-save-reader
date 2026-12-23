@@ -417,7 +417,7 @@ public sealed class GameData(string dataDir, string language = "en", string? mas
     {
         string path = PluginPath(plugin);
         using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 20);
-        long len = fs.Length, pos = info.FirstGroup;
+        long len = fs.Length, pos = info.FirstGroup, groupsEnd = 0;
         var h = new byte[24];
         int left = want.Count;
         while (pos + 24 <= len && left > 0)
@@ -428,6 +428,7 @@ public sealed class GameData(string dataDir, string language = "en", string? mas
             if (h[0] == 'G' && h[1] == 'R' && h[2] == 'U' && h[3] == 'P')
             {
                 if (size < 24) throw new InvalidDataException($"group at 0x{pos:X} has size {size}");
+                groupsEnd = Math.Max(groupsEnd, pos + size);
                 pos += 24; // the group's records follow its header
                 continue;
             }
@@ -446,6 +447,19 @@ public sealed class GameData(string dataDir, string language = "en", string? mas
             }
             pos = next;
         }
+        if (left > 0) CheckEnd(pos, len, groupsEnd);
+    }
+
+    /// <summary>For a pass that read a plugin to its end: throws when the file is cut off there, inside a header or with
+    /// the rest of a group missing. A cut between two top-level groups can't be seen. This comes after the pass, not at the
+    /// group's header, so that what stands before the cut is still read.</summary>
+    /// <param name="pos">Where the pass stopped.</param>
+    /// <param name="len">The length of the file.</param>
+    /// <param name="groupsEnd">The farthest end that a group's header gives.</param>
+    static void CheckEnd(long pos, long len, long groupsEnd)
+    {
+        if (pos < len) throw new InvalidDataException($"the file is cut off at 0x{len:X}, inside the record or group header at 0x{pos:X}");
+        if (groupsEnd > len) throw new InvalidDataException($"the file is cut off at 0x{len:X}, inside a group that ends at 0x{groupsEnd:X}");
     }
 
     (string EditorId, string Name, string BasePlugin, uint BaseLocal, Placement? Placed) Names(string plugin, PluginInfo info, string sig, uint rflags, byte[] data)
@@ -628,7 +642,7 @@ public sealed class GameData(string dataDir, string language = "en", string? mas
     {
         var want = wanted.Where(k => origins.Contains(k.Plugin)).ToHashSet();
         using var fs = File.OpenHandle(PluginPath(plugin), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        long len = RandomAccess.GetLength(fs), pos = info.FirstGroup;
+        long len = RandomAccess.GetLength(fs), pos = info.FirstGroup, groupsEnd = 0;
         var h = new byte[24];
         while (pos + 24 <= len)
         {
@@ -637,6 +651,7 @@ public sealed class GameData(string dataDir, string language = "en", string? mas
             if (h[0] == 'G' && h[1] == 'R' && h[2] == 'U' && h[3] == 'P')
             {
                 if (size < 24) throw new InvalidDataException($"group at 0x{pos:X} has size {size}");
+                groupsEnd = Math.Max(groupsEnd, pos + size);
                 pos += 24;
                 continue;
             }
@@ -657,6 +672,7 @@ public sealed class GameData(string dataDir, string language = "en", string? mas
             }
             pos = next;
         }
+        CheckEnd(pos, len, groupsEnd);
     }
 
     /// <summary>Placed-object record types, whose NAME subrecord is the base object's form ID.</summary>

@@ -1088,6 +1088,142 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         finally { File.Delete(path); }
     }
 
+    // ---- a plugin that is cut off ----
+
+    /// <summary>Patch.esm with two groups, of three and two records of one size, written up to a cut. Returns the words
+    /// the warning should have, with the offsets of this file.</summary>
+    string CutPlugin(string cut, string type, uint[] ids, byte[] body)
+    {
+        var records = ids.Select(id => Record(type, id, body)).ToArray();
+        Plugin("Patch.esm", 0x1, ["Starfield.esm"]);
+        string path = Path.Combine(dir, "Patch.esm");
+        int first = (int)new FileInfo(path).Length, record = records[0].Length;
+        byte[] one = Group(type, records[..3]), two = Group(type, records[3..]);
+        int second = first + one.Length, end = second + two.Length;
+        string InHeader(int length, int header) => $"the file is cut off at 0x{length:X}, inside the record or group header at 0x{header:X}";
+        string InGroup(int length, int groupEnd) => $"the file is cut off at 0x{length:X}, inside a group that ends at 0x{groupEnd:X}";
+        var (size, words) = cut switch
+        {
+            "inside the first group header" => (first + 10, InHeader(first + 10, first)),
+            "after the first group header" => (first + 24, InGroup(first + 24, second)),
+            "inside a record header" => (first + 24 + record + 23, InHeader(first + 24 + record + 23, first + 24 + record)),
+            "after a record header" or "inside a record" => (first + 24 + record + (cut == "inside a record" ? 26 : 24),
+                                                             $"record at 0x{first + 24 + record:X} runs past the end of the file"),
+            "between two records" => (first + 24 + record, InGroup(first + 24 + record, second)),
+            "inside the second group header" => (second + 1, InHeader(second + 1, second)),
+            "between two records of the second group" => (second + 24 + record, InGroup(second + 24 + record, end)),
+            "after the plugin header" => (first, ""),
+            "between the two groups" => (second, ""),
+            "nowhere" => (end, ""),
+            _ => throw new ArgumentException(cut),
+        };
+        File.WriteAllBytes(path, ((byte[])[.. File.ReadAllBytes(path), .. one, .. two])[..size]);
+        return words;
+    }
+
+    /// <summary>Each cut, and how many of the five records are whole before it.</summary>
+    public static TheoryData<string, int> Cuts => new()
+    {
+        { "inside the first group header", 0 },
+        { "after the first group header", 0 },
+        { "inside a record header", 1 },
+        { "after a record header", 1 },
+        { "inside a record", 1 },
+        { "between two records", 1 },
+        { "inside the second group header", 3 },
+        { "between two records of the second group", 4 },
+        // The file looks whole at these two: every group in it is complete, and nothing read here says that more
+        // should follow. So there is no warning (README, Limits).
+        { "after the plugin header", 0 },
+        { "between the two groups", 3 },
+        { "nowhere", 5 },
+    };
+
+    [Theory]
+    [MemberData(nameof(Cuts))]
+    public void A_cut_off_plugin_is_a_warning_when_a_form_is_missing(string cut, int found)
+    {
+        uint[] ids = [0x01000900, 0x01000901, 0x01000902, 0x01000903, 0x01000904];
+        string words = CutPlugin(cut, "MISC", ids, Sub("EDID", Z("PatchThing")));
+        var forms = ids.Select(id => Ref("Patch.esm", id & 0xFFFFFF)).ToList();
+        var gd = new GameData(dir);
+        Plugin("Starfield.esm", 0x1, []);
+        gd.LoadMany(forms);
+        Assert.Equal(found, forms.TakeWhile(f => gd.Describe(f) == "(no name)  [PatchThing]").Count());   // the names before the cut stay
+        Assert.Equal(words.Length == 0 ? [] : [$"Patch.esm: can't read its records ({words})"], gd.Warnings);
+
+        // With every form before the cut, the read stops at the last one and never meets the cut.
+        gd = new GameData(dir);
+        gd.LoadMany(forms.Take(found));
+        Assert.Empty(gd.Warnings);
+
+        // A form that a whole plugin doesn't have is no sign of a cut.
+        if (cut != "nowhere") return;
+        gd.LoadMany([Ref("Patch.esm", 0x999)]);
+        Assert.Null(gd.Get(Ref("Patch.esm", 0x999)));
+        Assert.Empty(gd.Warnings);
+    }
+
+    [Theory]
+    [MemberData(nameof(Cuts))]
+    public void A_cut_off_plugin_with_overrides_is_a_warning(string cut, int found)
+    {
+        uint[] ids = [0x901, 0x902, 0x903, 0x904, 0x905];
+        string words = CutPlugin(cut, "REFR", ids, Sub("DATA", Floats(10, 0, 0, 0, 0, 0)));
+        Plugin("Starfield.esm", 0x1, [], Group("CELL", [.. ids.Select(id => Record("REFR", id, Sub("DATA", Floats(1, 0, 0, 0, 0, 0))))]));
+        var forms = ids.Select(id => Ref("Starfield.esm", id)).ToList();
+        var gd = new GameData(dir) { LoadOrder = Order("Starfield.esm", "Patch.esm") };
+        gd.LoadMany(forms);
+        gd.ResolveOverrides(forms);
+        Assert.Equal(found, forms.TakeWhile(f => gd.Get(f) is { PlacedFrom: "Patch.esm", Placed.X: 10f }).Count());
+        Assert.All(forms.Skip(found), f => Assert.Equal(1f, gd.Get(f)!.Placed!.X));
+        Assert.Equal(words.Length == 0 ? [] : [$"Patch.esm: can't read its records for overrides ({words})"], gd.Warnings);
+    }
+
+    [Fact]
+    public void A_cut_right_after_an_inner_group_is_inside_the_outer_one()
+    {
+        byte[] inner = Group("CELL", Record("MISC", 0x01000900, Sub("EDID", Z("InnerThing")))), last = Record("MISC", 0x01000901, []);
+        Plugin("Patch.esm", 0x1, ["Starfield.esm"], Group("WRLD", inner, last));
+        Plugin("Starfield.esm", 0x1, []);
+        string path = Path.Combine(dir, "Patch.esm");
+        byte[] whole = File.ReadAllBytes(path);
+        File.WriteAllBytes(path, whole[..^last.Length]);
+        var gd = new GameData(dir);
+        gd.LoadMany([Ref("Patch.esm", 0x900), Ref("Patch.esm", 0x901)]);
+        Assert.Equal("(no name)  [InnerThing]", gd.Describe(Ref("Patch.esm", 0x900)));
+        Assert.Equal([$"Patch.esm: can't read its records (the file is cut off at 0x{whole.Length - last.Length:X}, inside a group that ends at 0x{whole.Length:X})"],
+                     gd.Warnings);
+    }
+
+    [Fact]
+    public void The_commands_name_a_cut_off_plugin_and_end_with_exit_code_1()
+    {
+        // The save uses 0x812 and 0x814 of Starfield.esm, which is cut off between the two, and lists Made-Up-Full.esm,
+        // whose override of 0x812 is followed by a cut.
+        byte[] where = Sub("DATA", Floats(1, 0, 0, 0, 0, 0)), first = Record("REFR", 0x812, where), second = Record("REFR", 0x814, where);
+        string game = Path.Combine(dir, "Starfield.esm"), mod = Path.Combine(dir, "Made-Up-Full.esm");
+        Plugin("Starfield.esm", 0x1, [], Group("CELL", first, second));
+        Plugin("Made-Up-Full.esm", 0x0, ["Starfield.esm"], Group("CELL", first, second));
+        string path = ToolRunner.WriteSfs(PositionTests.Save().Build());
+        try
+        {
+            Assert.Equal(0, ToolRunner.Run(output, "positions", path, "--data", dir, "--placed").Code);
+
+            File.WriteAllBytes(mod, File.ReadAllBytes(mod)[..^second.Length]);
+            var (code, text, err) = ToolRunner.Run(output, "positions", path, "--data", dir, "--placed");
+            Assert.Equal(1, code);
+            Assert.Contains("(override in Made-Up-Full.esm)", text);
+            Assert.Contains("warning: Made-Up-Full.esm: can't read its records for overrides (the file is cut off at 0x", err);
+
+            File.WriteAllBytes(game, File.ReadAllBytes(game)[..^(second.Length - 5)]);
+            (code, _, err) = ToolRunner.Run(output, "records", path, "--data", dir);
+            Assert.Equal(1, code);
+            Assert.Contains("warning: Starfield.esm: can't read its records (the file is cut off at 0x", err);
+        }
+        finally { File.Delete(path); }
+    }
+
     // ---- a damaged plugin or archive is skipped with a warning or an error that names it ----
 
     [Fact]
