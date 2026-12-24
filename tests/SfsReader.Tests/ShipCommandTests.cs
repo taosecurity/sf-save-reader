@@ -230,6 +230,14 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     [Fact]
+    public void A_home_ship_that_is_not_owned_is_still_called_the_home_ship()
+    {
+        var save = Save();
+        save.Records[0] = ShipTests.QuestRecord(0x174A2, (16, 2, 0x813), (18, 2, 0x812));
+        Assert.Contains("(created), not owned by the player, the home ship\n", Run("ship", save, "--ship", "FF000813").Out);
+    }
+
+    [Fact]
     public void A_ship_without_a_part_list_says_so()
     {
         var (code, text, err) = Run("ship", Save(), "--ship", "00000901");
@@ -495,7 +503,9 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.DoesNotContain("names no interior cell", Run("ship-files", save, Path.Combine(dir, "solo 2")).Out);
         var cells = save.ShipCells;
         save.ShipCells = Cells(1, (2, 0x812, 2, Cell, true));
-        Assert.Contains("Note: the save names no interior cell for 1 of these ships", Run("ship-files", save, Path.Combine(dir, "solo 3")).Out);
+        string unknown = Run("ship-files", save, Path.Combine(dir, "solo 3")).Out;
+        Assert.Contains("  Solo.ship.json  1 part, what is inside isn't known\n", unknown);
+        Assert.Contains("Note: the save names no interior cell for 1 ship(s)", unknown);
         save.ShipCells = cells;
         string text = Run("ship", save, "--ship", "Solo", "--data", dir).Out;
         Assert.Contains("     1 on the ship (part 0), power 3 each, 3 in all\n", text);

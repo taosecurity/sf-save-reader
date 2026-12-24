@@ -42,7 +42,7 @@ It prints its results to the console. Nothing else is written unless you ask:
 
 The output and the log name the save file, the player's name, the plugins in the save and your quest, location, ship and outpost
 data. The log also lists the paths it used, so it can include your Windows user name. They also show the names of your ships, and of other people's ships that have a part list, unless you use `--redact`. Read them before you share them,
-also with `--redact`: it doesn't hide folder paths.
+also with `--redact`: it hides only the folder of `ship-files`, no other folder path.
 A warning about a master that is missing names the `--data` folder, and the second folder that was searched without
 its path. A warning about that second folder itself (a damaged master there, or a folder that can't be listed) holds
 its full path, also with `--redact`, and the log then leaves the path out. The path of

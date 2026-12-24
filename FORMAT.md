@@ -434,7 +434,7 @@ Don't use the rule on a reference a plugin placed. When its second reference dif
 
 ## Ships changed in the ship builder (global data type 4)
 
-Added 2026-12-24, with the three sections after it, from the game's save and load code and our own saves.
+Added 2026-12-24, with the two sections after it, from the game's save and load code and our own saves.
 
 **How to get to a ship.** Global data entry 4 holds each changed ship's name, template, parts and colors. Alias 18 of `SQ_PlayerShip` says which ships the player owns (see "The player's ships"). Entry 6 links each ship to its interior cell, and the change records whose first reference is that cell are the objects inside.
 

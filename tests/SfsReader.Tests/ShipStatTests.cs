@@ -144,6 +144,15 @@ public sealed class ShipStatTests : IDisposable
     }
 
     [Fact]
+    public void A_part_whose_own_record_is_gone_is_not_found_when_only_a_partial_override_is_left()
+    {
+        Plugins(dir);
+        WritePlugin(dir, "Partial.esm", 0x1, ["Starfield.esm"], Group("GBFM", Record("GBFM", 0x7F0, Sub("EDID", Z("X")), flags: 0x4000)));
+        var s = new ShipStats(Ship([null, null, null], Game(0x710, 0x7F0)), new GameData(dir) { LoadOrder = [("Starfield.esm", "full"), ("Partial.esm", "full")] });
+        Assert.Single(s.NotFound);
+    }
+
+    [Fact]
     public void The_copies_before_a_partial_winner_are_merged_in_load_order()
     {
         // A full plugin with a light one as its master loads after it, but the save lists every full plugin first.

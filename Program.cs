@@ -699,8 +699,9 @@ int Run()
                 var fs = new FileStream(shipFile, FileMode.CreateNew, FileAccess.Write);
                 try { using (fs) fs.Write(text); }
                 catch { File.Delete(shipFile); throw; }   // a full disk: this run made the file, and it is cut off
-                Console.WriteLine($"  {(redact ? "(file)" : files[i])}  {Counted(chosen[i].Parts.Count, "part")}, {Counted(decorations[i].Count, "object")} inside " +
-                                  $"({decorations[i].Count(o => o.Decoration):N0} placed in decorating mode)");
+                Console.WriteLine($"  {(redact ? "(file)" : files[i])}  {Counted(chosen[i].Parts.Count, "part")}, " +
+                                  (!cells.ContainsKey(chosen[i].Form.FormId) ? "what is inside isn't known"
+                                      : $"{Counted(decorations[i].Count, "object")} inside ({decorations[i].Count(o => o.Decoration):N0} placed in decorating mode)"));
             }
             warnings.InsertRange(0, g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []));
             warnings.AddRange(MissingPlugins(forms, game));
@@ -708,7 +709,7 @@ int Run()
             int unnamed = cells.Values.Distinct().Sum(cell => objects[cell].Count(o => !o.Removed && o.Base == null));
             if (unnamed > 0) Console.WriteLine($"Note: {unnamed:N0} more object(s) inside aren't in the files, because the save doesn't say what they are.");
             if (custom.CellsProblem == null && chosen.Count > cells.Count)
-                Console.WriteLine($"Note: the save names no interior cell for {chosen.Count - cells.Count:N0} of these ships, so what is inside isn't known and isn't in the file.");
+                Console.WriteLine($"Note: the save names no interior cell for {chosen.Count - cells.Count:N0} ship(s), so what is inside isn't in the file.");
             if (ownsNone) Console.WriteLine("Note: the player owns no ship in this save.");
             if (noList > 0) Console.WriteLine($"Note: {NoPartList} Opening such a ship in the ship builder and saving it there may give it one; that isn't tested.");
             string[] skipped = [.. new[] { (noList, "with no part list of its own in the save"), (refused.Count, "with a part list that can't be written (see the warning)"),
@@ -1401,7 +1402,7 @@ void PrintShip(ShipView v, GameData? game)
     string Named(FormRef f) => f.IsNull ? "(no form)" : f.IsCreated ? $"{f}" : $"{f.Plugin}:{f.LocalId:X}{(game?.Describe(f) is { Length: > 0 } n ? "  " + n : "")}";
     string Key(FormKey k) => $"{k}{(game?.Describe(game.Get(k.Plugin, k.LocalId)) is { Length: > 0 } n ? "  " + n : "")}";
     string owner = !v.OwnedKnown ? "whether the player owns it isn't known (see the warning)"
-        : v.Mine is { Owned: true } ? v.Mine.Home ? "owned by the player, the home ship" : "owned by the player" : "not owned by the player";
+        : (v.Mine is { Owned: true } ? "owned by the player" : "not owned by the player") + (v.Mine is { Home: true } ? ", the home ship" : "");
     Console.WriteLine($"Ship            {(v.Ship == null ? "" : $"\"{ShipName(v.Ship)}\"  ")}{v.Form}, {owner}");
     Console.WriteLine($"Made from       {(v.Template is { } t ? Key(t) : NoTemplate(v.Form, game))}");
     if (v.Ship == null) Console.WriteLine($"Parts           not in the save: {NoPartList}");
@@ -1456,7 +1457,7 @@ void PrintShip(ShipView v, GameData? game)
 static string[] ShipNotes() =>
 [
     NoPartList,
-    "the part counts cover every place the save keeps these scripts for: other people's ships too, and some places that aren't ships. This reader can't tell which ship a part belongs to.",
+    "the counts of scripted ship parts cover every place the save keeps these scripts for: other people's ships too, and some places that aren't ships. This reader can't tell which ship a scripted part belongs to.",
 ];
 
 /// <summary>What the output of outposts can't say, printed with every run.</summary>

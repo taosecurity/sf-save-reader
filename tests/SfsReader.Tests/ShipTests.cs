@@ -84,7 +84,7 @@ public class ShipTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Contains("          2  ArmillaryScript", text);
         Assert.Contains("          3  TrapPressurizedTankScript", text);
         Assert.Contains("a ship gets a part list of its own in the save when it is changed in the ship builder", text);
-        Assert.Contains("which ship a part belongs to", text);
+        Assert.Contains("which ship a scripted part belongs to", text);
         Assert.DoesNotContain("999", text);
         Assert.DoesNotContain("777", text);
     }

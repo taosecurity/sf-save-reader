@@ -83,8 +83,9 @@ public sealed partial class GameData
             }
             var fields = own.Fields;
             foreach (var c in inOrder)
-                fields = c.Partial && fields != null ? c.Fields.Over(fields) : c.Fields;
-            shipRecords[key] = fields!.ToRecord() with { ChangedBy = winner.Plugin, MayAlsoWin = rivals };
+                fields = !c.Partial ? c.Fields : fields == null ? null : c.Fields.Over(fields);
+            if (fields == null) continue;   // only partial copies are left: the record they change isn't there
+            shipRecords[key] = fields.ToRecord() with { ChangedBy = winner.Plugin, MayAlsoWin = rivals };
         }
         Log?.Invoke($"ship parts and weapons: {scanned} plugin(s) read, {copies.Count} of {want.Count} record(s) found, {clock.ElapsedMilliseconds} ms");
 
