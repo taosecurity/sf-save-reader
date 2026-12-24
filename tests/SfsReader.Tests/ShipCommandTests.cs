@@ -355,6 +355,8 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.Equal((exit, ""), (code, text));
             Assert.Contains("fix: ", err);
         }
+        Assert.Contains("it is a file", Run("ship-files", Save(), file + Path.DirectorySeparatorChar).Err);
+        if (OperatingSystem.IsWindows()) Assert.Equal(2, Run("ship-files", Save(), Path.Combine(dir, "Ships\" --data")).Code);
         Assert.Equal("mine", File.ReadAllText(file));
         foreach (string name in new[] { "Ships ", "Ships..", "Ships.zip", "Ships.zip" + Path.DirectorySeparatorChar, "Ships.zip//", "Ships.zip." })
         {
@@ -422,6 +424,7 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
         string folder = Path.Combine(file, "Bob") + Path.DirectorySeparatorChar, log = Path.Combine(dir, "run.log");
         var (code, _, err) = Run("ship-files", Save(), folder, "--redact", "--log", log);
         Assert.Equal(3, code);
+        Assert.StartsWith("error: ship-files (folder): ", err);
         Assert.DoesNotContain("Bob", err + File.ReadAllText(log));
     }
 

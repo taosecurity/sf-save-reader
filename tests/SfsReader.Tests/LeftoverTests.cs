@@ -405,6 +405,19 @@ public class LeftoverTests(Xunit.Abstractions.ITestOutputHelper output)
     // ---- escapes ----
 
     [Fact]
+    public void A_sign_that_the_consoles_code_page_writes_as_a_control_byte_is_escaped()
+    {
+        string Shown(System.Text.Encoding page)
+        {
+            var bytes = new MemoryStream();
+            using (var w = new SafeText.Writer(new StreamWriter(bytes, page))) w.Write("Song \u266A \u25D9 \u00C9");
+            return page.GetString(bytes.ToArray());
+        }
+        Assert.Equal("Song \\u266a \\u25d9 \u00C9", Shown(System.Text.CodePagesEncodingProvider.Instance.GetEncoding(437)!));
+        Assert.Equal("Song \u266A \u25D9 \u00C9", Shown(new System.Text.UTF8Encoding(false)));
+    }
+
+    [Fact]
     public void Format_characters_outside_the_basic_plane_are_escaped_by_code_point()
     {
         Assert.Equal("a\\U000e0001b", SafeText.OneLine("a\U000E0001b"));       // a tag character: category Cf, a surrogate pair

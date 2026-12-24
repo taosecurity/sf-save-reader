@@ -100,7 +100,7 @@ public sealed class ShipStatTests : IDisposable
         var g = s.Weapons[0];
         Assert.Equal((1, 1), (g.Number, g.Part));
         Assert.Equal([1, 2, 3], g.Parts);
-        Assert.Equal(3, g.PowerEach);
+        Assert.Equal((3, 9), (g.PowerEach, g.PowerTotal));
         var n = g.Numbers!;
         Assert.Equal((22f, 750f, 3000f, 0.5f, 2f), (n.Damage, n.MinRange, n.MaxRange, n.OutOfRangeMult, n.CritMult));
         Assert.Equal((24u, (byte)2, (byte)3, 4f, 0.5f, 6f, 1f), (n.Magazine, n.FiringType, n.BurstCount, n.ShotsPerSecond, n.BurstDelay, n.RechargeTime, n.RechargeDelay));
@@ -110,6 +110,19 @@ public sealed class ShipStatTests : IDisposable
         Assert.Null(s.Weapons[1].Weapon);
         Assert.Equal([0], s.Weapons[1].Parts);
         Assert.Empty(s.WeaponsNotFound);
+    }
+
+    [Fact]
+    public void Two_parts_with_one_weapon_can_use_different_power()
+    {
+        WritePlugin(dir, "Starfield.esm", 0x1, [],
+            Group("GBFM", Record("GBFM", 0x710, Part("Fore", [], [(WeaponPower, 2)], 0x720)), Record("GBFM", 0x711, Part("Aft", [], [(WeaponPower, 3)], 0x720)),
+                          Record("GBFM", 0x712, Part("Silent", [], [], 0x720))),
+            Group("WEAP", Record("WEAP", 0x720, Weapon("Made-Up Gun", 5, 3))));
+        var g = new ShipStats(Ship([0, null, null], Game(0x710, 0x711)), new GameData(dir)).Weapons[0];
+        Assert.Equal((null, 5), (g.PowerEach, g.PowerTotal));
+        g = new ShipStats(Ship([0, null, null], Game(0x710, 0x712)), new GameData(dir)).Weapons[0];
+        Assert.Equal((null, null), (g.PowerEach, g.PowerTotal));
     }
 
     /// <summary>The keyword every missile and torpedo launcher of the game has, and only those.</summary>

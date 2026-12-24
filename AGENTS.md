@@ -70,7 +70,7 @@ Steam saves are in `%USERPROFILE%\Documents\My Games\Starfield\Saves`. Quote eve
    add `--verbose` (log to stderr) or `--log "<file.log>"` to any command.
 10. The header and plugin list as JSON, fast on a big save (no change records, `body` is `null`):
     `sf-save-reader dump "<save.sfs>" --json --no-records`
-11. Where the save holds moved objects and actors (x, y, z, angles in degrees, cell); `--placed` adds the plugin's own position and the distance (needs `--data`):
+11. Where the save holds objects and actors that moved or changed, or that the game created during play (x, y, z, angles in degrees, cell); `--placed` adds the plugin's own position and the distance (needs `--data`):
     `sf-save-reader positions "<save.sfs>" --data --placed --plugin "<Plugin.esm>"`
     Example output line (made-up save): `00000812 Starfield.esm:812 ... x 1.50  y -2.25  z 10.00  angles x - y - z 90.0  cell 00000800 Starfield.esm:800`
 12. What makes a save big: each section with its share, the global data entries by type (type 5 is the instanced forms database, type 1001 the script (Papyrus) data), the script data by part and by script type, the string table, the procedural instance table (references, highest FormID and its share of the created-FormID range, and references by the kind of their key), and the change records by type and by plugin, split into forms that changed and objects created during play (`--top N` rows per list, default 10, 0 = all; `--json` for the data, with the keys `sections`, `globalData`, `stringTable`, `proceduralInstances` (with `keyKinds`), `scriptData` and `changeRecords`):

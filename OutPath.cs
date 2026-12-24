@@ -61,6 +61,13 @@ public static class OutPath
     // Refused on every system, so one output name means the same thing everywhere (the shared out-paths test set).
     static bool HasColon(string path) => path.IndexOf(':', Path.IsPathRooted(path) && path.Length > 1 && path[1] == ':' ? 2 : 0) >= 0;
 
+    /// <summary>The folder's path without separators at its end, as .NET's messages name it.</summary>
+    public static string Folder(string path)
+    {
+        while (Path.TrimEndingDirectorySeparator(path) is var shorter && shorter != path) path = shorter;
+        return path;
+    }
+
     /// <summary>Why files must not be written into the folder <paramref name="path"/> names, or null when they may be. The
     /// folder doesn't have to be there yet.</summary>
     public static string? FolderProblem(string path)
@@ -68,8 +75,10 @@ public static class OutPath
         if (string.IsNullOrWhiteSpace(path)) return "the name is empty";
         path = StripLongPrefix(path);
         if (HasColon(path)) return "the name holds a colon (on Windows that writes a hidden stream into another file)";
+        // cmd.exe reads \" at the end of "D:\My Ships\" as a quote inside the name, which then holds the next options too.
+        if (OperatingSystem.IsWindows() && path.Contains('"')) return "the name holds a quotation mark (leave out the backslash before the closing one)";
         if (File.Exists(path)) return "it is a file, not a folder";
-        string name = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        string name = Path.GetFileName(path);
         if (name is not ("." or "..") && (name.EndsWith('.') || name.EndsWith(' '))) return "the name ends in a dot or a space (Windows drops them)";
         return Directory.Exists(path) ? null : GameFile(name);
     }

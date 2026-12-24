@@ -23,11 +23,12 @@ public sealed record StatValue(StatKind Kind, double Value, double Highest);
 /// <param name="Part">The part the save binds the group to.</param>
 /// <param name="Weapon">The weapon record that part links to; null when the part's record wasn't found or links to none.</param>
 /// <param name="Parts">Every part of the ship with that same weapon (only the bound one when the weapon isn't known).</param>
-/// <param name="PowerEach">The power one of them uses, or null when the part doesn't say.</param>
+/// <param name="PowerEach">The power one of them uses, or null when they differ or a part doesn't say.</param>
+/// <param name="PowerTotal">The power all of them use, or null when a part doesn't say.</param>
 /// <param name="Numbers">The weapon record's numbers, or null when it wasn't found. For a missile they hold no damage.</param>
 /// <param name="Missile">Whether it fires missiles or torpedoes: their damage is in the record of their explosion, which
 /// isn't read, and the small damage in the weapon's own record would mislead.</param>
-public sealed record WeaponGroup(int Number, int Part, FormKey? Weapon, IReadOnlyList<int> Parts, double? PowerEach, WeaponNumbers? Numbers, bool Missile);
+public sealed record WeaponGroup(int Number, int Part, FormKey? Weapon, IReadOnlyList<int> Parts, double? PowerEach, double? PowerTotal, WeaponNumbers? Numbers, bool Missile);
 
 /// <summary>
 /// A ship's statistics from its parts' records, before skills, crew and power settings. The rules reproduce every number
@@ -121,19 +122,20 @@ public sealed class ShipStats
         string Spelled(string plugin) => game.LoadOrder?.FirstOrDefault(x => x.Name.Equals(plugin, StringComparison.OrdinalIgnoreCase)).Name ?? plugin;
         FormKey? WeaponOf(int part) => byPart.TryGetValue(part, out var r) && r.Links.TryGetValue(new(Game, LinkedWeapon), out var w)
             ? w with { Plugin = Spelled(w.Plugin) } : null;
+        double? PowerOf(int part) => byPart.TryGetValue(part, out var r) && r.Links.TryGetValue(new(Game, LinkedPower), out var value)
+            && r.Values.TryGetValue(value, out float v) ? v : null;
         var bound = ship.WeaponGroups.Select((part, i) => (Number: i + 1, Part: part)).Where(x => x.Part != null)
             .Select(x => (x.Number, Part: x.Part!.Value, Weapon: WeaponOf(x.Part!.Value))).ToList();
         game.LoadShipRecords(bound.Where(x => x.Weapon != null).Select(x => x.Weapon!.Value));
         Weapons = bound.Select(x =>
         {
-            double? power = byPart.TryGetValue(x.Part, out var r) && r.Links.TryGetValue(new(Game, LinkedPower), out var value)
-                            && r.Values.TryGetValue(value, out float v) ? v : null;
             // A group is every part with the bound part's weapon: fore and aft turrets are different parts with one weapon.
             IReadOnlyList<int> same = x.Weapon == null ? [x.Part] : parts.Where(p => WeaponOf(p.Part.Id) == x.Weapon).Select(p => p.Part.Id).ToList();
+            var power = same.Select(PowerOf).ToList();       // two parts with one weapon can use different amounts
             var record = x.Weapon is { } w ? game.ShipRecordOf(w) : null;
             bool missile = record?.Keywords.Contains(new(Game, MissileWeapon)) ?? false;
             var numbers = missile ? record!.Weapon with { Damage = null, DamageTypes = new Dictionary<FormKey, uint>() } : record?.Weapon;
-            return new WeaponGroup(x.Number, x.Part, x.Weapon, same, power, numbers, missile);
+            return new WeaponGroup(x.Number, x.Part, x.Weapon, same, power.Distinct().Count() == 1 ? power[0] : null, power.Contains(null) ? null : power.Sum(), numbers, missile);
         }).ToList();
         WeaponsNotFound = Weapons.Where(w => w.Weapon != null && w.Numbers == null).Select(w => w.Weapon!.Value).Distinct().ToList();
         Changed = ship.Parts.Select(KeyOf).Concat(Weapons.Where(w => w.Weapon != null).Select(w => w.Weapon!.Value)).Distinct()

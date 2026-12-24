@@ -29,7 +29,8 @@ const string Usage = """
       quests <file.sfs> [--data [DIR]] [--lang en] [--filter TEXT] [--details] [--json]
                                         quest state: status, current stage, stages done, objectives
       positions <file.sfs> [--plugin NAME] [--filter TEXT] [--limit N] [--data [DIR]] [--placed] [--lang en] [--json]
-                                        where the save holds placed objects and actors that moved or changed
+                                        where the save holds placed objects and actors that moved or changed,
+                                        or that the game created during play
                                         (x, y, z, angles in degrees, and the cell); --placed (needs --data) adds
                                         where the plugin places each one and how far apart the two are
       size <file.sfs> [--top N] [--json]
@@ -167,7 +168,6 @@ string Scrub(string text)
         try { full = Path.GetFullPath(args[i]); } catch (Exception) { full = args[i]; }
         // The folder of ship-files can have a plain word as its name, so only its whole path is replaced.
         bool folder = IsFolderArg(i);
-        if (folder) full = Path.TrimEndingDirectorySeparator(full);     // as .NET's messages name it
         foreach (var s in new[] { full, folder ? "" : args[i], folder ? "" : Path.GetFileName(args[i]) }.Where(s => s.Length > 0)
                                                                           .OrderByDescending(s => s.Length))
             text = text.Replace(s, folder ? "(folder)" : "(save)", StringComparison.OrdinalIgnoreCase);
@@ -600,7 +600,7 @@ int Run()
             var game = Game(args);
             ShipStats? stats = null;
             List<string> unseen = [];
-            var template = ship?.Template ?? mine?.Base;
+            var template = ship?.Template is { IsNull: false } own ? own : mine?.Base;
             var forms = (ship?.Parts ?? []).Select(p => p.Form).Concat(named.Select(o => o.Base!.Value)).Append(form).ToList();
             if (template is FormRef tf) forms.Add(tf);
             if (game != null)
@@ -630,7 +630,7 @@ int Run()
         }
         case "ship-files":
         {
-            string folder = args[2];
+            string folder = args[2] = OutPath.Folder(args[2]);
             if (OutPath.FolderProblem(folder) is string why)
             {
                 Console.Error.WriteLine($"error: ship-files {(redact ? "(folder)" : folder)}: won't write there, because {why}");
@@ -1341,6 +1341,8 @@ static string[] StatNotes(ShipStats? s)
         notes.Add("the engines are of different kinds. The top speed is the slowest engine's; the other engine ratings are shown from the lowest to the highest, because which one counts isn't known.");
     if (s.Weapons.Where(w => w.Missile).Select(w => w.Number).ToList() is { Count: > 0 } missiles)
         notes.Add($"no damage is shown for weapon {string.Join(" and ", missiles.Select(n => $"group {n}"))}, which fires missiles or torpedoes: their damage is in the record of their explosion, which this reader doesn't read.");
+    if (s.Weapons.Where(w => w.Weapon == null && s.NotFound.All(p => p.Id != w.Part)).Select(w => w.Number).ToList() is { Count: > 0 } none)
+        notes.Add($"weapon {string.Join(" and ", none.Select(n => $"group {n}"))} shows no numbers, because the record of its part names no weapon.");
     foreach (var x in s.Changed.GroupBy(c => (c.Record.ChangedBy, May: string.Join(" or ", c.Record.MayAlsoWin))))
         notes.Add($"{x.Count()} kind(s) of part or weapon use the record as {x.Key.ChangedBy} overrides it{(x.Key.May.Length > 0 ? $", a guess: {x.Key.May} may win instead" : "")}. That may change the numbers, or only something else.");
     return [.. notes];
@@ -1368,7 +1370,7 @@ object ShipJson(ShipView v, GameData? game)
             var w = v.Stats?.Weapons.FirstOrDefault(x => x.Number == i + 1);
             return new
             {
-                part, parts = w?.Parts, weapon = w?.Weapon is { } k ? new { plugin = k.Plugin, localId = $"{k.LocalId:X}", name = Name(k) } : null, powerEach = w?.PowerEach,
+                part, parts = w?.Parts, weapon = w?.Weapon is { } k ? new { plugin = k.Plugin, localId = $"{k.LocalId:X}", name = Name(k) } : null, powerEach = w?.PowerEach, powerTotal = w?.PowerTotal,
                 damage = w?.Numbers?.Damage, shieldDamage = w?.Numbers == null ? null : Damage(w.Numbers, ShipStats.ShieldDamage),
                 emDamage = w?.Numbers == null ? null : Damage(w.Numbers, ShipStats.EmDamage),
                 firing = w?.Numbers == null ? null : Firing(w.Numbers), shotsPerSecond = w?.Numbers?.ShotsPerSecond,
@@ -1421,7 +1423,7 @@ void PrintShip(ShipView v, GameData? game)
             int? part = v.Ship.WeaponGroups[i];
             Console.WriteLine($"  {i + 1}  {(part is int n ? $"part {n}, {Named(v.Ship.Parts[n].Form)}" : "empty")}");
             if (v.Stats?.Weapons.FirstOrDefault(w => w.Number == i + 1) is not { Weapon: not null } g) continue;
-            Console.WriteLine($"     {g.Parts.Count:N0} on the ship ({(g.Parts.Count == 1 ? "part" : "parts")} {string.Join(", ", g.Parts)}){(g.PowerEach is double pw ? $", power {StatNumber(pw)} each, {StatNumber(pw * g.Parts.Count)} in all" : "")}");
+            Console.WriteLine($"     {g.Parts.Count:N0} on the ship ({(g.Parts.Count == 1 ? "part" : "parts")} {string.Join(", ", g.Parts)}){(g.PowerTotal is double all ? $", power {(g.PowerEach is double pw ? $"{StatNumber(pw)} each, " : "")}{StatNumber(all)} in all" : "")}");
             if (g.Numbers is not { } w) continue;
             string One(string label, double? value) => value is double x ? $"{label} {StatNumber(x)}" : "";
             Console.WriteLine("     each: " + string.Join(", ", new[]

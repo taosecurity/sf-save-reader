@@ -66,23 +66,34 @@ public static class SafeText
             return high + (value ?? "");
         }
 
+        /// <summary><see cref="OneLine"/>, and the signs that an old console code page writes as a control byte are escaped
+        /// too: 437, the usual one in the USA, turns a note (U+266A) into a carriage return.</summary>
+        string Safe(string s)
+        {
+            s = OneLine(s);
+            if (Encoding.CodePage is 65001 or 1200 || !s.Any(IsControlByte)) return s;
+            return string.Concat(s.Select(c => IsControlByte(c) ? $"\\u{(int)c:x4}" : c.ToString()));
+        }
+
+        bool IsControlByte(char c) => c > 0x7F && !char.IsSurrogate(c) && Encoding.GetBytes([c]) is [< 0x20 or 0x7F];
+
         public override void Write(char value) => Write(value.ToString());
         public override void Write(string? value)
         {
             string s = Take(value);
             if (s.Length > 0 && char.IsHighSurrogate(s[^1])) { pending = s[^1]; s = s[..^1]; }
-            if (s.Length > 0) inner.Write(OneLine(s));
+            if (s.Length > 0) inner.Write(Safe(s));
         }
         public override void Write(char[] buffer, int index, int count) => Write(new string(buffer, index, count));
-        public override void WriteLine() => inner.WriteLine(OneLine(Take(null)));
-        public override void WriteLine(string? value) => inner.WriteLine(OneLine(Take(value)));
+        public override void WriteLine() => inner.WriteLine(Safe(Take(null)));
+        public override void WriteLine(string? value) => inner.WriteLine(Safe(Take(value)));
         public override void Flush() => inner.Flush();   // a held half stays held: the next write may complete it
 
         protected override void Dispose(bool disposing)
         {
             if (disposing)
             {
-                if (pending != null) inner.Write(OneLine(Take(null)));
+                if (pending != null) inner.Write(Safe(Take(null)));
                 inner.Dispose();
             }
             base.Dispose(disposing);

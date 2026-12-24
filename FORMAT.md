@@ -1,6 +1,6 @@
 # Starfield save format (.sfs)
 
-This file describes how a Starfield save is laid out, for anyone writing a reader. It covers Starfield 1.16.244 (save version 153, engine version 27): the container, the header, the plugin list, the change forms, the quest state inside quest records, positions, ships and outposts, the global data entries and the tables at the end of the save. It holds format descriptions only. No game code, pseudocode or disassembly is in it.
+This file describes how a Starfield save is laid out, for anyone writing a reader. It covers save version 153 (engine version 27), which Starfield writes from 1.16.236 on, as far as we have seen. The code addresses are from 1.16.244. It describes the container, the header, the plugin list, the change forms, the quest state inside quest records, positions, ships and outposts, the global data entries and the tables at the end of the save. It holds format descriptions only. No game code, pseudocode or disassembly is in it.
 
 Each fact carries a tag that says where it came from:
 
