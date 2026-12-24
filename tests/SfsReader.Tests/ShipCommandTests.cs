@@ -168,7 +168,7 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
         GameDataTests.WritePlugin(dir, "MadeUpLight1.esm", 0x101, ["Starfield.esm"],
             GameDataTests.Group("GBFM", GameDataTests.Record("GBFM", 0x710, GameDataTests.Sub("EDID", GameDataTests.Z("Renamed")), flags: 0x4000)));
         string text = Run("ship", Save(), "--ship", "FF000812", "--data", dir).Out;
-        Assert.Contains("Note: 1 kind(s) of part or weapon use the record as MadeUpLight1.esm overrides it. That may change the numbers, or only something else.\n", text);
+        Assert.Contains("Note: 1 record(s) behind the statistics (parts, weapons, module effects or rules of the ship builder) are used as MadeUpLight1.esm has them. That may change the numbers, or only something else.\n", text);
         Assert.Contains("    hull                       101\n", text);
     }
 

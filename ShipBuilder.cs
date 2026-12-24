@@ -10,18 +10,19 @@ namespace SfsReader;
 public sealed record JumpRange(int GravDrives, int? LightYears, int InShipBuilder, bool TooHeavy);
 
 /// <summary>The ship builder's mobility, 0 to 100. <paramref name="LowBelow"/> is the limit under which it warns about a ship
-/// of this reactor class (null without a reactor), and <paramref name="Low"/> says that the ship is under it.</summary>
+/// of this reactor class (null without a reactor that has a class), and <paramref name="Low"/> says that the ship is under it.</summary>
 public sealed record Mobility(int Value, int? LowBelow, bool Low);
 
 /// <summary>The ship builder's landing check: the landing gear's rating against the rating the mass needs.</summary>
 public sealed record Landing(double Rating, double Needed, bool Enough);
 
 /// <summary>
-/// The ship builder's formulas, read from the game's program and checked against 74 of the game's own ships. The numbers in
-/// them are game settings, which a plugin can change: <see cref="GameData.LoadSettings"/> reads them, and the built-in ones
-/// stand for the rest.
+/// The ship builder's formulas, read from the game's program. The jump range was checked against 74 of the game's own ships
+/// and the mobility against two; the landing check wasn't compared with the game's screen. The numbers in them are game
+/// settings, which a plugin can change: <see cref="GameData.LoadSettings"/> reads them, and the built-in ones stand for the
+/// rest. They count in floats, in the game's order, because a result is cut to a whole number at the end.
 /// </summary>
-public sealed class ShipBuilder(IReadOnlyDictionary<string, (float Value, string Plugin)> found)
+public sealed class ShipBuilder(IReadOnlyDictionary<string, GameSetting> found)
 {
     /// <summary>The settings the formulas use, with the game's own values.</summary>
     public static readonly IReadOnlyDictionary<string, float> BuiltIn = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase)
@@ -40,18 +41,19 @@ public sealed class ShipBuilder(IReadOnlyDictionary<string, (float Value, string
 
     float Setting(string name) => found.TryGetValue(name, out var s) ? s.Value : BuiltIn[name];
 
-    /// <summary>The settings a plugin gives another value than the game's own, and that plugin.</summary>
-    public IReadOnlyList<(string Name, float Value, string Plugin)> Changed =>
-        BuiltIn.Where(b => Setting(b.Key) != b.Value).Select(b => (b.Key, Setting(b.Key), found[b.Key].Plugin)).ToList();
+    /// <summary>The settings that a plugin gives another value than the game's own.</summary>
+    public IReadOnlyList<(string Name, GameSetting Setting)> Changed =>
+        BuiltIn.Where(b => found.TryGetValue(b.Key, out var s) && s.Value != (s.GameValue ?? b.Value)
+            && !s.Plugin.Equals("Starfield.esm", StringComparison.OrdinalIgnoreCase)).Select(b => (b.Key, found[b.Key])).ToList();
 
     /// <param name="partsMass">The parts' masses added up.</param>
     /// <param name="mass">The same with what equipment modules do to it.</param>
-    public JumpRange Jump(int gravDrives, double thrust, double partsMass, double mass)
+    public JumpRange Jump(int gravDrives, float thrust, float partsMass, float mass)
     {
         if (gravDrives == 0) return new(0, 0, 0, false);
         if (gravDrives > 1) return new(gravDrives, null, 0, false);
         float min = Setting("fSpaceshipGravJumpMinDistance"), max = Setting("fSpaceshipGravJumpMaxDistance");
-        float Range(double m) => m <= 0 ? 0 : Math.Min(max, MathF.Pow((float)m, -1 / 3f) * (float)thrust * Setting("fSpaceshipJumpDistanceMultiplier"));
+        float Range(float m) => m <= 0 ? 0 : Math.Min(max, MathF.Pow(m, -1 / 3f) * thrust * Setting("fSpaceshipJumpDistanceMultiplier"));
         static int LightYears(float range) => (int)(range * LightYearsPerParsec);
         float inBuilder = Range(partsMass);
         // Away from the ship builder, the game never lets the range fall below the lowest one that can jump.
@@ -59,22 +61,22 @@ public sealed class ShipBuilder(IReadOnlyDictionary<string, (float Value, string
     }
 
     /// <param name="turningForce">Of each engine, its maneuvering thrust times its power, added up.</param>
-    /// <param name="reactorClass">A, B, C or M; null without a reactor.</param>
-    public Mobility TurnRate(double turningForce, double mass, string? reactorClass)
+    /// <param name="reactorClass">A, B, C or M; null without a reactor that has a class.</param>
+    public Mobility TurnRate(float turningForce, float mass, string? reactorClass)
     {
         float min = Setting("fSpaceshipMinAngularAccel"), max = Setting("fSpaceshipMaxAngularAccel");
         float length = Setting("fRotationalThrusterShipLengthOverride"), radius = Setting("fRotationalThrusterShipRadiusOverride");
-        float m = (float)mass, inertia = m * length * length / 12 + m * radius * radius / 4;
-        float rate = inertia <= 0 ? min : length * 0.5f * Setting("fRotationalThrusterOffsetFactor") * ((float)turningForce / inertia);
+        float inertia = length * length * mass * (1 / 12f) + radius * radius * mass * 0.25f;
+        float rate = inertia <= 0 ? min : length * 0.5f * Setting("fRotationalThrusterOffsetFactor") * (turningForce / inertia);
         float share = max > min ? (Math.Clamp(rate, min, max) - min) / (max - min) : 1;
         float? limit = reactorClass == null ? null : Setting("fspaceshipBuilderMinMobilityClass" + reactorClass);
         return new((int)(share * 100), limit is float l ? (int)MathF.Round(l * 100) : null, share < limit);
     }
 
     /// <param name="partsMass">The parts' masses added up: this check leaves out what equipment modules do to the mass.</param>
-    public Landing Lands(double rating, double partsMass)
+    public Landing Lands(float rating, float partsMass)
     {
-        float needed = (float)partsMass * Setting("fSpaceshipBuilderLanderRatingMassMult");
-        return new(rating, needed, needed <= (float)rating);
+        float needed = partsMass * Setting("fSpaceshipBuilderLanderRatingMassMult");
+        return new(rating, needed, needed <= rating);
     }
 }

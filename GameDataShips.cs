@@ -33,6 +33,12 @@ public sealed record EnchantmentEffect(FormKey Effect, float Size, bool Percent,
 /// <param name="NoSize">The size of its enchantment doesn't count.</param>
 public sealed record MagicEffect(uint Kind, FormKey? Value, FormKey? Group, bool Lowers, bool NoSize);
 
+/// <summary>A game setting (GMST) as the plugins leave it.</summary>
+/// <param name="Plugin">The plugin the value comes from.</param>
+/// <param name="MayAlsoWin">Other plugins whose value may win instead (<see cref="PluginRecord.PlacedMayAlsoWin"/>).</param>
+/// <param name="GameValue">The value in Starfield.esm; null when it doesn't hold the setting.</param>
+public sealed record GameSetting(float Value, string Plugin, IReadOnlyList<string> MayAlsoWin, float? GameValue);
+
 /// <summary>The fields of a record that a ship's statistics need: a ship part (GBFM), a weapon (WEAP), and what they and
 /// the ship builder's rules point to (ENCH, MGEF, FLST).</summary>
 /// <param name="Values">The property sheet: actor value and number.</param>
@@ -119,10 +125,10 @@ public sealed partial class GameData
         static bool IsOwn(string plugin, FormKey key) => plugin.Equals(key.Plugin, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>The game settings (GMST) with these names, with the plugin each comes from. The game knows a setting by its
+    /// <summary>The game settings (GMST) with these names. The game knows a setting by its
     /// name, so a plugin can also change one with a record of its own; the winner is the one the plugins of
     /// <see cref="LoadOrder"/> decide, as for an override. A setting that no plugin holds is left out.</summary>
-    public IReadOnlyDictionary<string, (float Value, string Plugin)> LoadSettings(IReadOnlySet<string> names)
+    public IReadOnlyDictionary<string, GameSetting> LoadSettings(IReadOnlySet<string> names)
     {
         const string game = "Starfield.esm";
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -153,7 +159,11 @@ public sealed partial class GameData
             catch (Exception e) when (IsDamage(e)) { Warn($"{p}: can't read its game settings ({e.Message})"); }
         }
         Log?.Invoke($"game settings: {scanned} plugin(s) read, {copies.Count} of {names.Count} setting(s) found, {clock.ElapsedMilliseconds} ms");
-        return copies.ToDictionary(c => c.Key, c => { var (plugin, v) = overrides.Pick(c.Value, x => x.Plugin).Winner; return (v, plugin); }, StringComparer.OrdinalIgnoreCase);
+        return copies.ToDictionary(c => c.Key, c =>
+        {
+            var ((plugin, value), rivals) = overrides.Pick(c.Value, x => x.Plugin);
+            return new GameSetting(value, plugin, rivals, c.Value.Where(x => x.Plugin.Equals(game, StringComparison.OrdinalIgnoreCase)).Select(x => (float?)x.Value).LastOrDefault());
+        }, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>The fields one copy of a record holds; null for one it leaves out.</summary>

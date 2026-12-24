@@ -25,7 +25,7 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
 
     // ---- the formulas alone ----
 
-    static readonly ShipBuilder Rules = new(new Dictionary<string, (float, string)>());
+    static readonly ShipBuilder Rules = new(new Dictionary<string, GameSetting>());
 
     [Fact]
     public void Jump_range_is_cut_to_whole_light_years_and_capped_at_30()
@@ -42,7 +42,7 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
     public void A_ship_can_be_too_heavy_to_jump_have_no_grav_drive_or_two()
     {
         Assert.Equal(new(1, null, 14, true), Rules.Jump(1, 17, 1000, 1000));      // 4.59 parsecs, and 4.6 are needed
-        Assert.Equal(new(1, 15, 15, false), Rules.Jump(1, 17.04, 1000, 1000));
+        Assert.Equal(new(1, 15, 15, false), Rules.Jump(1, 17.04f, 1000, 1000));
         Assert.Equal(new(0, 0, 0, false), Rules.Jump(0, 0, 1000, 1000));
         Assert.Equal(new(2, null, 0, false), Rules.Jump(2, 40, 1000, 1000));
     }
@@ -128,6 +128,16 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     [Fact]
+    public void Totals_with_decimals_are_added_up_in_floats_as_the_game_does_before_they_are_cut()
+    {
+        Game(Part(0x710, "Hab", [], [(Hull, 5.7f), (Stations, 9), (CrewRating, 5.7f), (Cargo, 5.7f), (Shielded, 0.7f)]));
+        var s = Stats([.. Enumerable.Repeat(0x710u, 10)]);
+        Assert.Equal((58, 57), (Value(s, "hull"), Value(s, "crew")));             // a more exact sum is 56.9999981
+        Assert.Equal(57 + 6, Value(s, "totalCargo"));                            // ten times 0.7 is 6.999999 in the game
+        Assert.Equal(7, Value(s, "shieldedCargo"), 4);
+    }
+
+    [Fact]
     public void The_class_is_the_reactors_and_without_one_the_highest_of_the_parts()
     {
         Game(Part(0x710, "Reactor", [ClassA], [(Reactor, 20)]), Part(0x711, "Engine", [ClassC], [(Thrust, 10)]));
@@ -135,6 +145,10 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(70, Stats([0x711, 0x710]).Mobility!.LowBelow);
         Assert.Equal("C", Stats([0x711]).Class);
         Assert.Null(Stats([0x711]).Mobility!.LowBelow);
+        // A reactor without a class doesn't take that of another part.
+        Game(Part(0x710, "Odd Reactor", [], [(Reactor, 20)]), Part(0x711, "Engine", [ClassC], [(Thrust, 10)]));
+        var odd = Stats([0x711, 0x710]);
+        Assert.Equal((null, true, null), (odd.Class, odd.HasReactor, odd.Mobility!.LowBelow));
     }
 
     [Fact]
@@ -158,7 +172,7 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
              Part(0x712, "Gear", [], [(Lander, 2.5f), (Mass, 200)]), Part(0x713, "Reactor", [ClassC], [(Reactor, 10)]));
         var s = Stats([0x710, 0x711, 0x712, 0x713]);
         Assert.Equal(new(1, 17, 17, false), s.Jump);
-        Assert.Equal(new(0, 45, true), s.Mobility);                  // 1000 times 4, not 4.9, turns at 0.253
+        Assert.Equal(new(11, 45, true), s.Mobility);                 // 1000 times 4.9, not 4, turns at 0.309
         Assert.Equal((2.5, false), (s.Landing!.Rating, s.Landing.Enough));
         Assert.Equal(2, Stats([0x711, 0x711]).Jump!.GravDrives);
         Assert.Equal((null, null), (s.Unknown, s.MobilityUnknown));
@@ -193,7 +207,7 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
             [(0x02000923, 1, 0, false), (0x02000924, 0.5f, 1, false), (0x02000925, 0.1f, 1, false), (0x02000926, 5, 0, false)]);
         var s = Stats([0x710, 0x711], 0x901, 0x902, 0x903);
         Assert.Equal((1000 + 200) * (1 - 0.2 - 0.1), Value(s, "mass"), 3);
-        Assert.Equal((21, 151.5), (Value(s, "reactorPower"), Value(s, "hull")));
+        Assert.Equal((21, 151), (Value(s, "reactorPower"), Value(s, "hull")));    // half of 101 is cut to 50
         Assert.Equal(110, Value(s, "shieldHealth"), 3);
         Assert.Equal(105, Value(s, "topSpeed"));
         // The landing check and the ship builder's jump range leave the mass change out; mobility and the ship itself have it.
@@ -203,6 +217,19 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.NotEqual(Rules.TurnRate(8000, 1000, null), s.Mobility);
         Assert.Equal([1, 2, 4], s.Modules.Select(m => m.Effects.Count));
         Assert.All(s.Modules, m => Assert.False(m.DoesMore));
+    }
+
+    [Fact]
+    public void Mobility_takes_the_engines_own_power_whatever_a_module_does_to_it()
+    {
+        Game(Part(0x710, "Engine", [], [(Mass, 1000), (Thrust, 10), (Turning, 2000), (EnginePower, 4)]));
+        ModulePlugin([Effect(0x02000921, EnginePower)], [(0x02000921, 1, 0, false)], [(0x02000921, 1, 0, true)]);
+        var s = Stats([0x710], 0x901);
+        Assert.Equal((5, 48), (Value(s, "engineMaxPower"), s.Mobility!.Value));
+        // One that isn't understood can't change it either, so the mobility is still shown.
+        s = Stats([0x710], 0x902);
+        Assert.Equal((4, 48), (Value(s, "engineMaxPower"), s.Mobility!.Value));
+        Assert.Single(s.NotUnderstood);
     }
 
     [Fact]
@@ -261,7 +288,27 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(30, Stats(order[..2], [0x710]).Jump!.LightYears);
         var s = Stats(order, [0x710]);
         Assert.Equal((26, 10), (s.Jump!.LightYears, s.Landing!.Needed));
-        Assert.Equal([("fSpaceshipJumpDistanceMultiplier", 4f, "Second.esm"), ("fSpaceshipBuilderLanderRatingMassMult", 0.01f, "Second.esm")], s.ChangedSettings);
+        Assert.Equal([("fSpaceshipJumpDistanceMultiplier", 4f, "Second.esm"), ("fSpaceshipBuilderLanderRatingMassMult", 0.01f, "Second.esm")],
+            s.ChangedSettings.Select(c => (c.Name, c.Setting.Value, c.Setting.Plugin)));
+
+        // The game's own value counts as the game's, also when an update gives it another one than this reader knows.
+        WritePlugin(dir, "Starfield.esm", 0x1, [], Group("GBFM", Part(0x710, "Drive", [], [(Mass, 1000), (Grav, 20)])), Group("GMST", Setting(0x801, "fSpaceshipJumpDistanceMultiplier", 5)));
+        Assert.Empty(Stats(order[..1], [0x710]).ChangedSettings);
+        Assert.Empty(Stats(order[..2], [0x710]).ChangedSettings);                 // First.esm sets 5 too
+        Assert.Equal("Second.esm", Stats(order, [0x710]).ChangedSettings[0].Setting.Plugin);
+    }
+
+    [Fact]
+    public void Overrides_of_module_effects_and_of_the_lists_are_named_as_those_of_parts_are()
+    {
+        Game(Part(0x710, "Drive", [], [(Mass, 1000), (Grav, 20)]));
+        ModulePlugin([Effect(0x02000921, Mass, lowers: true)], [(0x02000921, 0.2f, 1, false)]);
+        WritePlugin(dir, "Other.esm", 0x1, ["Starfield.esm", "SFBGS00D.esm", Modules], Group("ENCH", Enchantment(0x02000911, (0x02000921, 0.5f, 1, false))),
+            Group("MGEF", Effect(0x02000921, Mass, lowers: true)), Group("FLST", FormList(0x2900AB, TopSpeed)));
+        var s = Stats([("Starfield.esm", "full"), (Modules, "full"), ("Other.esm", "full")], [0x710], 0x901);
+        Assert.Equal(500, Value(s, "mass"));
+        Assert.Equal([0x911u, 0x921u, 0x2900ABu], s.Changed.Select(c => c.Key.LocalId));
+        Assert.All(s.Changed, c => Assert.Equal("Other.esm", c.Record.ChangedBy));
     }
 
     // ---- the command, on the ship the README shows ----
@@ -335,7 +382,7 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("    landing gear               enough: rating 2, 1 needed\n", text);
         Assert.Contains("    reverse speed              32\n", text);
         Assert.Contains("  Equipment modules\n    Hollow Rivets              mass -10%\n    not in these numbers, because they work in another way: Lucky Horseshoe\n", text);
-        Assert.Contains("Note: the engines are of different kinds. Of each speed and boost rating, the game takes the lowest.\n", text);
+        Assert.Contains("Note: parts of the ship have different speed or boost ratings. Of each rating, the game takes the lowest.\n", text);
     }
 
     [Fact]
@@ -345,7 +392,7 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
         void Override(params (uint, float)[] cockpit) => WritePlugin(dir, "MadeUpLight1.esm", 0x101, ["Starfield.esm"], Group("GBFM", Part(0x710, "Made-Up Cockpit", [], cockpit)));
         Override((Mass, 800));
         string text = Run().Out;
-        Assert.Contains("    jump range                 13 light years in the ship builder: too heavy to grav jump without skills\n", text);
+        Assert.Contains("    jump range                 13 light years in the ship builder: too heavy to grav jump without skills (it leaves out what modules do to the mass)\n", text);
         Assert.Contains("    mobility                   0 of 100, low (below 60 is low for class B)\n", text);
         Assert.Contains("    landing gear               not enough: rating 2, 4.8975 needed\n", text);
         Override((Grav, 15));
@@ -363,6 +410,7 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal((71, 60, false), (mobility.GetProperty("value").GetInt32(), mobility.GetProperty("lowBelow").GetInt32(), mobility.GetProperty("low").GetBoolean()));
         var landing = s.GetProperty("landing");
         Assert.Equal((2, 1, true), (landing.GetProperty("rating").GetDouble(), landing.GetProperty("needed").GetDouble(), landing.GetProperty("enough").GetBoolean()));
+        Assert.Empty(s.GetProperty("missing").EnumerateObject());
         var modules = s.GetProperty("equipmentModules").EnumerateArray().ToList();
         Assert.Equal([7, 8], modules.Select(m => m.GetProperty("part").GetInt32()));
         Assert.Equal([false, true], modules.Select(m => m.GetProperty("doesMore").GetBoolean()));
@@ -374,19 +422,41 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     [Fact]
+    public void Ship_json_says_why_a_number_is_missing_and_the_text_keeps_the_landing_gears_rating()
+    {
+        ReadmePlugins(dir);
+        Dictionary<string, string?> Missing() => JsonDocument.Parse(Run("--json").Out).RootElement.GetProperty("ship").GetProperty("statistics").GetProperty("missing")
+            .EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString());
+        WritePlugin(dir, "MadeUpLight1.esm", 0x101, ["Starfield.esm"], Group("GBFM", Part(0x710, "Made-Up Cockpit", [], [(OwnPitch, 1)])));
+        Assert.Equal(["mobility"], Missing().Keys);
+        Assert.Contains("turning rates of its own", Missing()["mobility"]);
+
+        File.Delete(Path.Combine(dir, "Made-Up-Full.esm"));                       // the modules are gone
+        Assert.Equal(["jumpRange", "mobility", "landing"], Missing().Keys);
+        Assert.All(Missing().Values, why => Assert.Equal("a part wasn't found", why));
+        var (code, text, err) = Run();
+        Assert.Equal(1, code);
+        Assert.Contains("    landing gear               not shown: a part wasn't found; the rating is 2\n", text);
+        Assert.Contains("Every sum can be too low, the class can be wrong, ", err);
+    }
+
+    [Fact]
     public void Ship_warns_about_an_effect_it_leaves_out_and_names_a_plugin_that_changes_a_rule()
     {
         ReadmePlugins(dir);
         WritePlugin(dir, "Made-Up-Full.esm", 0x1, ["Starfield.esm", "SFBGS00D.esm"],
             Group("GBFM", Part(0x02000901, "Hollow Rivets", [], [], 0x02000911), Part(0x02000902, "Lucky Horseshoe", [], [(0x0108AA92, 1)])),
             Group("ENCH", Enchantment(0x02000911, (0x02000921, 0.1f, 1, true))), Group("MGEF", Effect(0x02000921, Mass, lowers: true)),
-            Group("GMST", Setting(0x02000931, "fSpaceshipGravJumpMaxDistance", 20)));
+            Group("GMST", Setting(0x02000931, "fSpaceshipBuilderLanderRatingMassMult", 0.00125f)));
+        // A light plugin sets it too, and the save doesn't say which of the two loads last.
+        WritePlugin(dir, "MadeUpLight1.esm", 0x101, ["Starfield.esm"], Group("GMST", Setting(0x01000931, "fSpaceshipBuilderLanderRatingMassMult", 0.00502f)));
         var (code, text, err) = Run();
         Assert.Equal(1, code);
         Assert.Contains("warning: the equipment module in part 7 has an effect on the mass that this reader can't work out, so the statistics leave it out", err);
         Assert.Contains("    mass                       200\n", text);
         Assert.Contains("    jump range                 not shown: an equipment module has an effect that isn't counted\n", text);
         Assert.Contains("    Hollow Rivets              mass -10% (not counted)\n", text);
-        Assert.Contains("Note: Made-Up-Full.esm changes fSpaceshipGravJumpMaxDistance to 20, a rule of the ship builder. The numbers follow it.\n", text);
+        Assert.Contains("Note: 1 record(s) behind the statistics (parts, weapons, module effects or rules of the ship builder) are used as MadeUpLight1.esm has them, a guess: Made-Up-Full.esm may win instead. " +
+            "That may change the numbers, or only something else. It sets fSpaceshipBuilderLanderRatingMassMult to 0.00502.\n", text);
     }
 }

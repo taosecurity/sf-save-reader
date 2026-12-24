@@ -1335,10 +1335,10 @@ static List<string> StatWarnings(ShipStats s)
         list.Add($"the statistics are incomplete: {s.NotFound.Count} part(s) weren't found (" +
                  string.Join(", ", s.NotFound.GroupBy(p => p.Form.IsNull || p.Form.IsCreated ? "in no plugin" : p.Form.Plugin, StringComparer.OrdinalIgnoreCase)
                      .Select(x => $"{x.Count()} {(x.Key == "in no plugin" ? "" : "from ")}{x.Key}")) +
-                 "). Every sum and the class can be too low, a weapon group can miss some of its weapons, and the speeds leave out any engine among them");
+                 "). Every sum can be too low, the class can be wrong, a weapon group can miss some of its weapons, and the speeds leave out any engine among them");
     foreach (var w in s.WeaponsNotFound) list.Add($"the weapon {w} wasn't found, so its group has no numbers");
     foreach (var x in s.NotUnderstood)
-        list.Add($"the equipment module in part {x.Module.Part.Id} has an effect on {(x.Effect.Statistic is { } k ? $"the {k.Label}" : "something its records don't say")} that this reader can't work out, so the statistics leave it out");
+        list.Add($"the equipment module in part {x.Module.Part.Id} has an effect {(x.Effect.Statistic is { } k ? $"on the {k.Label} that this reader can't work out" : "whose record wasn't found or can't be read")}, so the statistics leave it out");
     if (s.CurveValues > 0) list.Add($"{s.CurveValues} of the parts' numbers name a curve table, which this reader doesn't apply, so the statistics can be off");
     return list;
 }
@@ -1351,16 +1351,17 @@ static string[] StatNotes(ShipStats? s)
     {
         "the statistics are values before skills, crew and power settings. The weapon numbers come from the game's records and weren't compared with the numbers the game shows.",
     };
-    if (s.All().Any(v => IsEngineRating(v.Kind) && v.Highest > v.Value))
-        notes.Add("the engines are of different kinds. Of each speed and boost rating, the game takes the lowest.");
-    foreach (var x in s.ChangedSettings.GroupBy(c => c.Plugin))
-        notes.Add($"{x.Key} changes {string.Join(" and ", x.Select(c => $"{c.Name} to {StatNumber(c.Value)}"))}, a rule of the ship builder. The numbers follow it.");
+    if (s.All().Any(v => IsSpeedRating(v.Kind) && v.Highest > v.Value))
+        notes.Add("parts of the ship have different speed or boost ratings. Of each rating, the game takes the lowest.");
     if (s.Weapons.Where(w => w.Missile).Select(w => w.Number).ToList() is { Count: > 0 } missiles)
         notes.Add($"no damage is shown for weapon {string.Join(" and ", missiles.Select(n => $"group {n}"))}, which fires missiles or torpedoes: their damage is in the record of their explosion, which this reader doesn't read.");
     foreach (var w in s.Weapons.Where(w => w.Weapon == null && s.NotFound.All(p => p.Id != w.Part)))
         notes.Add($"weapon group {w.Number} shows no numbers, because the record of its part names no weapon.");
-    foreach (var x in s.Changed.GroupBy(c => (c.Record.ChangedBy, May: string.Join(" or ", c.Record.MayAlsoWin))))
-        notes.Add($"{x.Count()} kind(s) of part or weapon use the record as {x.Key.ChangedBy} overrides it{(x.Key.May.Length > 0 ? $", a guess: {x.Key.May} may win instead" : "")}. That may change the numbers, or only something else.");
+    var changed = s.Changed.Select(c => (Plugin: c.Record.ChangedBy, May: c.Record.MayAlsoWin, Sets: (string?)null))
+        .Concat(s.ChangedSettings.Select(c => (c.Setting.Plugin, May: c.Setting.MayAlsoWin, Sets: (string?)$"{c.Name} to {c.Setting.Value:0.############}")));
+    foreach (var x in changed.GroupBy(c => (c.Plugin, May: string.Join(" or ", c.May))))
+        notes.Add($"{x.Count()} record(s) behind the statistics (parts, weapons, module effects or rules of the ship builder) are used as {x.Key.Plugin} has them{(x.Key.May.Length > 0 ? $", a guess: {x.Key.May} may win instead" : "")}. That may change the numbers, or only something else." +
+                  (x.Any(c => c.Sets != null) ? $" It sets {string.Join(" and ", x.Where(c => c.Sets != null).Select(c => c.Sets))}." : ""));
     return [.. notes];
 }
 
@@ -1408,26 +1409,30 @@ object ShipJson(ShipView v, GameData? game)
             jumpRange = s.Jump is { } j ? new { lightYears = j.LightYears, inShipBuilder = j.InShipBuilder, tooHeavy = j.TooHeavy, gravDrives = j.GravDrives } : null,
             mobility = s.Mobility is { } m ? new { value = m.Value, lowBelow = m.LowBelow, low = m.Low } : null,
             landing = s.Landing is { } l ? new { rating = Math.Round(l.Rating, 4), needed = Math.Round(l.Needed, 4), enough = l.Enough } : null,
+            // Why the numbers above that are null aren't shown.
+            missing = new[] { (Key: "jumpRange", Why: s.Unknown), (Key: "mobility", Why: s.Unknown ?? s.MobilityUnknown), (Key: "landing", Why: s.Unknown) }
+                .Where(x => x.Why != null).ToDictionary(x => x.Key, x => x.Why),
             equipmentModules = s.Modules.Select(x => new
             {
                 part = x.Part.Id, module = Item(x.Part.Form), doesMore = x.DoesMore,
                 effects = x.Effects.Select(e => new { statistic = e.Statistic?.Key, change = Math.Round(e.Change, 4), percent = e.Percent, counted = e.Use == EffectUse.Counted }),
             }),
-            values = s.All().ToDictionary(x => x.Kind.Key, x => IsEngineRating(x.Kind) && x.Kind.Key != "topSpeed"
+            values = s.All().ToDictionary(x => x.Kind.Key, x => IsSpeedRating(x.Kind) && x.Kind.Key != "topSpeed"
                 ? (object)new { lowest = Math.Round(x.Value, 4), highest = Math.Round(x.Highest, 4) } : Math.Round(x.Value, 4)),
         },
     };
 }
 
-/// <summary>A speed or boost rating of the engines, of which the game takes the lowest.</summary>
-static bool IsEngineRating(StatKind k) => k.Key is "topSpeed" or "reverseSpeed" or "strafeSpeed" or "boostSpeed" or "boostFuel" or "boostRecharge";
+/// <summary>A speed or boost rating, of which the game takes the lowest.</summary>
+static bool IsSpeedRating(StatKind k) => k.Key is "topSpeed" or "reverseSpeed" or "strafeSpeed" or "boostSpeed" or "boostFuel" or "boostRecharge";
 
 static string JumpText(ShipStats s) => s.Jump switch
 {
     null => $"not shown: {s.Unknown}",
     { GravDrives: 0 } => "none: the ship has no grav drive",
     { GravDrives: > 1 } j => $"0 light years in the ship builder, because the ship has {j.GravDrives:N0} grav drives",
-    { TooHeavy: true } j => $"{j.InShipBuilder} light years in the ship builder: too heavy to grav jump without skills",
+    { TooHeavy: true } j => $"{j.InShipBuilder} light years in the ship builder: too heavy to grav jump without skills" +
+        (s.Modules.Any(m => m.Effects.Any(e => e.Use == EffectUse.Counted && e.Statistic!.Key == "mass")) ? " (it leaves out what modules do to the mass)" : ""),
     { } j when j.LightYears != j.InShipBuilder => $"{j.LightYears} light years ({j.InShipBuilder} in the ship builder, which leaves out what modules do to the mass)",
     { } j => $"{j.LightYears} light years",
 };
@@ -1435,7 +1440,7 @@ static string JumpText(ShipStats s) => s.Jump switch
 static string MobilityText(ShipStats s) => s.Mobility is not { } m ? $"not shown: {s.Unknown ?? s.MobilityUnknown}"
     : $"{m.Value} of 100{(m.LowBelow is int low ? $"{(m.Low ? ", low" : "")} (below {low} is low for class {s.Class})" : "")}";
 
-static string LandingText(ShipStats s) => s.Landing is not { } l ? $"not shown: {s.Unknown}"
+static string LandingText(ShipStats s) => s.Landing is not { } l ? $"not shown: {s.Unknown}; the rating is {StatNumber(s.All().First(x => x.Kind.Key == "landerThrust").Value)}"
     : $"{(l.Enough ? "enough" : "not enough")}: rating {StatNumber(l.Rating)}, {StatNumber(l.Needed)} needed";
 
 /// <summary>What a module does to the statistics, such as "mass -20%, reactor power +1".</summary>
@@ -1499,7 +1504,7 @@ void PrintShip(ShipView v, GameData? game)
         foreach (var heading in all.GroupBy(x => x.Kind.Heading))
         {
             Console.WriteLine($"  {heading.Key}");
-            if (heading.Key == "Core") Line("class", s.Class ?? "none of the parts has one");
+            if (heading.Key == "Core") Line("class", s.Class ?? (s.HasReactor ? "the reactor has none" : "none of the parts has one"));
             if (heading.Key == "Movement")
             {
                 Line("jump range", JumpText(s));

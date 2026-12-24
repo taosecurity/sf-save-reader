@@ -10,8 +10,8 @@
 - **Mobility** from 0 to 100, with the limit under which the ship builder calls it low. A ship with Panoptes Atlas engines shows none, because they turn a ship by values of their own.
 - **Landing gear**: its rating, the rating the ship's mass needs, and whether it is enough.
 - **Equipment modules** count. Their effects are read from the game's records, such as 20% less mass or 1 more reactor power. A module whose effect isn't in the numbers is named.
-- A mod's changes to the ship builder's settings and lists count too, and a note names a plugin that changes a setting.
-- `ship --json` has the new fields `jumpRange`, `mobility`, `landing` and `equipmentModules` in `statistics`, and `totalCargo` in `values`. The older fields keep their names.
+- A mod's changes to module effects and to the ship builder's settings and lists count too. The note about overridden parts and weapons now covers them, and it names the settings.
+- `ship --json` has the new fields `jumpRange`, `mobility`, `landing`, `missing` (why one of these three isn't known) and `equipmentModules` in `statistics`, and `totalCargo` in `values`. The older fields keep their names.
 
 ### Example
 
@@ -37,7 +37,7 @@ The statistics of a made-up ship, shortened:
 - The crew was often wrong, such as 7 where the game shows 10. It is now the lower of the crew stations and the crew rating, as in the game.
 - The hull was 1 too low.
 - The mass and the reactor power left out equipment modules, such as Buoyant Insulators and the Micro-Reactor.
-- The class was the highest among the parts. It is now the reactor's, as in the game.
+- The class was the highest among the parts. It is now the reactor's, as in the game, and none when the reactor has none.
 - The scan jammers of a ship with several were added up. The lowest counts.
 - On a ship with different engines, the text showed most engine ratings as a range. The lowest counts, so it alone is shown. The JSON output still has both.
 - The top speed left out a part that isn't an engine but has a speed of its own. In the game the lowest counts, whatever part it is on.

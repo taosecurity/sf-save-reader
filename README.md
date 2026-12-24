@@ -264,13 +264,13 @@ Statistics (before skills, crew and power settings)
     Hollow Rivets              mass -10%
     not in these numbers, because they work in another way: Lucky Horseshoe
 Note: the statistics are values before skills, crew and power settings. The weapon numbers come from the game's records and weren't compared with the numbers the game shows.
-Note: the engines are of different kinds. Of each speed and boost rating, the game takes the lowest.
+Note: parts of the ship have different speed or boost ratings. Of each rating, the game takes the lowest.
 ```
 
 - **Positions.** They are in the ship's own space: +y is the bow, +x is starboard, and +z is up.
 - **Paint.** `default` means the part keeps its own colors. Otherwise there are three colors, and `-` marks one that stays the default.
 - **Objects.** `placed` marks an item placed in the ship's decorating mode. `other` can be the player's or the game's, and the save doesn't say which.
-- **Statistics.** They need `--data` and come from the records of the parts and weapons, with the plugins of DLC and mods included. If a part's plugin is missing, a warning names it, and the numbers are incomplete. If other plugins of the save aren't in the Data folder, a note gives their number and names up to five: any change they make to parts, weapons and the ship builder's rules isn't in the numbers (below). A note says which plugin's override of a record is used.
+- **Statistics.** They need `--data` and come from the records of the parts and weapons, with the plugins of DLC and mods included. If a part's plugin is missing, a warning names it, and the numbers are incomplete. If other plugins of the save aren't in the Data folder, a note gives their number and names up to five: any change they make to parts, weapons and the ship builder's rules isn't in the numbers (below). A note names each plugin whose version of a part, weapon, module effect or ship builder rule is used, and says so when another plugin may win instead.
 - **Missiles and torpedoes.** A weapon group that fires them shows no damage, and a note says so. Their damage is in the record of their explosion, which sf-save-reader doesn't read.
 - **A ship with no part list.** `ship` still shows its template and the objects inside that the save names.
 
@@ -289,16 +289,16 @@ With Mod Organizer 2, start sf-save-reader from it, or every mod is missing ("Wh
 
 The rules were read from the game's program. They were checked against 74 of the game's own ships (hull, crew and jump range), and they give every number in the in-game exports of three ships. The mobility was checked against two ships, and the landing check wasn't compared with the game's screen. Those exports don't include the repair rate or the weapon numbers.
 
-- **Jump range.** It is in light years, before the Astrodynamics skill and crew, and 30 is the most a ship can have. "Too heavy to grav jump without skills" means that the grav drive can't move this mass far enough. With the skill the ship may still jump. The ship builder leaves out what equipment modules do to the mass, but the ship itself doesn't, so both numbers are shown when they differ.
-- **Mobility.** It is the ship builder's number from 0 to 100. Under a limit that depends on the reactor's class, the ship builder warns that it is low, and so does this line. The Panoptes Atlas engines turn a ship by values of their own. A ship with one of them shows no mobility, and the line says why.
+- **Jump range.** It is in light years, before the Astrodynamics skill and crew, and 30 is the most a ship can have. "Too heavy to grav jump without skills" means that the grav drive can't move this mass far enough. With the skill the ship may still jump. The ship builder leaves out what equipment modules do to the mass, but the ship itself doesn't, so both numbers are shown when they differ. For a ship that is too heavy, only the ship builder's number is shown, and the line says when a module's change to the mass isn't in it.
+- **Mobility.** It is the ship builder's number from 0 to 100. Under a limit that depends on the reactor's class, the ship builder warns that it is low, and so does this line. It uses the engines' own power, whatever a module does to it, as the ship builder does. The Panoptes Atlas engines turn a ship by values of their own. A ship with one of them shows no mobility, and the line says why.
 - **Landing gear.** The landing gear needs a rating of 1 for every 200 of mass. This too leaves out what equipment modules do to the mass.
-- **Class.** It is the reactor's class. A ship without a reactor shows the highest class of its parts.
-- **Hull.** The game shows 1 more than the parts add up to, and so does this line.
+- **Class.** It is the reactor's class, and none when the reactor has none. A ship without a reactor shows the highest class of its parts.
+- **Hull.** The game shows 1 more than the parts add up to, and so does this line. Hull, crew and cargo are cut to whole numbers, as in the game.
 - **Different parts.** Most numbers are added up. Of the speed and boost ratings and of scan jammers, the lowest part's number counts.
-- **Equipment modules.** They are parts of the ship, and what they do is read from their records: first what they add, then their percentages. The mass is shown exactly, and the game's screens show whole numbers, so the ship builder can show 1 more. A module that works in another way, such as with a script, is named but changes no number here. An effect that sf-save-reader can't work out is named in a warning. If it could change the jump range, mobility or landing check, those aren't shown.
-- **Mods.** The game keeps these rules in its settings and lists, and a mod can change them. sf-save-reader reads both from the installed plugins, and a note names a plugin that changes a setting.
+- **Equipment modules.** They are parts of the ship, and what they do is read from their records: first what they add, then their percentages. The mass is shown exactly, and the game's screens show whole numbers, so the ship builder can show 1 more. A module that works in another way, such as with a script, is named but changes no number here. An effect that sf-save-reader can't work out is named in a warning. If it could change the mass or the grav jump thrust, the jump range, mobility and landing check aren't shown.
+- **Mods.** The game keeps these rules in its settings and lists, and a mod can change them. sf-save-reader reads both from the installed plugins, and the note about overrides (above) names the plugin and the settings it changes.
 
-If a part isn't found, or a part's number names a curve table, the jump range, mobility and landing check aren't shown.
+If a part isn't found, or a part's number names a curve table, the jump range, mobility and landing check aren't shown. The line, and `missing` in the JSON output, say why.
 
 ### `ship-files`: keep or share a ship
 
@@ -621,11 +621,12 @@ Each ship in `ships --json` has `name`, `hasPartList` and `partCount`. `otherShi
 `statistics` also has these fields. The first three are `null` when they aren't known:
 
 - `jumpRange` has `lightYears` (what the ship itself has: `null` when it is too heavy or has two or more grav drives), `inShipBuilder`, `tooHeavy` and the number of `gravDrives`.
-- `mobility` has `value`, `lowBelow` (the limit; `null` without a reactor) and `low`.
+- `mobility` has `value`, `lowBelow` (the limit; `null` without a reactor that has a class) and `low`.
 - `landing` has `rating`, `needed` and `enough`.
+- `missing` says why `jumpRange`, `mobility` or `landing` is `null`, by its name. It is empty when none is.
 - `equipmentModules` lists each module with its `part`, its `module` record, its `effects` and `doesMore` (it does something that isn't in the numbers). An effect has the `statistic` it changes (a name in `values`, or `null`), the `change`, `percent` (a `change` of -0.2 is then 20% less) and `counted`.
 
-In `weaponGroups`, `powerEach` is `null` when the weapons of a group use different amounts of power, and `powerTotal` is the power of them all. Both are `null` without statistics, or when a part's record doesn't say how much it uses. `damage`, `shieldDamage` and `emDamage` are `null` for missiles and torpedoes, when the weapon's record has no such damage, and when the numbers aren't known. The angles of `ship --json` are in radians, as in a ship file. The `notes` of `ship --json` hold the notes of the text output, the parts and weapons that weren't found, the parts whose numbers name a curve table, and the interior cells that can't be read. Other warnings, such as a plugin that can't be read, are only in the error output, and exit code 1 says that there were some. The angles of `positions --json` are in degrees.
+In `weaponGroups`, `powerEach` is `null` when the weapons of a group use different amounts of power, and `powerTotal` is the power of them all. Both are `null` without statistics, or when a part's record doesn't say how much it uses. `damage`, `shieldDamage` and `emDamage` are `null` for missiles and torpedoes, when the weapon's record has no such damage, and when the numbers aren't known. The angles of `ship --json` are in radians, as in a ship file. The `notes` of `ship --json` hold the notes of the text output, the parts and weapons that weren't found, the parts whose numbers name a curve table, the module effects that aren't in the numbers, and the interior cells that can't be read. Other warnings, such as a plugin that can't be read, are only in the error output, and exit code 1 says that there were some. The angles of `positions --json` are in degrees.
 
 ## Using it as a library
 
