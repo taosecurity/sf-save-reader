@@ -1249,7 +1249,9 @@ static (string Error, string? Fix)? CheckOptions(string[] a, bool redact)
         {
             if (++files > spec.files)
                 return ($"unexpected argument '{(redact ? "(save)" : s)}' for '{cmd}'",
-                        grouped ? "every save goes after --good or --bad, and a path with spaces goes in quotes"
+                        // Windows reads \" at the end of "D:\My Ships\" as a quote inside the name, and the next quoted value then falls apart.
+                        OperatingSystem.IsWindows() && a.Any(x => x.Contains('"')) ? "leave out the backslash before a closing quotation mark, as in \"D:\\My Ships\""
+                                : grouped ? "every save goes after --good or --bad, and a path with spaces goes in quotes"
                                 : cmd is "ship" or "ship-files" ? "write --ship before the ship's name or form ID, and put a path or name with spaces in quotes"
                                 : "remove it, or if it is part of a path with spaces, put the whole path in quotes");
             continue;
