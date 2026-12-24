@@ -14,7 +14,8 @@ public static class Compare
         ["PlayerLevel"] = "game state",
     };
 
-    /// <param name="redact">Leave out the file names and the player name (they identify the player).</param>
+    /// <param name="redact">Leave out the file names and the player name (they identify the player), and the location
+    /// (in a save made aboard a ship it is the ship's name).</param>
     public static void Print(string pathA, SfsContainer ca, SaveGame a, string pathB, SfsContainer cb, SaveGame b, bool redact = false)
     {
         Console.WriteLine($"A  {(redact ? "(redacted)" : Path.GetFileName(pathA))}");
@@ -25,7 +26,7 @@ public static class Compare
         foreach (var (name, va, vb) in Fields(a, b))
         {
             if (va == vb) continue;
-            if (redact && name == "PlayerName") { n++; Console.WriteLine($"  {name,-20} (differs; redacted)"); continue; }
+            if (redact && name is ("PlayerName" or "Location")) { n++; Console.WriteLine($"  {name,-20} (differs; redacted)"); continue; }
             n++;
             Notes.TryGetValue(name, out var note);
             Console.WriteLine($"  {name,-20} A={va}  B={vb}{(note is null ? "" : $"   ({note})")}");

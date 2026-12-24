@@ -8,6 +8,7 @@ sealed class FakeSave
 {
     public byte SaveVersion = 153;
     public string Player = "Test Pilot";
+    public string Location = "Nowhere";
     public List<string> Full = ["Starfield.esm", "Made-Up-Full.esm"];
     public List<string> Light = ["MadeUpLight0.esm", "MadeUpLight1.esm"];
     public List<string> Medium = ["MadeUpMedium0.esm"];
@@ -59,7 +60,7 @@ sealed class FakeSave
         w.Ascii("SFS_SAVEGAME");
         var header = new Writer();
         header.U32(27); header.U8(SaveVersion); header.U32(7); header.Str(Player); header.U32(3);
-        header.Str("Nowhere"); header.Str("0d.1h.2m.0 days.1 hours.2 minutes"); header.Str("Human"); header.U16(1);
+        header.Str(Location); header.Str("0d.1h.2m.0 days.1 hours.2 minutes"); header.Str("Human"); header.U16(1);
         header.F32(Experience); header.F32(100); header.U64(0x01DB000000000000);
         w.U32((uint)header.Length); w.Bytes(header.ToArray());
         w.U8(SaveVersion); w.Str("9.9.9.0"); w.Str("9.9.9.0");

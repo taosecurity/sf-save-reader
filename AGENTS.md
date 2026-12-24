@@ -65,7 +65,7 @@ Steam saves are in `%USERPROFILE%\Documents\My Games\Starfield\Saves`. Quote eve
    What tells several good saves from several bad ones (one or more saves in each group; `--quests` or `--plugin`, not both; no `--json`). `--quests` lists the quest state that every bad save has and no good one, and the reverse. `--plugin` lists the plugin's change records that differ between every good save and every bad one:
    `sf-save-reader compare --good "<good.sfs>" --bad "<bad1.sfs>" "<bad2.sfs>" --quests --data`
 8. Output that is safe to share (no player name or file name):
-   add `--redact` to any command (it also hides ship names on the screen and in the log, and the location that `dump` shows, which is the ship's name in a save made aboard a ship, but a ship file and its file name still hold the ship's name).
+   add `--redact` to any command (it also hides ship names on the screen and in the log, and the location that `dump` and `compare` show, which is the ship's name in a save made aboard a ship, but a ship file and its file name still hold the ship's name).
 9. A log for troubleshooting:
    add `--verbose` (log to stderr) or `--log "<file.log>"` to any command.
 10. The header and plugin list as JSON, fast on a big save (no change records, `body` is `null`):

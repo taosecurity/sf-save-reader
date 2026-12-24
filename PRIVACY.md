@@ -67,7 +67,7 @@ share it:
 
 `--redact` replaces the save's file name and the player's name with `(redacted)` in the output, and the save's file
 name with `(save)` in error lines and the log. In a `compare` run the save's label stands before it, as in
-`Good 2 (save)`. The folder of `ship-files` shows as `(folder)`. Other paths stay, such as the `--data` folder in a warning or the log. Ship names are hidden on the screen and in the log, but not in a ship file or its file name. The location that `dump` shows is hidden too, because in a save made aboard a ship it is the ship's name. Plugin names, quest states and the rest of your ship and outpost data stay. The format has no platform or account ID field that sf-save-reader reads.
+`Good 2 (save)`. The folder of `ship-files` shows as `(folder)`. Other paths stay, such as the `--data` folder in a warning or the log. Ship names are hidden on the screen and in the log, but not in a ship file or its file name. The location that `dump` and `compare` show is hidden too, because in a save made aboard a ship it is the ship's name. Plugin names, quest states and the rest of your ship and outpost data stay. The format has no platform or account ID field that sf-save-reader reads.
 
 ## Personal data
 

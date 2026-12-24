@@ -69,7 +69,7 @@ const string Usage = """
       --redact                          leave out the player name and the save's file name (it holds the
                                         character ID and the player name) in the output and the log, and the
                                         names of ships (a ship file still holds its ship's name), and so the location
-                                        that dump shows, which is the ship's name in a save made aboard
+                                        in dump and compare: in a save made aboard a ship it is the ship's name
       --data [DIR]                      the game's Data folder, for the commands that show --data above (the others
                                         say that it does nothing there); with no folder (or "auto") it is looked for:
                                         STARFIELD_DATA, the Steam libraries, then X:\XboxGames\Starfield\Content\Data
@@ -167,6 +167,7 @@ string Scrub(string text)
         try { full = Path.GetFullPath(args[i]); } catch (Exception) { full = args[i]; }
         // The folder of ship-files can have a plain word as its name, so only its whole path is replaced.
         bool folder = IsFolderArg(i);
+        if (folder) full = Path.TrimEndingDirectorySeparator(full);     // as .NET's messages name it
         foreach (var s in new[] { full, folder ? "" : args[i], folder ? "" : Path.GetFileName(args[i]) }.Where(s => s.Length > 0)
                                                                           .OrderByDescending(s => s.Length))
             text = text.Replace(s, folder ? "(folder)" : "(save)", StringComparison.OrdinalIgnoreCase);
@@ -1194,9 +1195,10 @@ static (int files, string[] flags, string[] values) CommandSpec(string cmd) => c
     _ => (0, [], []),
 };
 
-/// <summary>An option as the messages and the log show it. With --redact, one written as --ship=NAME or --ship:NAME ends there,
-/// because what follows can be a ship's or a save's name.</summary>
-static string ShownOption(string a, bool redact) => redact && a.StartsWith("--") ? a[..Math.Min(a.Length, 1 + a.TakeWhile(c => char.IsAsciiLetter(c) || c == '-').Count())] : a;
+/// <summary>An option as the messages and the log show it. With --redact, one written as --ship=NAME, or with no space at all,
+/// shows no name, and any other ends at its first character that isn't a letter or a hyphen: a save's name can follow.</summary>
+static string ShownOption(string a, bool redact) => redact && a.Length > 6 && a.StartsWith("--ship", StringComparison.OrdinalIgnoreCase) ? "--ship(ship)"
+    : redact && a.StartsWith("--") ? a[..Math.Min(a.Length, 1 + a.TakeWhile(c => char.IsAsciiLetter(c) || c == '-').Count())] : a;
 
 static bool IsCommand(string a) => CommandSpec(a.ToLowerInvariant()).files > 0;
 

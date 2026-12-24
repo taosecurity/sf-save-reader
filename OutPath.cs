@@ -69,7 +69,7 @@ public static class OutPath
         path = StripLongPrefix(path);
         if (HasColon(path)) return "the name holds a colon (on Windows that writes a hidden stream into another file)";
         if (File.Exists(path)) return "it is a file, not a folder";
-        string name = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
+        string name = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
         if (name is not ("." or "..") && (name.EndsWith('.') || name.EndsWith(' '))) return "the name ends in a dot or a space (Windows drops them)";
         return Directory.Exists(path) ? null : GameFile(name);
     }

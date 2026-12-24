@@ -22,7 +22,7 @@ For AI assistants: step-by-step instructions are in [AGENTS.md](AGENTS.md).
 
 These excerpts come from a real save of a new character in a large mod list (the Star Wars Genesis Wabbajack list, 169 plugins). Mod names were changed, and lines marked `...` were left out to keep them short.
 
-`dump --redact` shows the header and the plugin list, with the player name and the file name hidden:
+`dump --redact` shows the header and the plugin list, with the player name, the location and the file name hidden:
 
 ```
 > sf-save-reader dump "Exitsave0_....sfs" --redact
@@ -570,7 +570,7 @@ sf-save-reader collects nothing and makes no network calls of its own. A save or
 
 A save's file name holds the character ID and the player name (in hex), and the header holds the player name. `--redact` replaces both with `(redacted)` in the output, and the file name with `(save)` in error lines and the log, so you can share the output. The folder of `ship-files` becomes `(folder)`.
 
-It also hides ship names on the screen and in the log, and the location that `dump` shows, because that is the ship's name in a save made aboard a ship. A ship file still holds its ship's name, and `ship-files` still names each file after its ship. In a `compare` run the save's label stands before the placeholder in error lines and the log, as in `Good 2 (save)`. Plugin names, quest states and the rest of your ship and outpost data stay. So do other paths, such as the `--data` folder in a warning or the log: if yours holds your Windows user name, change it before you share them.
+It also hides ship names on the screen and in the log, and the location that `dump` and `compare` show, because that is the ship's name in a save made aboard a ship. A ship file still holds its ship's name, and `ship-files` still names each file after its ship. In a `compare` run the save's label stands before the placeholder in error lines and the log, as in `Good 2 (save)`. Plugin names, quest states and the rest of your ship and outpost data stay. So do other paths, such as the `--data` folder in a warning or the log: if yours holds your Windows user name, change it before you share them.
 
 A warning about a master that is missing names the second folder that was searched without its path. A warning about that second folder itself (a damaged master there, or a folder that can't be listed) holds its full path, also with `--redact`; the log then leaves the path out. The path of `Documents\My Games\Starfield\Data` has your user name, and the path of the game's own Data folder can too. The format has no platform or account ID field that sf-save-reader reads.
 
@@ -634,7 +634,7 @@ For ships, `CustomShips.Read` gives the part lists and interior cells, `ShipObje
 - With `--data`, a plugin header whose `XXXX` size runs past the header's end is read up to that point, without a warning; nothing past the header is read.
 - On a case-sensitive file system (Linux), when two Data files or two Strings folders have names that differ only in letter case, sf-save-reader reads one of them (the exact spelling when there is one, else the first in sorted order). For a name the run looks up, it warns and names the one it read. Keep only one of the two: a Windows folder normally can't hold such a pair.
 - That case rule doesn't cover BA2 archives: of two archives whose names match except for letter case, the first in sorted order that holds the strings file is read, without a warning.
-- `--placed` reads each plugin that overrides a shown reference's plugin through to the end, one record header at a time, so with many large mods it can take a while. `ship --data` reads only the ship part and weapon groups of the plugins that can change the ship's parts and weapons.
+- `--placed` reads each plugin that overrides a shown reference's plugin through to the end, one record header at a time, so with many large mods it can take a while. For its statistics, `ship --data` reads only the ship part and weapon groups of the plugins that can change the ship's parts and weapons. It looks up names in the plugins of the ship's parts, weapons, objects and template.
 - With `--data`, a plugin record is read whole into memory: a plugin with a record over 256 MB (no real plugin has one) can stop the run with an error instead of a warning for that plugin.
 - `--log`, `extract` and `ship-files` refuse an output name with a colon on every system, Linux included, so a command works the same everywhere.
 - `--data auto` also tries a network folder listed in Steam's `libraryfolders.vdf`. If Starfield.esm is there, that folder is read (read-only) like a local Data folder, over the network. Steam writes that file; name the folder with `--data <folder>` to avoid the search. The same search runs when the `--data` folder is `Documents\My Games\Starfield\Data` and a master is missing.

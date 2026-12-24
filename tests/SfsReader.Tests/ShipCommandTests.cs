@@ -356,7 +356,7 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.Contains("fix: ", err);
         }
         Assert.Equal("mine", File.ReadAllText(file));
-        foreach (string name in new[] { "Ships ", "Ships..", "Ships.zip", "Ships.zip" + Path.DirectorySeparatorChar, "Ships.zip." })
+        foreach (string name in new[] { "Ships ", "Ships..", "Ships.zip", "Ships.zip" + Path.DirectorySeparatorChar, "Ships.zip//", "Ships.zip." })
         {
             Assert.Equal(2, Run("ship-files", Save(), Path.Combine(dir, name)).Code);
             Assert.Empty(Directory.GetDirectories(dir));
@@ -405,6 +405,24 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.DoesNotContain("Nowhere", text);
             Assert.Contains("Made-Up-Full.esm", text);
         }
+        var aboard = Save();
+        aboard.Location = "Paper Kite";
+        string second = Path_(aboard);
+        Assert.Contains("A=Nowhere  B=Paper Kite", Run("compare", Save(), second).Out);
+        string compared = Run("compare", Save(), second, "--redact").Out;
+        Assert.Contains("Location             (differs; redacted)", compared);
+        Assert.DoesNotContain("Paper Kite", compared);
+    }
+
+    [Fact]
+    public void Redact_hides_a_folder_that_cannot_be_made_also_with_a_separator_at_its_end()
+    {
+        string file = Path.Combine(dir, "a file");
+        File.WriteAllText(file, "");
+        string folder = Path.Combine(file, "Bob") + Path.DirectorySeparatorChar, log = Path.Combine(dir, "run.log");
+        var (code, _, err) = Run("ship-files", Save(), folder, "--redact", "--log", log);
+        Assert.Equal(3, code);
+        Assert.DoesNotContain("Bob", err + File.ReadAllText(log));
     }
 
     [Fact]
@@ -429,13 +447,13 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
     public void Redact_hides_a_ship_name_written_with_an_equals_sign()
     {
         string save = Path_(Save()), log = Path.Combine(dir, "equals.log");
-        foreach (string[] args in new string[][] { ["ship", save, "--ship=Paper Kite"], ["ship", "--ship=Paper Kite", save], ["--ship=Paper Kite", save], ["--ship=Paper Kite"] })
+        foreach (string[] args in new string[][] { ["ship", save, "--ship=Paper Kite"], ["ship", "--ship=Paper Kite", save], ["--ship=Paper Kite", save], ["--ship=Paper Kite"], ["ship", save, "--shipPaper Kite"], ["ship", save, "--ship:Paper Kite"] })
         {
             var (code, text, err) = ToolRunner.Run(output, [.. args, "--redact", "--log", log]);
             Assert.Equal(2, code);
-            Assert.Contains("--ship=", err);
+            Assert.Contains("--ship(ship)", err);
             Assert.DoesNotContain("Kite", text + err + File.ReadAllText(log));
-            Assert.Contains("--ship=Paper Kite", ToolRunner.Run(output, args).Err);
+            Assert.Contains("Paper Kite", ToolRunner.Run(output, args).Err);
         }
     }
 
