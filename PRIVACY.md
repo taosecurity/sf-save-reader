@@ -52,8 +52,8 @@ its full path, also with `--redact`, and the log then leaves the path out. The p
 ## What a ship file holds
 
 A ship file is meant for sharing. It holds the ship's name, the save's game version, the tool's version, the ship's
-template, parts, positions, rotations, paint and weapon groups, the named objects inside with their positions, and
-the names of the plugins that those come from. The file is named after the ship.
+template, parts, positions, rotations, paint and weapon groups, the named objects inside with their positions,
+and the names of the plugins that those come from. With `--data` it also holds the names of the parts and objects. The file is named after the ship.
 
 It doesn't hold the character's name or ID, the save's file name, cargo, crew, money, quests, or form numbers that
 only mean something in that save. Three things in it can still say something about you, so read the file before you
