@@ -145,7 +145,7 @@ The format is written up in [FORMAT.md](FORMAT.md), with where each fact came fr
 | `positions <save> [--plugin NAME] [--filter TEXT] [--limit N] [--data [DIR]] [--placed] [--lang CODE] [--json]` | Where the save holds each placed object and actor that moved or changed, or that the game created during play: x, y, z, angles (degrees) and cell. `--placed` (needs `--data`) adds where the plugin places it and the distance. |
 | `size <save> [--top N] [--json]` | What takes the space in the save: each section with its share and what it holds, the global data entries by type, the string table and the procedural instance table, and the change records by type and by plugin, split into forms that changed and objects the game created during play. Each list keeps its N biggest rows (default 10, `--top 0` keeps all) and sums the rest. The global data, the tables at the end and the change records need version 153; older saves get the sections only. |
 | `ships <save> [--data [DIR]] [--lang CODE] [--json]` | The ships the player owns, the home ship and the one before it, the template each was made from (named with `--data`), and each ship's name and number of parts when the save has its part list. Other people's ships with a part list are listed too. |
-| `ship <save> --ship NAME\|ID [--data [DIR]] [--lang CODE] [--json]` | One ship: its parts with position, rotation and paint, its weapon groups, and the objects inside. `--data` adds names and statistics. |
+| `ship <save> --ship NAME\|ID [--data [DIR]] [--lang CODE] [--json]` | One ship: its parts with position, rotation and paint, its weapon groups, and the objects inside. `--data` adds names and statistics, with the jump range, mobility and landing check. |
 | `ship-files <save> <folder> [--ship NAME\|ID] [--data [DIR]] [--lang CODE]` | Writes a ship file (`.ship.json`) for each owned ship that has a part list, or for one ship. It never overwrites a file. |
 | `outposts <save> [--data [DIR]] [--lang CODE] [--json]` | The outpost beacons, and for each one its location, the objects linked to it by cell, and the 5 most common kinds (named with `--data`; `--json` lists every kind). |
 | `compare <a.sfs> <b.sfs> [--quests [--data [DIR]] [--lang CODE]]` | Header fields, plugins and sections that differ between two saves. With `--quests`, the quests that differ instead. |
@@ -201,7 +201,7 @@ This run and the three after it use a made-up save and made-up plugins. Every na
 Owned ships     3
   FF000812 (created)  "Paper Kite"  (home ship)
     made from Starfield.esm:900
-    5 parts, in a part list of its own in the save
+    9 parts, in a part list of its own in the save
   00000901 Starfield.esm:901
     made from a template its plugin names (--data shows it)
     no part list of its own in the save
@@ -226,7 +226,7 @@ A ship gets a part list of its own in the save when it is changed in the ship bu
 > sf-save-reader ship MadeUp.sfs --ship "Paper Kite" --data Data
 Ship            "Paper Kite"  FF000812 (created), owned by the player, the home ship
 Made from       Starfield.esm:900
-Parts           5 (number, position, angles in degrees, paint, part)
+Parts           9 (number, position, angles in degrees, paint, part)
     0  x    0.00  y    2.50  z   -1.00  angles x 0.0 y 0.0 z 0.0  paint #1A334C - #B2CCE6  Starfield.esm:710  Made-Up Cockpit  [MadeUpMade-UpCockpit]
     1  x    1.00  y    2.50  z   -1.00  angles x 0.0 y 0.0 z 0.0  paint default  Starfield.esm:713  Turret Fore  [MadeUpTurretFore]
 ...
@@ -245,22 +245,32 @@ Objects inside  3 that the save names, 1 of them placed in decorating mode
 Statistics (before skills, crew and power settings)
   Core
     class                      B
-    hull                       100
-    mass                       120.5
+    hull                       101
+    mass                       180
+    reactor power              20
 ...
+  Capacity
+    cargo                      240, 40 of it shielded
+...
+    crew                       2, the lower of crew stations 2 and crew rating 3.5
   Movement
+    jump range                 23 light years (22 in the ship builder, which leaves out what modules do to the mass)
+    mobility                   71 of 100 (below 60 is low for class B)
+    landing gear               enough: rating 2, 1 needed
     engines                    2
     top speed                  130
-    reverse speed              32 to 35
 ...
+  Equipment modules
+    Hollow Rivets              mass -10%
+    not in these numbers, because they work in another way: Lucky Horseshoe
 Note: the statistics are values before skills, crew and power settings. The weapon numbers come from the game's records and weren't compared with the numbers the game shows.
-Note: the engines are of different kinds. The top speed is the slowest engine's; the other engine ratings are shown from the lowest to the highest, because which one counts isn't known.
+Note: the engines are of different kinds. Of each speed and boost rating, the game takes the lowest.
 ```
 
 - **Positions.** They are in the ship's own space: +y is the bow, +x is starboard, and +z is up.
 - **Paint.** `default` means the part keeps its own colors. Otherwise there are three colors, and `-` marks one that stays the default.
 - **Objects.** `placed` marks an item placed in the ship's decorating mode. `other` can be the player's or the game's, and the save doesn't say which.
-- **Statistics.** They need `--data` and come from the records of the parts and weapons, with the plugins of DLC and mods included. If a part's plugin is missing, a warning names it, and the numbers are incomplete. If other plugins of the save aren't in the Data folder, a note gives their number and names up to five: any change they make to parts and weapons isn't in the numbers (below). A note says which plugin's override of a record is used.
+- **Statistics.** They need `--data` and come from the records of the parts and weapons, with the plugins of DLC and mods included. If a part's plugin is missing, a warning names it, and the numbers are incomplete. If other plugins of the save aren't in the Data folder, a note gives their number and names up to five: any change they make to parts, weapons and the ship builder's rules isn't in the numbers (below). A note says which plugin's override of a record is used.
 - **Missiles and torpedoes.** A weapon group that fires them shows no damage, and a note says so. Their damage is in the record of their explosion, which sf-save-reader doesn't read.
 - **A ship with no part list.** `ship` still shows its template and the objects inside that the save names.
 
@@ -270,12 +280,25 @@ This run uses a Data folder that lacks one of the save's plugins:
 > sf-save-reader ship MadeUp.sfs --ship "Tin Heron" --data OldData
 Ship            "Tin Heron"  FF000813 (created), owned by the player
 ...
-Note: 1 plugin(s) of the save aren't in OldData, so the statistics leave out any change they make to ship parts and weapons (the mods were removed since the save, or are only in the game's other Data folder? It has two: its own and Documents\My Games\Starfield\Data): MadeUpLight1.esm
+Note: 1 plugin(s) of the save aren't in OldData, so the statistics leave out any change they make to ship parts, weapons and the ship builder's rules (the mods were removed since the save, or are only in the game's other Data folder? It has two: its own and Documents\My Games\Starfield\Data): MadeUpLight1.esm
 ```
 
 With Mod Organizer 2, start sf-save-reader from it, or every mod is missing ("Where saves and plugins are" below).
 
-The rules give every number in the in-game exports of three ships. Those exports don't include the repair rate or the weapon numbers. Each of those ships had one kind of engine. The slowest engine sets the top speed of a ship with different engines. That hasn't been checked against the game.
+#### How the numbers are worked out
+
+The rules were read from the game's program. They were checked against 74 of the game's own ships (hull, crew and jump range), and they give every number in the in-game exports of three ships. The mobility was checked against two ships, and the landing check wasn't compared with the game's screen. Those exports don't include the repair rate or the weapon numbers.
+
+- **Jump range.** It is in light years, before the Astrodynamics skill and crew, and 30 is the most a ship can have. "Too heavy to grav jump without skills" means that the grav drive can't move this mass far enough. With the skill the ship may still jump. The ship builder leaves out what equipment modules do to the mass, but the ship itself doesn't, so both numbers are shown when they differ.
+- **Mobility.** It is the ship builder's number from 0 to 100. Under a limit that depends on the reactor's class, the ship builder warns that it is low, and so does this line. The Panoptes Atlas engines turn a ship by values of their own. A ship with one of them shows no mobility, and the line says why.
+- **Landing gear.** The landing gear needs a rating of 1 for every 200 of mass. This too leaves out what equipment modules do to the mass.
+- **Class.** It is the reactor's class. A ship without a reactor shows the highest class of its parts.
+- **Hull.** The game shows 1 more than the parts add up to, and so does this line.
+- **Different parts.** Most numbers are added up. Of the speed and boost ratings and of scan jammers, the lowest part's number counts.
+- **Equipment modules.** They are parts of the ship, and what they do is read from their records: first what they add, then their percentages. The mass is shown exactly, and the game's screens show whole numbers, so the ship builder can show 1 more. A module that works in another way, such as with a script, is named but changes no number here. An effect that sf-save-reader can't work out is named in a warning. If it could change the jump range, mobility or landing check, those aren't shown.
+- **Mods.** The game keeps these rules in its settings and lists, and a mod can change them. sf-save-reader reads both from the installed plugins, and a note names a plugin that changes a setting.
+
+If a part isn't found, or a part's number names a curve table, the jump range, mobility and landing check aren't shown.
 
 ### `ship-files`: keep or share a ship
 
@@ -285,8 +308,8 @@ A ship is skipped with a warning when its part list is empty or names a part tha
 
 ```
 > sf-save-reader ship-files MadeUp.sfs MyShips
-  Paper Kite.ship.json  5 parts, 2 objects inside (1 placed in decorating mode)
-  Tin Heron.ship.json  2 parts, 0 objects inside (0 placed in decorating mode)
+  Paper Kite.ship.json  9 parts, 2 objects inside (1 placed in decorating mode)
+  Tin Heron.ship.json  2 parts, 1 object inside (0 placed in decorating mode)
 warning: 1 object(s) inside are made from something in no plugin the save lists, so they aren't in the files
 Note: 1 more object(s) inside aren't in the files, because the save doesn't say what they are.
 Note: ...
@@ -582,7 +605,7 @@ A warning about a master that is missing names the second folder that was search
 
 ```
 error: Save12.sfs: save version 143 (game 1.14.74.0) isn't supported; this reader reads save version 153 only
-fix: sf-save-reader 0.8.0 reads change records for save version 153 (seen from Starfield 1.16.236 on) only; ...
+fix: sf-save-reader 0.9.0 reads change records for save version 153 (seen from Starfield 1.16.236 on) only; ...
 ```
 
 For a bug report, run the command again with `--log sf-save-reader.log --redact` and attach the log.
@@ -591,9 +614,16 @@ Exit codes: 0 = done; 1 = done with warnings (or some quest or position records 
 
 ## JSON output
 
-`dump --json`, `records --json`, `quests --json`, `positions --json`, `size --json`, `ships --json`, `ship --json` and `outposts --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.8.0), `tool` (name and version), `file` and the data (`save` and `body`, `records`, `quests`, `positions`, `size`, `ships` with `otherShipsWithPartList`, `otherShips`, `scriptedParts` and `notes`, `ship` with `notes`, or `outposts` with `otherOutpostLocations` and `notes`). `size` holds the script data under `scriptData` and the key kinds under `proceduralInstances.keyKinds`. A new field may be added without a new schema version; a field that is renamed or removed raises it.
+`dump --json`, `records --json`, `quests --json`, `positions --json`, `size --json`, `ships --json`, `ship --json` and `outposts --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.9.0), `tool` (name and version), `file` and the data (`save` and `body`, `records`, `quests`, `positions`, `size`, `ships` with `otherShipsWithPartList`, `otherShips`, `scriptedParts` and `notes`, `ship` with `notes`, or `outposts` with `otherOutpostLocations` and `notes`). `size` holds the script data under `scriptData` and the key kinds under `proceduralInstances.keyKinds`. A new field may be added without a new schema version; a field that is renamed or removed raises it.
 
-Each ship in `ships --json` has `name`, `hasPartList` and `partCount`. `otherShips` lists the ships with a part list that the player doesn't own and that aren't in `ships` (a home ship or previous home ship is there, with `owned` false), with `form`, `formId`, `name` and `partCount`; `otherShipsWithPartList` is their number. If the owned ships can't be read, `ships` is `null` and `otherShips` holds every ship with a part list, the player's own too. If the part lists can't be read, `hasPartList`, `otherShips` and `otherShipsWithPartList` are `null`. In `ship --json`, `owned` and `homeShip` are `null` if the owned ships can't be read. The `ship` object of `ship --json` has `name`, `form`, `formId`, `plugin`, `localId`, `owned`, `homeShip`, `template`, `hasPartList`, `parts`, `weaponGroups`, `interiorCell`, `objects`, `unnamedObjects`, `removedObjects` and `statistics` (`null` without `--data` or without a part list). An `interiorCell` that is `null` means that what is inside isn't known: `objects` is then empty and the two counts are 0. `statistics` has `shipClass`, the number of `engines`, the number of `partsNotFound`, and `values` with every number by its name. A value is a number, but `reverseSpeed`, `strafeSpeed`, `boostSpeed`, `boostFuel` and `boostRecharge` are always an object with `lowest` and `highest`.
+Each ship in `ships --json` has `name`, `hasPartList` and `partCount`. `otherShips` lists the ships with a part list that the player doesn't own and that aren't in `ships` (a home ship or previous home ship is there, with `owned` false), with `form`, `formId`, `name` and `partCount`; `otherShipsWithPartList` is their number. If the owned ships can't be read, `ships` is `null` and `otherShips` holds every ship with a part list, the player's own too. If the part lists can't be read, `hasPartList`, `otherShips` and `otherShipsWithPartList` are `null`. In `ship --json`, `owned` and `homeShip` are `null` if the owned ships can't be read. The `ship` object of `ship --json` has `name`, `form`, `formId`, `plugin`, `localId`, `owned`, `homeShip`, `template`, `hasPartList`, `parts`, `weaponGroups`, `interiorCell`, `objects`, `unnamedObjects`, `removedObjects` and `statistics` (`null` without `--data` or without a part list). An `interiorCell` that is `null` means that what is inside isn't known: `objects` is then empty and the two counts are 0. `statistics` has `shipClass`, the number of `engines`, the number of `partsNotFound`, and `values` with every number by its name. A value is a number, but `reverseSpeed`, `strafeSpeed`, `boostSpeed`, `boostFuel` and `boostRecharge` are always an object with `lowest` and `highest`; the lowest is the ship's number. `crew` is the ship's crew, `cargo` leaves the shielded cargo out, and `totalCargo` has both.
+
+`statistics` also has these fields. The first three are `null` when they aren't known:
+
+- `jumpRange` has `lightYears` (what the ship itself has: `null` when it is too heavy or has two or more grav drives), `inShipBuilder`, `tooHeavy` and the number of `gravDrives`.
+- `mobility` has `value`, `lowBelow` (the limit; `null` without a reactor) and `low`.
+- `landing` has `rating`, `needed` and `enough`.
+- `equipmentModules` lists each module with its `part`, its `module` record, its `effects` and `doesMore` (it does something that isn't in the numbers). An effect has the `statistic` it changes (a name in `values`, or `null`), the `change`, `percent` (a `change` of -0.2 is then 20% less) and `counted`.
 
 In `weaponGroups`, `powerEach` is `null` when the weapons of a group use different amounts of power, and `powerTotal` is the power of them all. Both are `null` without statistics, or when a part's record doesn't say how much it uses. `damage`, `shieldDamage` and `emDamage` are `null` for missiles and torpedoes, when the weapon's record has no such damage, and when the numbers aren't known. The angles of `ship --json` are in radians, as in a ship file. The `notes` of `ship --json` hold the notes of the text output, the parts and weapons that weren't found, the parts whose numbers name a curve table, and the interior cells that can't be read. Other warnings, such as a plugin that can't be read, are only in the error output, and exit code 1 says that there were some. The angles of `positions --json` are in degrees.
 
@@ -620,15 +650,16 @@ For ships, `CustomShips.Read` gives the part lists and interior cells, `ShipObje
 - Of what the global data entries hold, only the script (Papyrus) data and the ships' part lists and cells are read. It doesn't decode inventories or most other record data (see FORMAT.md, "Not in this file").
 - A ship that was never changed in the ship builder has no part list in the save, so `ship` can't list its parts and `ship-files` skips it.
 - Most objects inside a ship can't be named, because their records don't say what they are. They are counted, and a ship file leaves them out.
-- Statistics are values before skills, crew and power settings. The weapon numbers weren't compared with the game's screen. Missiles and torpedoes show no damage, because explosions aren't read. The shots of two EM weapons, EMP-80 and EMP-200, seem to explode too, so they may do more hull and shield damage than shown. The class is the highest class among the parts, and which crew number the game shows as the maximum isn't known.
-- With engines of different kinds, the slowest engine sets the top speed. That rule, and which value counts for the other engine ratings, isn't checked against the game.
+- Statistics are values before skills, crew and power settings. The weapon numbers weren't compared with the game's screen. Missiles and torpedoes show no damage, because explosions aren't read. The shots of two EM weapons, EMP-80 and EMP-200, seem to explode too, so they may do more hull and shield damage than shown.
+- With engines of different kinds, the lowest of each rating counts. The game's program says so, but no ship with different engines was compared with the game's screen.
+- An equipment module's effect that works only under a condition, such as in combat, isn't in the statistics.
 - A ship file can't be loaded into the game. sf-save-reader writes it and never changes a save.
 - `outposts` counts are a floor, and the save doesn't show which planet an outpost is on.
 - Change records, quests and ships: save version 153 only (above).
 - A save whose header claims more than 8 times the file's own size in save data is refused as damaged (real saves unpack to under 3.5 times).
 - It doesn't run the game's scripts, so "running" may still be "starting" for a quest that just began (FORMAT.md, "Quest state").
 - `dump --json` on a damaged version-153 save prints the header and plugin list with `body` null and a warning in `save.Warnings`, and ends with exit code 1.
-- With `--data`, `records`, `quests`, `positions`, `ships`, `ship`, `ship-files`, `outposts` and `compare` with `--quests` or `--plugin` print one warning line (exit code 1) naming the plugins of the save that aren't in the Data folder, and show no names for their records. For a ship with a part list, `ship` also counts the other plugins of the save that aren't there, and names up to five, in a note that leaves the exit code alone, because their changes to parts and weapons aren't in the statistics. `positions --placed` says "placed: not found" for each such record.
+- With `--data`, `records`, `quests`, `positions`, `ships`, `ship`, `ship-files`, `outposts` and `compare` with `--quests` or `--plugin` print one warning line (exit code 1) naming the plugins of the save that aren't in the Data folder, and show no names for their records. For a ship with a part list, `ship` also counts the other plugins of the save that aren't there, and names up to five, in a note that leaves the exit code alone, because their changes to parts, weapons and the ship builder's rules aren't in the statistics. `positions --placed` says "placed: not found" for each such record.
 - Names from a save or a plugin (the player name, plugin and master names, record names) are printed on one line: a control character, line break, bidi mark or zero-width character in a name appears as an escape such as `\n` or `\u202e`, so a crafted name can't fake a line or change your terminal. A sign that an old console code page would turn into a control character, such as a music note, appears as an escape too (`\u266a`). The JSON output keeps them as JSON escapes.
 - With `--data`, a plugin file that is cut off isn't always noticed. A file cut off exactly between two top-level groups, or right after its header, looks whole and gets no warning. Neither does a cut behind the last form the save needs, because reading stops there (`positions --placed` and `ship` read the plugins that can override a reference or a ship part to the end, so they see such a cut in those). A file of full length whose missing part is only zeros can also get no warning.
 - With `--data`, a plugin that lists itself or a loop of plugins as masters gets no warning: sf-save-reader reads each master's header once for its kind and never follows masters, so nothing loops.
@@ -637,14 +668,14 @@ For ships, `CustomShips.Read` gives the part lists and interior cells, `ShipObje
 - On a case-sensitive file system (Linux), when two Data files or two Strings folders have names that differ only in letter case, sf-save-reader reads one of them (the exact spelling when there is one, else the first in sorted order). For a name the run looks up, it warns and names the one it read. Keep only one of the two: a Windows folder normally can't hold such a pair.
 - That case rule doesn't cover BA2 archives: of two archives whose names match except for letter case, the first in sorted order that holds the strings file is read, without a warning.
 - With `--data`, the name of a ship part or weapon comes from the plugin that made it, so a new name that another mod gives it isn't shown. The statistics take the winning override, also when that copy is flagged as deleted. Of a weapon's damage they show hull, shield and EM only. In 174 plugins that were checked, one mod renames three ship weapons, no ship part is renamed, no ship part or weapon is flagged as deleted, and no ship weapon has another kind of damage.
-- `--placed` reads each plugin that overrides a shown reference's plugin through to the end, one record header at a time, so with many large mods it can take a while. For its statistics, `ship --data` reads only the ship part and weapon groups of the plugins that can change the ship's parts and weapons. It looks up names in the plugins of the ship's parts, weapons, objects and template.
+- `--placed` reads each plugin that overrides a shown reference's plugin through to the end, one record header at a time, so with many large mods it can take a while. For its statistics, `ship --data` reads only the groups of ship parts, weapons, enchantments, magic effects, form lists and game settings, from the plugins that can change what the ship uses. It looks up names in the plugins of the ship's parts, weapons, objects and template.
 - With `--data`, a plugin record is read whole into memory: a plugin with a record over 256 MB (no real plugin has one) can stop the run with an error instead of a warning for that plugin.
 - `--log`, `extract` and `ship-files` refuse an output name with a colon on every system, Linux included, so a command works the same everywhere.
 - `--data auto` also tries a network folder listed in Steam's `libraryfolders.vdf`. If Starfield.esm is there, that folder is read (read-only) like a local Data folder, over the network. Steam writes that file; name the folder with `--data <folder>` to avoid the search. The same search runs when the `--data` folder is `Documents\My Games\Starfield\Data` and a master is missing.
 
 ## Not yet
 
-Price, jump range, mobility and a landing check aren't shown, and nothing released turns a ship file back into a plugin yet.
+The price isn't shown, and nothing released turns a ship file back into a plugin yet.
 
 ## Similar tools
 

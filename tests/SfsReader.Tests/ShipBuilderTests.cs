@@ -1,0 +1,392 @@
+using System.Text.Json;
+using static SfsReader.Tests.CustomShipTests;
+using static SfsReader.Tests.GameDataTests;
+
+namespace SfsReader.Tests;
+
+/// <summary>What the ship builder works out from a ship's parts: jump range, mobility, landing check, crew, class, the rule
+/// lists and the equipment modules. The actor values, keywords, settings and their numbers are the game's own; every
+/// part, module, effect and ship is invented.</summary>
+public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output) : IDisposable
+{
+    readonly string dir = Directory.CreateTempSubdirectory("sfsreader-shipbuilder-").FullName;
+    readonly List<string> saves = [];
+
+    public void Dispose()
+    {
+        Directory.Delete(dir, true);
+        foreach (var s in saves) File.Delete(s);
+    }
+
+    const uint Hull = 0x2D4, Mass = 0xACDB, Thrust = 0xACDC, EnginePower = 0xACDD, Turning = 0xACDE, TopSpeed = 0x278988, Reverse = 0x278986,
+        Reactor = 0x1018, Cargo = 0x2DC, Shielded = 0x2B344, Stations = 0x2CC9EA, CrewRating = 0x19080, Grav = 0x2BFAFD, Lander = 0x30B58A,
+        Shield = 0x24A05F, ModuleShield = 0x5BFA8, OwnPitch = 0x34AFE7;
+    const uint ClassA = 0x26FE57, ClassB = 0x26FE56, ClassC = 0x26FE55;
+
+    // ---- the formulas alone ----
+
+    static readonly ShipBuilder Rules = new(new Dictionary<string, (float, string)>());
+
+    [Fact]
+    public void Jump_range_is_cut_to_whole_light_years_and_capped_at_30()
+    {
+        Assert.Equal(new(1, 17, 17, false), Rules.Jump(1, 20, 1000, 1000));       // 17.61
+        Assert.Equal(new(1, 30, 30, false), Rules.Jump(1, 45, 1000, 1000));       // 39 without the cap
+    }
+
+    [Fact]
+    public void Jump_range_counts_a_modules_mass_only_outside_the_ship_builder() =>
+        Assert.Equal(new(1, 18, 17, false), Rules.Jump(1, 20, 1000, 900));
+
+    [Fact]
+    public void A_ship_can_be_too_heavy_to_jump_have_no_grav_drive_or_two()
+    {
+        Assert.Equal(new(1, null, 14, true), Rules.Jump(1, 17, 1000, 1000));      // 4.59 parsecs, and 4.6 are needed
+        Assert.Equal(new(1, 15, 15, false), Rules.Jump(1, 17.04, 1000, 1000));
+        Assert.Equal(new(0, 0, 0, false), Rules.Jump(0, 0, 1000, 1000));
+        Assert.Equal(new(2, null, 0, false), Rules.Jump(2, 40, 1000, 1000));
+    }
+
+    [Fact]
+    public void Mobility_goes_from_0_to_100_and_each_reactor_class_has_its_own_limit()
+    {
+        Assert.Equal(new(48, 45, false), Rules.TurnRate(8000, 1000, "C"));
+        Assert.Equal(new(48, 60, true), Rules.TurnRate(8000, 1000, "B"));
+        Assert.Equal(new(48, 70, true), Rules.TurnRate(8000, 1000, "A"));
+        Assert.Equal(new(48, 35, false), Rules.TurnRate(8000, 1000, "M"));
+        Assert.Equal(new(48, null, false), Rules.TurnRate(8000, 1000, null));
+        Assert.Equal(new(100, 70, false), Rules.TurnRate(90000, 1000, "A"));
+        Assert.Equal(new(0, 70, true), Rules.TurnRate(0, 1000, "A"));             // no engine
+    }
+
+    [Fact]
+    public void A_landing_gear_rating_of_4_carries_a_mass_of_800()
+    {
+        Assert.True(Rules.Lands(4, 800).Enough);
+        Assert.False(Rules.Lands(4, 801).Enough);
+        Assert.Equal(4.005, Rules.Lands(4, 801).Needed, 4);
+    }
+
+    // ---- from plugins ----
+
+    /// <summary>A part's record. <paramref name="enchantment"/> links it to one, the way an equipment module does; the plugin
+    /// that holds such a part has SFBGS00D.esm as its second master.</summary>
+    static byte[] Part(uint id, string name, uint[] keywords, (uint, float)[] sheet, uint? enchantment = null)
+    {
+        byte[] body = ShipStatTests.Part(name, keywords, sheet);
+        if (enchantment is uint e)
+            body = [.. body, .. Sub("BFCB", Z("BGSFormLinkData_Component")), .. Sub("ITMC", U32(1)), .. Sub("FLKW", U32(0x01043B10)), .. Sub("FLFM", U32(e)), .. Sub("BFCE", [])];
+        return Record("GBFM", id, body);
+    }
+
+    static byte[] Enchantment(uint id, params (uint Effect, float Size, uint Mode, bool Condition)[] effects) => Record("ENCH", id,
+        [.. Sub("EDID", Z("MadeUpEnchantment")), .. effects.SelectMany(x => (byte[])[.. Sub("EFID", U32(x.Effect)),
+            .. Sub("EFIT", new Writer().F32(x.Size).U32(0).U32(0).ToArray()), .. Sub("EFIF", U32(x.Mode)), .. x.Condition ? Sub("CTDA", new byte[32]) : []])]);
+
+    static byte[] Effect(uint id, uint value, bool lowers = false, uint kind = 0, uint group = 0, bool noSize = false)
+    {
+        byte[] data = new byte[136];
+        BitConverter.GetBytes(group).CopyTo(data, 0);
+        BitConverter.GetBytes(value).CopyTo(data, 56);
+        BitConverter.GetBytes(kind).CopyTo(data, 80);
+        BitConverter.GetBytes((lowers ? 4u : 0) | (noSize ? 0x400u : 0)).CopyTo(data, 106);
+        return Record("MGEF", id, [.. Sub("EDID", Z("MadeUpEffect")), .. Sub("DATA", data)]);
+    }
+
+    static byte[] Setting(uint id, string name, float value) => Record("GMST", id, [.. Sub("EDID", Z(name)), .. Sub("DATA", BitConverter.GetBytes(value))]);
+
+    static byte[] FormList(uint id, params uint[] forms) => Record("FLST", id, [.. Sub("EDID", Z("MadeUpList")), .. forms.SelectMany(f => Sub("LNAM", U32(f)))]);
+
+    const string Modules = "MadeUpModules.esm";
+
+    /// <summary>A plugin with one module part per enchantment (parts 0x02000901, 0x02000902 and so on, forms of its own).</summary>
+    void ModulePlugin(byte[][] effects, params (uint, float, uint, bool)[][] enchantments) => WritePlugin(dir, Modules, 0x1, ["Starfield.esm", "SFBGS00D.esm"],
+        Group("GBFM", enchantments.Select((_, i) => Part(0x02000901 + (uint)i, $"Module {i + 1}", [], [], 0x02000911 + (uint)i)).ToArray()),
+        Group("ENCH", enchantments.Select((e, i) => Enchantment(0x02000911 + (uint)i, e)).ToArray()), Group("MGEF", effects));
+
+    ShipStats Stats(uint[] parts, params uint[] modules) => Stats(null, parts, modules);
+
+    ShipStats Stats(List<(string, string)>? order, uint[] parts, params uint[] modules) => new(ShipStatTests.Ship([null, null, null],
+        [.. parts.Select(p => ("Starfield.esm", p)), .. modules.Select(m => (Modules, m))]), new GameData(dir) { LoadOrder = order });
+
+    static double Value(ShipStats s, string key) => s.All().Single(v => v.Kind.Key == key).Value;
+
+    void Game(params byte[][] parts) => WritePlugin(dir, "Starfield.esm", 0x1, [], Group("GBFM", parts));
+
+    [Fact]
+    public void Crew_is_the_lower_of_two_numbers_each_cut_and_cargo_and_hull_are_as_the_ship_builder_shows_them()
+    {
+        Game(Part(0x710, "Hab", [], [(Hull, 10.75f), (Stations, 2), (CrewRating, 1.5f), (Cargo, 100), (Shielded, 20)]),
+             Part(0x711, "Station", [], [(Stations, 3), (0x40CE0, 9)]));
+        var s = Stats([0x710, 0x710]);
+        Assert.Equal((3, 4, 3), (Value(s, "crew"), Value(s, "crewStations"), Value(s, "crewRating")));
+        Assert.Equal(22, Value(s, "hull"));                          // 21.5 cut, plus 1
+        Assert.Equal((240, 200, 40), (Value(s, "totalCargo"), Value(s, "cargo"), Value(s, "shieldedCargo")));
+        Assert.Equal(3, Value(Stats([0x710, 0x710, 0x711]), "crew"));    // the rating stays, and the part's crew value doesn't count
+        Assert.Equal(1, Value(Stats([0x710]), "crew"));              // 1.5 is cut
+        Assert.Equal(0, Value(Stats([]), "hull"));
+    }
+
+    [Fact]
+    public void The_class_is_the_reactors_and_without_one_the_highest_of_the_parts()
+    {
+        Game(Part(0x710, "Reactor", [ClassA], [(Reactor, 20)]), Part(0x711, "Engine", [ClassC], [(Thrust, 10)]));
+        Assert.Equal("A", Stats([0x711, 0x710]).Class);
+        Assert.Equal(70, Stats([0x711, 0x710]).Mobility!.LowBelow);
+        Assert.Equal("C", Stats([0x711]).Class);
+        Assert.Null(Stats([0x711]).Mobility!.LowBelow);
+    }
+
+    [Fact]
+    public void The_lowest_number_counts_of_every_part_that_has_one_and_the_games_lists_say_for_which_values()
+    {
+        byte[][] parts = [Part(0x710, "Engine", [], [(Thrust, 10), (TopSpeed, 150), (Reverse, 40)]), Part(0x711, "Slow Wing", [], [(TopSpeed, 100)]), Part(0x712, "Hab", [], [])];
+        Game(parts);
+        Assert.Equal((100, 40), (Value(Stats([0x710, 0x711, 0x712]), "topSpeed"), Value(Stats([0x710, 0x711]), "reverseSpeed")));
+
+        // Now the lists say something else: speeds are added up, and of the hull's neighbor value, the shield, the lowest counts.
+        WritePlugin(dir, "Starfield.esm", 0x1, [], Group("GBFM", [.. parts, Part(0x713, "Shield", [], [(Shield, 50)]), Part(0x714, "Big Shield", [], [(Shield, 80)])]),
+            Group("FLST", FormList(0xB7EE, TopSpeed), FormList(0x2900AB, Shield)));
+        var s = Stats([0x710, 0x711, 0x713, 0x714]);
+        Assert.Equal((250, 50), (Value(s, "topSpeed"), Value(s, "shieldHealth")));
+    }
+
+    [Fact]
+    public void A_ship_gets_its_jump_range_mobility_and_landing_check_from_its_parts()
+    {
+        Game(Part(0x710, "Engine", [], [(Thrust, 10), (Turning, 1000), (EnginePower, 4.9f), (Mass, 500)]), Part(0x711, "Grav Drive", [], [(Grav, 20), (Mass, 300)]),
+             Part(0x712, "Gear", [], [(Lander, 2.5f), (Mass, 200)]), Part(0x713, "Reactor", [ClassC], [(Reactor, 10)]));
+        var s = Stats([0x710, 0x711, 0x712, 0x713]);
+        Assert.Equal(new(1, 17, 17, false), s.Jump);
+        Assert.Equal(new(0, 45, true), s.Mobility);                  // 1000 times 4, not 4.9, turns at 0.253
+        Assert.Equal((2.5, false), (s.Landing!.Rating, s.Landing.Enough));
+        Assert.Equal(2, Stats([0x711, 0x711]).Jump!.GravDrives);
+        Assert.Equal((null, null), (s.Unknown, s.MobilityUnknown));
+    }
+
+    [Fact]
+    public void An_engine_with_turning_rates_of_its_own_has_no_mobility_but_is_counted()
+    {
+        Game(Part(0x710, "Odd Engine", [], [(OwnPitch, 0.01f), (EnginePower, 3), (Mass, 500)]), Part(0x711, "Grav Drive", [], [(Grav, 20), (Mass, 500)]));
+        var s = Stats([0x710, 0x711]);
+        Assert.Null(s.Mobility);
+        Assert.Contains("turning rates of its own", s.MobilityUnknown);
+        Assert.Equal((17, 1), (s.Jump!.LightYears, s.Engines));
+    }
+
+    [Fact]
+    public void Without_every_part_the_ship_builders_numbers_are_not_worked_out()
+    {
+        Game(Part(0x710, "Grav Drive", [], [(Grav, 20), (Mass, 500)]));
+        var s = Stats([0x710, 0x7AA]);
+        Assert.Equal((null, null, null), (s.Jump, s.Mobility, s.Landing));
+        Assert.Equal("a part wasn't found", s.Unknown);
+    }
+
+    [Fact]
+    public void Modules_add_first_and_then_take_their_percentages_of_the_whole()
+    {
+        Game(Part(0x710, "Engine", [], [(Mass, 1000), (Hull, 100), (Reactor, 20), (Shield, 100), (TopSpeed, 100), (Thrust, 10), (Turning, 2000), (EnginePower, 4)]),
+             Part(0x711, "Grav Drive", [], [(Grav, 20), (Lander, 5)]));
+        ModulePlugin([Effect(0x02000921, Mass, lowers: true), Effect(0x02000922, Mass), Effect(0x02000923, Reactor), Effect(0x02000924, Hull, kind: 34), Effect(0x02000925, ModuleShield), Effect(0x02000926, TopSpeed)],
+            [(0x02000921, 0.2f, 1, false)], [(0x02000922, 200, 0, false), (0x02000921, 0.1f, 1, false)],
+            [(0x02000923, 1, 0, false), (0x02000924, 0.5f, 1, false), (0x02000925, 0.1f, 1, false), (0x02000926, 5, 0, false)]);
+        var s = Stats([0x710, 0x711], 0x901, 0x902, 0x903);
+        Assert.Equal((1000 + 200) * (1 - 0.2 - 0.1), Value(s, "mass"), 3);
+        Assert.Equal((21, 151.5), (Value(s, "reactorPower"), Value(s, "hull")));
+        Assert.Equal(110, Value(s, "shieldHealth"), 3);
+        Assert.Equal(105, Value(s, "topSpeed"));
+        // The landing check and the ship builder's jump range leave the mass change out; mobility and the ship itself have it.
+        Assert.Equal((5, 5, true), (s.Landing!.Needed, s.Landing.Rating, s.Landing.Enough));
+        Assert.Equal((18, 17), (s.Jump!.LightYears, s.Jump.InShipBuilder));
+        Assert.Equal(Rules.TurnRate(8000, 840, null), s.Mobility);
+        Assert.NotEqual(Rules.TurnRate(8000, 1000, null), s.Mobility);
+        Assert.Equal([1, 2, 4], s.Modules.Select(m => m.Effects.Count));
+        Assert.All(s.Modules, m => Assert.False(m.DoesMore));
+    }
+
+    [Fact]
+    public void Of_modules_with_one_group_only_the_strongest_counts()
+    {
+        Game(Part(0x710, "Hab", [], [(Mass, 1000)]));
+        ModulePlugin([Effect(0x02000921, Mass, lowers: true, group: 0x99), Effect(0x02000922, Mass, lowers: true, group: 0x99), Effect(0x02000923, Mass, group: 0x99)],
+            [(0x02000921, 0.2f, 1, false)], [(0x02000922, 0.3f, 1, false)], [(0x02000923, 500, 0, false)]);
+        foreach (uint[] order in new uint[][] { [0x901, 0x902], [0x902, 0x901] })
+        {
+            var s = Stats([0x710], order);
+            Assert.Equal(700, Value(s, "mass"), 3);
+            Assert.Equal(EffectUse.Weaker, s.Modules.Single(m => m.Part.Form.LocalId == 0x901).Effects[0].Use);
+        }
+        // One in percent takes the place of one that adds, whatever their sizes; the other way round the bigger number counts.
+        Assert.Equal(800, Value(Stats([0x710], 0x903, 0x901), "mass"), 3);
+        Assert.Equal(1500, Value(Stats([0x710], 0x901, 0x903), "mass"), 3);
+    }
+
+    [Fact]
+    public void An_effect_that_is_not_understood_is_named_and_stops_the_numbers_it_could_change()
+    {
+        Game(Part(0x710, "Drive", [], [(Mass, 1000), (Grav, 20), (Cargo, 100)]));
+        ModulePlugin([Effect(0x02000921, Mass), Effect(0x02000922, Cargo), Effect(0x02000923, Mass, kind: 1), Effect(0x02000924, 0, kind: 1), Effect(0x02000925, Mass, noSize: true)],
+            [(0x02000921, 0.2f, 1, true)], [(0x02000922, 50, 0, false)], [(0x02000923, 5, 0, false)], [(0x02000921, 5, 2, false)], [(0x02000929, 5, 0, false)],
+            [(0x02000924, 5, 0, false), (0x02000925, 5, 0, false)]);
+        foreach (uint module in new uint[] { 0x901, 0x903, 0x904, 0x905 })        // a condition, another kind, an unknown way to count, no record
+        {
+            var s = Stats([0x710], module);
+            Assert.Single(s.NotUnderstood);
+            Assert.Equal((1000, "an equipment module has an effect that isn't counted"), (Value(s, "mass"), s.Unknown));
+            Assert.Null(s.Jump);
+        }
+        // The ship builder doesn't count a cargo effect, and cargo has no part in the formulas.
+        var cargo = Stats([0x710], 0x902);
+        Assert.Equal((100, 17), (Value(cargo, "cargo"), cargo.Jump!.LightYears));
+        Assert.Equal("cargo", Assert.Single(cargo.NotUnderstood).Effect.Statistic!.Key);
+        // A script, and an effect whose size doesn't count, change none of the numbers.
+        var other = Stats([0x710], 0x906);
+        Assert.Empty(other.NotUnderstood);
+        Assert.True(Assert.Single(other.Modules).DoesMore);
+        Assert.Equal((1000, 17), (Value(other, "mass"), other.Jump!.LightYears));
+    }
+
+    [Fact]
+    public void Settings_come_from_the_plugins_and_the_last_one_loaded_wins()
+    {
+        WritePlugin(dir, "Starfield.esm", 0x1, [], Group("GBFM", Part(0x710, "Drive", [], [(Mass, 1000), (Grav, 20), (Lander, 5)])),
+            Group("GMST", Setting(0x801, "fSpaceshipJumpDistanceMultiplier", 2.7f), Setting(0x802, "fSpaceshipGravJumpMaxDistance", 9.199f)));
+        // One overrides the game's record, and one has a record of its own with the setting's name.
+        WritePlugin(dir, "First.esm", 0x1, ["Starfield.esm"], Group("GMST", Setting(0x801, "fSpaceshipJumpDistanceMultiplier", 5)));
+        WritePlugin(dir, "Second.esm", 0x1, ["Starfield.esm"], Group("GMST", Setting(0x01000801, "fSpaceshipJumpDistanceMultiplier", 4), Setting(0x01000802, "fSpaceshipBuilderLanderRatingMassMult", 0.01f)));
+        List<(string, string)> order = [("Starfield.esm", "full"), ("First.esm", "full"), ("Second.esm", "full")];
+
+        Assert.Empty(Stats(order[..1], [0x710]).ChangedSettings);
+        Assert.Equal(30, Stats(order[..2], [0x710]).Jump!.LightYears);
+        var s = Stats(order, [0x710]);
+        Assert.Equal((26, 10), (s.Jump!.LightYears, s.Landing!.Needed));
+        Assert.Equal([("fSpaceshipJumpDistanceMultiplier", 4f, "Second.esm"), ("fSpaceshipBuilderLanderRatingMassMult", 0.01f, "Second.esm")], s.ChangedSettings);
+    }
+
+    // ---- the command, on the ship the README shows ----
+
+    /// <summary>The made-up save of the README's ship examples.</summary>
+    internal static FakeSave ReadmeSave()
+    {
+        var objects = Objects();
+        uint[] none = [uint.MaxValue, uint.MaxValue, uint.MaxValue];
+        return new()
+        {
+            Full = ["Starfield.esm", "Made-Up-Full.esm", "SFBGS00D.esm"],
+            FormIds = [0x01000900, 0xFE000801, 0xFD000802, 0x01000901, 0x01000902],
+            Groups = [(8, 1), (0, (uint)objects.Count + 1)],
+            Records =
+            [
+                ShipTests.QuestRecord(0x174A2, (16, 2, 0x812), (18, 2, 0x812), (18, 1, 0x901), (18, 2, 0x813)),
+                ShipTests.CreatedShip(0x813, 0x800, 0x80008000), .. objects,
+            ],
+            ScriptData = ShipTests.ScriptData(["ArmillaryScript"], (0, 0)),
+            ShipLists = Lists(
+                Ship(2, 0x812, "Paper Kite", [1, uint.MaxValue, uint.MaxValue], CustomShipTests.Part(1, 0x710, 0, 5), CustomShipTests.Part(1, 0x713, 1), CustomShipTests.Part(1, 0x714, 2),
+                    CustomShipTests.Part(1, 0x711, -0.001f), CustomShipTests.Part(1, 0x712, 4), CustomShipTests.Part(1, 0x716, 5), CustomShipTests.Part(1, 0x717, 6),
+                    CustomShipTests.Part(0, 4, 7), CustomShipTests.Part(0, 5, 8)),
+                Ship(2, 0x813, "Tin Heron", none, CustomShipTests.Part(0, 2, 0), CustomShipTests.Part(0, 3, 1)),
+                Ship(2, 0x820, "Sold One", none, CustomShipTests.Part(1, 0x710, 0))),
+            ShipCells = Cells(1, (2, 0x812, 2, Cell, true), (2, 0x813, 2, OtherCell, false)),
+        };
+    }
+
+    /// <summary>The Data folder that goes with it: parts with every number the ship builder needs, and two modules.</summary>
+    internal static void ReadmePlugins(string dir)
+    {
+        ShipStatTests.Plugins(dir);
+        const uint gun = 0x720, power = 0x21961F;
+        WritePlugin(dir, "Starfield.esm", 0x1, [],
+            Group("GBFM",
+                Record("GBFM", 0x710, ShipStatTests.Part("Made-Up Cockpit", [ClassA], [(Hull, 100), (Mass, 20.5f), (Stations, 2), (CrewRating, 3.5f), (Cargo, 200), (Shielded, 40)])),
+                Record("GBFM", 0x711, ShipStatTests.Part("Slow Engine", [ClassB], [(Mass, 50), (Thrust, 1000), (Turning, 300), (EnginePower, 3), (TopSpeed, 130), (Reverse, 32)])),
+                Record("GBFM", 0x712, ShipStatTests.Part("Fast Engine", [ClassA], [(Mass, 40), (Thrust, 900), (Turning, 300), (EnginePower, 3), (TopSpeed, 150), (Reverse, 35)])),
+                Record("GBFM", 0x713, ShipStatTests.Part("Turret Fore", [ClassA], [(Mass, 5), (power, 3)], gun)),
+                Record("GBFM", 0x714, ShipStatTests.Part("Turret Aft", [ClassA], [(Mass, 5), (power, 3)], gun)),
+                Record("GBFM", 0x716, ShipStatTests.Part("Made-Up Reactor", [ClassB], [(Mass, 34.5f), (Reactor, 20)])),
+                Record("GBFM", 0x717, ShipStatTests.Part("Grav Drive with Gear", [ClassA], [(Mass, 45), (Grav, 15), (Lander, 2)]))),
+            Group("WEAP", Record("WEAP", gun, ShipStatTests.Weapon("Made-Up Turret Gun", 22, 11))));
+        WritePlugin(dir, "SFBGS00D.esm", 0x1, ["Starfield.esm"]);
+        WritePlugin(dir, "Made-Up-Full.esm", 0x1, ["Starfield.esm", "SFBGS00D.esm"],
+            Group("GBFM", Part(0x02000901, "Hollow Rivets", [], [], 0x02000911), Part(0x02000902, "Lucky Horseshoe", [], [(0x0108AA92, 1)])),
+            Group("ENCH", Enchantment(0x02000911, (0x02000921, 0.1f, 1, false))), Group("MGEF", Effect(0x02000921, Mass, lowers: true)));
+        WritePlugin(dir, "MadeUpLight1.esm", 0x101, ["Starfield.esm"]);
+    }
+
+    (int Code, string Out, string Err) Run(params string[] options)
+    {
+        saves.Add(ToolRunner.WriteSfs(ReadmeSave().Build()));
+        var r = ToolRunner.Run(output, ["ship", saves[^1], "--ship", "Paper Kite", "--data", dir, .. options]);
+        return (r.Code, r.Out.Replace("\r", ""), r.Err.Replace("\r", ""));
+    }
+
+    [Fact]
+    public void Ship_prints_the_ship_builders_numbers_and_the_modules()
+    {
+        ReadmePlugins(dir);
+        var (code, text, err) = Run();
+        Assert.Equal((0, ""), (code, err));
+        Assert.Contains("    class                      B\n    hull                       101\n    mass                       180\n", text);
+        Assert.Contains("    cargo                      240, 40 of it shielded\n", text);
+        Assert.Contains("    crew                       2, the lower of crew stations 2 and crew rating 3.5\n", text);
+        Assert.Contains("    jump range                 23 light years (22 in the ship builder, which leaves out what modules do to the mass)\n", text);
+        Assert.Contains("    mobility                   71 of 100 (below 60 is low for class B)\n", text);
+        Assert.Contains("    landing gear               enough: rating 2, 1 needed\n", text);
+        Assert.Contains("    reverse speed              32\n", text);
+        Assert.Contains("  Equipment modules\n    Hollow Rivets              mass -10%\n    not in these numbers, because they work in another way: Lucky Horseshoe\n", text);
+        Assert.Contains("Note: the engines are of different kinds. Of each speed and boost rating, the game takes the lowest.\n", text);
+    }
+
+    [Fact]
+    public void Ship_says_when_a_ship_is_too_heavy_turns_slowly_or_has_two_grav_drives()
+    {
+        ReadmePlugins(dir);
+        void Override(params (uint, float)[] cockpit) => WritePlugin(dir, "MadeUpLight1.esm", 0x101, ["Starfield.esm"], Group("GBFM", Part(0x710, "Made-Up Cockpit", [], cockpit)));
+        Override((Mass, 800));
+        string text = Run().Out;
+        Assert.Contains("    jump range                 13 light years in the ship builder: too heavy to grav jump without skills\n", text);
+        Assert.Contains("    mobility                   0 of 100, low (below 60 is low for class B)\n", text);
+        Assert.Contains("    landing gear               not enough: rating 2, 4.8975 needed\n", text);
+        Override((Grav, 15));
+        Assert.Contains("    jump range                 0 light years in the ship builder, because the ship has 2 grav drives\n", Run().Out);
+    }
+
+    [Fact]
+    public void Ship_json_has_the_ship_builders_numbers()
+    {
+        ReadmePlugins(dir);
+        var s = JsonDocument.Parse(Run("--json").Out).RootElement.GetProperty("ship").GetProperty("statistics");
+        var jump = s.GetProperty("jumpRange");
+        Assert.Equal((23, 22, false, 1), (jump.GetProperty("lightYears").GetInt32(), jump.GetProperty("inShipBuilder").GetInt32(), jump.GetProperty("tooHeavy").GetBoolean(), jump.GetProperty("gravDrives").GetInt32()));
+        var mobility = s.GetProperty("mobility");
+        Assert.Equal((71, 60, false), (mobility.GetProperty("value").GetInt32(), mobility.GetProperty("lowBelow").GetInt32(), mobility.GetProperty("low").GetBoolean()));
+        var landing = s.GetProperty("landing");
+        Assert.Equal((2, 1, true), (landing.GetProperty("rating").GetDouble(), landing.GetProperty("needed").GetDouble(), landing.GetProperty("enough").GetBoolean()));
+        var modules = s.GetProperty("equipmentModules").EnumerateArray().ToList();
+        Assert.Equal([7, 8], modules.Select(m => m.GetProperty("part").GetInt32()));
+        Assert.Equal([false, true], modules.Select(m => m.GetProperty("doesMore").GetBoolean()));
+        var effect = Assert.Single(modules[0].GetProperty("effects").EnumerateArray());
+        Assert.Equal(("mass", -0.1, true, true), (effect.GetProperty("statistic").GetString(), effect.GetProperty("change").GetDouble(), effect.GetProperty("percent").GetBoolean(), effect.GetProperty("counted").GetBoolean()));
+        var values = s.GetProperty("values");
+        Assert.Equal((101, 2, 200, 240, 130), (values.GetProperty("hull").GetInt32(), values.GetProperty("crew").GetInt32(), values.GetProperty("cargo").GetInt32(), values.GetProperty("totalCargo").GetInt32(), values.GetProperty("topSpeed").GetInt32()));
+        Assert.Equal((32, 35), (values.GetProperty("reverseSpeed").GetProperty("lowest").GetInt32(), values.GetProperty("reverseSpeed").GetProperty("highest").GetInt32()));
+    }
+
+    [Fact]
+    public void Ship_warns_about_an_effect_it_leaves_out_and_names_a_plugin_that_changes_a_rule()
+    {
+        ReadmePlugins(dir);
+        WritePlugin(dir, "Made-Up-Full.esm", 0x1, ["Starfield.esm", "SFBGS00D.esm"],
+            Group("GBFM", Part(0x02000901, "Hollow Rivets", [], [], 0x02000911), Part(0x02000902, "Lucky Horseshoe", [], [(0x0108AA92, 1)])),
+            Group("ENCH", Enchantment(0x02000911, (0x02000921, 0.1f, 1, true))), Group("MGEF", Effect(0x02000921, Mass, lowers: true)),
+            Group("GMST", Setting(0x02000931, "fSpaceshipGravJumpMaxDistance", 20)));
+        var (code, text, err) = Run();
+        Assert.Equal(1, code);
+        Assert.Contains("warning: the equipment module in part 7 has an effect on the mass that this reader can't work out, so the statistics leave it out", err);
+        Assert.Contains("    mass                       200\n", text);
+        Assert.Contains("    jump range                 not shown: an equipment module has an effect that isn't counted\n", text);
+        Assert.Contains("    Hollow Rivets              mass -10% (not counted)\n", text);
+        Assert.Contains("Note: Made-Up-Full.esm changes fSpaceshipGravJumpMaxDistance to 20, a rule of the ship builder. The numbers follow it.\n", text);
+    }
+}

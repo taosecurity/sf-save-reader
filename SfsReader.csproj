@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>sf-save-reader</AssemblyName>
-    <Version>0.8.0</Version>
+    <Version>0.9.0</Version>
     <Product>sf-save-reader</Product>
     <Description>Read-only reader for Starfield .sfs save files: header, plugin list, change records, quest state, ships with their parts and statistics, ship files and outposts.</Description>
     <Copyright>Copyright (c) 2026 Richard Bejtlich</Copyright>

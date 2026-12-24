@@ -122,10 +122,11 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("Statistics (before skills, crew and power settings)\n", text);
         Assert.Contains("    mass                       120.5\n", text);
         Assert.Contains("    top speed                  130\n", text);
-        Assert.Contains("    reverse speed              32 to 35\n", text);
-        Assert.Contains("The top speed is the slowest engine's", text);
+        Assert.Contains("    reverse speed              32\n", text);
+        Assert.Contains("the game takes the lowest", text);
+        Assert.Contains("    jump range                 none: the ship has no grav drive\n", text);
         Assert.Contains("weren't compared with the numbers the game shows", text);
-        foreach (string word in new[] { "price", "jump range", "mobility", "landing" }) Assert.DoesNotContain(word, text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("price", text, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>The made-up game folder, with every plugin the save lists: one holds the scaled object.</summary>
@@ -141,14 +142,14 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
     {
         Plugins();
         File.Delete(Path.Combine(dir, "MadeUpLight1.esm"));                      // no part or object of the ship comes from it
-        string expected = $"Note: 1 plugin(s) of the save aren't in {dir}, so the statistics leave out any change they make to ship parts and weapons (the mods were removed";
+        string expected = $"Note: 1 plugin(s) of the save aren't in {dir}, so the statistics leave out any change they make to ship parts, weapons and the ship builder's rules (the mods were removed";
         var (code, text, err) = Run("ship", Save(), "--ship", "FF000812", "--data", dir);
         Assert.Equal((0, ""), (code, err));
         Assert.Contains(expected, text);
         Assert.EndsWith("): MadeUpLight1.esm\n", text);
         var json = JsonDocument.Parse(Run("ship", Save(), "--ship", "FF000812", "--data", dir, "--json").Out).RootElement;
         Assert.EndsWith("): MadeUpLight1.esm", json.GetProperty("notes").EnumerateArray().Last().GetString());
-        Assert.Contains("    hull                       100\n", text);
+        Assert.Contains("    hull                       101\n", text);
         Assert.Contains("Note: 1 plugin(s) of the save aren't in the Data folder, so", Run("ship", Save(), "--ship", "FF000812", "--data", dir, "--redact").Out);
         // A plugin that only supplies an object inside can change parts too. Without statistics nothing is left out of them.
         File.Delete(Path.Combine(dir, "Made-Up-Full.esm"));
@@ -168,7 +169,7 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
             GameDataTests.Group("GBFM", GameDataTests.Record("GBFM", 0x710, GameDataTests.Sub("EDID", GameDataTests.Z("Renamed")), flags: 0x4000)));
         string text = Run("ship", Save(), "--ship", "FF000812", "--data", dir).Out;
         Assert.Contains("Note: 1 kind(s) of part or weapon use the record as MadeUpLight1.esm overrides it. That may change the numbers, or only something else.\n", text);
-        Assert.Contains("    hull                       100\n", text);
+        Assert.Contains("    hull                       101\n", text);
     }
 
     [Fact]

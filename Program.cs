@@ -44,7 +44,8 @@ const string Usage = """
                                         part list for, other people's too; how many scripted ship parts the whole save holds
       ship <file.sfs> --ship NAME|ID [--data [DIR]] [--lang en] [--json]
                                         one ship, by its name or form ID (as ships shows them): parts, paint, weapon
-                                        groups and the objects inside; with --data also names and statistics
+                                        groups and the objects inside; with --data also names and statistics,
+                                        such as jump range, mobility and landing check (equipment modules count)
       ship-files <file.sfs> <folder> [--ship NAME|ID] [--data [DIR]] [--lang en]
                                         write a ship file (.ship.json: parts, paint, weapon groups, objects inside) for
                                         each owned ship the save has a part list for, or for one ship (never
@@ -724,7 +725,7 @@ int Run()
             if (custom.CellsProblem == null && chosen.Count > cells.Count)
                 Console.WriteLine($"Note: the save names no interior cell for {chosen.Count - cells.Count:N0} ship(s), so what is inside isn't in the file.");
             if (ownsNone) Console.WriteLine("Note: the player owns no ship in this save.");
-            if (noList > 0) Console.WriteLine($"Note: {NoPartList} Opening such a ship in the ship builder and saving it there may give it one; that isn't tested.");
+            if (noList > 0) Console.WriteLine($"Note: {NoPartList} To give such a ship one, change something in the ship builder, such as one part's color, and save the game.");
             string[] skipped = [.. new[] { (noList, "with no part list of its own in the save"), (refused.Count, "with a part list that can't be written (see the warning)"),
                                            (notOwned, "that the player doesn't own") }.Where(x => x.Item1 > 0).Select(x => $"{x.Item1:N0} {x.Item2}")];
             string result = $"wrote {chosen.Count:N0} ship file(s) to {(redact ? "(folder)" : folder)}; skipped {noList + refused.Count + notOwned:N0}" +
@@ -1180,7 +1181,7 @@ static List<string> UnseenChanges(SaveGame g, IEnumerable<string> named, GameDat
 {
     var missing = g.Plugins.Select(p => p.Name).Where(p => !game.HasPlugin(p)).Except(named, StringComparer.OrdinalIgnoreCase).ToList();
     return missing.Count == 0 ? [] :
-        [$"{missing.Count} plugin(s) of the save aren't in {where}, so the statistics leave out any change they make to ship parts and weapons {WhyMissing}: " +
+        [$"{missing.Count} plugin(s) of the save aren't in {where}, so the statistics leave out any change they make to ship parts, weapons and the ship builder's rules {WhyMissing}: " +
          string.Join(", ", missing.Take(5)) + (missing.Count > 5 ? ", ..." : "")];
 }
 
@@ -1336,6 +1337,8 @@ static List<string> StatWarnings(ShipStats s)
                      .Select(x => $"{x.Count()} {(x.Key == "in no plugin" ? "" : "from ")}{x.Key}")) +
                  "). Every sum and the class can be too low, a weapon group can miss some of its weapons, and the speeds leave out any engine among them");
     foreach (var w in s.WeaponsNotFound) list.Add($"the weapon {w} wasn't found, so its group has no numbers");
+    foreach (var x in s.NotUnderstood)
+        list.Add($"the equipment module in part {x.Module.Part.Id} has an effect on {(x.Effect.Statistic is { } k ? $"the {k.Label}" : "something its records don't say")} that this reader can't work out, so the statistics leave it out");
     if (s.CurveValues > 0) list.Add($"{s.CurveValues} of the parts' numbers name a curve table, which this reader doesn't apply, so the statistics can be off");
     return list;
 }
@@ -1348,8 +1351,10 @@ static string[] StatNotes(ShipStats? s)
     {
         "the statistics are values before skills, crew and power settings. The weapon numbers come from the game's records and weren't compared with the numbers the game shows.",
     };
-    if (s.All().Any(v => v.Kind.Rule != StatRule.Sum && v.Highest > v.Value))
-        notes.Add("the engines are of different kinds. The top speed is the slowest engine's; the other engine ratings are shown from the lowest to the highest, because which one counts isn't known.");
+    if (s.All().Any(v => IsEngineRating(v.Kind) && v.Highest > v.Value))
+        notes.Add("the engines are of different kinds. Of each speed and boost rating, the game takes the lowest.");
+    foreach (var x in s.ChangedSettings.GroupBy(c => c.Plugin))
+        notes.Add($"{x.Key} changes {string.Join(" and ", x.Select(c => $"{c.Name} to {StatNumber(c.Value)}"))}, a rule of the ship builder. The numbers follow it.");
     if (s.Weapons.Where(w => w.Missile).Select(w => w.Number).ToList() is { Count: > 0 } missiles)
         notes.Add($"no damage is shown for weapon {string.Join(" and ", missiles.Select(n => $"group {n}"))}, which fires missiles or torpedoes: their damage is in the record of their explosion, which this reader doesn't read.");
     foreach (var w in s.Weapons.Where(w => w.Weapon == null && s.NotFound.All(p => p.Id != w.Part)))
@@ -1400,11 +1405,44 @@ object ShipJson(ShipView v, GameData? game)
         statistics = v.Stats is not { } s ? null : new
         {
             shipClass = s.Class, engines = s.Engines, partsNotFound = s.NotFound.Count,
-            values = s.All().ToDictionary(x => x.Kind.Key, x => x.Kind.Rule == StatRule.EngineRange
+            jumpRange = s.Jump is { } j ? new { lightYears = j.LightYears, inShipBuilder = j.InShipBuilder, tooHeavy = j.TooHeavy, gravDrives = j.GravDrives } : null,
+            mobility = s.Mobility is { } m ? new { value = m.Value, lowBelow = m.LowBelow, low = m.Low } : null,
+            landing = s.Landing is { } l ? new { rating = Math.Round(l.Rating, 4), needed = Math.Round(l.Needed, 4), enough = l.Enough } : null,
+            equipmentModules = s.Modules.Select(x => new
+            {
+                part = x.Part.Id, module = Item(x.Part.Form), doesMore = x.DoesMore,
+                effects = x.Effects.Select(e => new { statistic = e.Statistic?.Key, change = Math.Round(e.Change, 4), percent = e.Percent, counted = e.Use == EffectUse.Counted }),
+            }),
+            values = s.All().ToDictionary(x => x.Kind.Key, x => IsEngineRating(x.Kind) && x.Kind.Key != "topSpeed"
                 ? (object)new { lowest = Math.Round(x.Value, 4), highest = Math.Round(x.Highest, 4) } : Math.Round(x.Value, 4)),
         },
     };
 }
+
+/// <summary>A speed or boost rating of the engines, of which the game takes the lowest.</summary>
+static bool IsEngineRating(StatKind k) => k.Key is "topSpeed" or "reverseSpeed" or "strafeSpeed" or "boostSpeed" or "boostFuel" or "boostRecharge";
+
+static string JumpText(ShipStats s) => s.Jump switch
+{
+    null => $"not shown: {s.Unknown}",
+    { GravDrives: 0 } => "none: the ship has no grav drive",
+    { GravDrives: > 1 } j => $"0 light years in the ship builder, because the ship has {j.GravDrives:N0} grav drives",
+    { TooHeavy: true } j => $"{j.InShipBuilder} light years in the ship builder: too heavy to grav jump without skills",
+    { } j when j.LightYears != j.InShipBuilder => $"{j.LightYears} light years ({j.InShipBuilder} in the ship builder, which leaves out what modules do to the mass)",
+    { } j => $"{j.LightYears} light years",
+};
+
+static string MobilityText(ShipStats s) => s.Mobility is not { } m ? $"not shown: {s.Unknown ?? s.MobilityUnknown}"
+    : $"{m.Value} of 100{(m.LowBelow is int low ? $"{(m.Low ? ", low" : "")} (below {low} is low for class {s.Class})" : "")}";
+
+static string LandingText(ShipStats s) => s.Landing is not { } l ? $"not shown: {s.Unknown}"
+    : $"{(l.Enough ? "enough" : "not enough")}: rating {StatNumber(l.Rating)}, {StatNumber(l.Needed)} needed";
+
+/// <summary>What a module does to the statistics, such as "mass -20%, reactor power +1".</summary>
+static string EffectsText(EquipmentModule m) => string.Join(", ", m.Effects.Select(e =>
+    $"{e.Statistic?.Label ?? "an effect"}{(e.Change == 0 ? "" : $" {(e.Change > 0 ? "+" : "")}{StatNumber(e.Percent ? e.Change * 100 : e.Change)}{(e.Percent ? "%" : "")}")}" +
+    e.Use switch { EffectUse.Weaker => " (not counted: only the strongest such module counts)", EffectUse.NotUnderstood => " (not counted)", _ => "" })) +
+    (m.DoesMore ? ", and something that isn't in these numbers" : "");
 
 static uint? Damage(WeaponNumbers w, uint type) => w.DamageTypes.TryGetValue(new("Starfield.esm", type), out uint v) ? v : null;
 static string? Firing(WeaponNumbers w) => w.FiringType switch { 0 => "single", 1 => "burst", 2 => "automatic", _ => null };
@@ -1455,13 +1493,33 @@ void PrintShip(ShipView v, GameData? game)
     if (v.Stats is { } s)
     {
         Console.WriteLine("Statistics (before skills, crew and power settings)");
-        foreach (var heading in s.All().GroupBy(x => x.Kind.Heading))
+        void Line(string label, string text) => Console.WriteLine($"    {label,-26} {text}");
+        var all = s.All();
+        string Number(string key) => StatNumber(all.First(x => x.Kind.Key == key).Value);
+        foreach (var heading in all.GroupBy(x => x.Kind.Heading))
         {
             Console.WriteLine($"  {heading.Key}");
-            if (heading.Key == "Core") Console.WriteLine($"    {"class",-26} {s.Class ?? "none of the parts has one"}");
-            if (heading.Key == "Movement") Console.WriteLine($"    {"engines",-26} {s.Engines:N0}");
+            if (heading.Key == "Core") Line("class", s.Class ?? "none of the parts has one");
+            if (heading.Key == "Movement")
+            {
+                Line("jump range", JumpText(s));
+                Line("mobility", MobilityText(s));
+                Line("landing gear", LandingText(s));
+                Line("engines", s.Engines.ToString("N0"));
+            }
+            // The game's own screens show these numbers together, so the ones a line names have no line of their own.
             foreach (var x in heading)
-                Console.WriteLine($"    {x.Kind.Label,-26} {StatNumber(x.Value)}{(x.Kind.Rule == StatRule.EngineRange && x.Highest > x.Value ? $" to {StatNumber(x.Highest)}" : "")}");
+                if (x.Kind.Key == "cargo") Line("cargo", $"{Number("totalCargo")}, {Number("shieldedCargo")} of it shielded");
+                else if (x.Kind.Key == "crew") Line("crew", $"{Number("crew")}, the lower of crew stations {Number("crewStations")} and crew rating {Number("crewRating")}");
+                else if (x.Kind.Key is not ("shieldedCargo" or "totalCargo" or "crewStations" or "crewRating" or "landerThrust")) Line(x.Kind.Label, StatNumber(x.Value));
+        }
+        if (s.Modules.Count > 0)
+        {
+            string Module(EquipmentModule m) => game?.Get(m.Part.Form)?.Name is { Length: > 0 } n ? n : $"{m.Part.Form.Plugin}:{m.Part.Form.LocalId:X}";
+            Console.WriteLine("  Equipment modules");
+            foreach (var m in s.Modules.Where(m => m.Effects.Count > 0)) Line(Module(m), EffectsText(m));
+            if (s.Modules.Where(m => m.Effects.Count == 0).Select(Module).ToList() is { Count: > 0 } others)
+                Console.WriteLine($"    not in these numbers, because they work in another way: {string.Join(", ", others)}");
         }
         foreach (var w in StatWarnings(s)) Console.WriteLine($"  {char.ToUpperInvariant(w[0])}{w[1..]}.");
     }

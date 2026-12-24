@@ -19,7 +19,22 @@ public sealed record WeaponNumbers(float? Damage, float? MinRange, float? MaxRan
                                    uint? Magazine, byte? FiringType, byte? BurstCount, float? ShotsPerSecond, float? BurstDelay,
                                    float? RechargeTime, float? RechargeDelay, IReadOnlyDictionary<FormKey, uint> DamageTypes);
 
-/// <summary>The fields of a ship part (GBFM) or weapon (WEAP) record that a ship's statistics need.</summary>
+/// <summary>One effect of an enchantment (ENCH), as an equipment module of a ship links to one.</summary>
+/// <param name="Effect">The magic effect record (MGEF), which says what is changed.</param>
+/// <param name="Percent">The size is a part of the whole (0.2 is 20%), not a number to add.</param>
+/// <param name="Plain">Nothing else decides about it: no condition, and no field this reader doesn't know.</param>
+public sealed record EnchantmentEffect(FormKey Effect, float Size, bool Percent, bool Plain);
+
+/// <summary>What a magic effect (MGEF) changes.</summary>
+/// <param name="Kind">The effect's archetype: 0 and 34 change an actor value, 1 runs a script.</param>
+/// <param name="Value">The actor value it changes; null for none.</param>
+/// <param name="Group">Of the effects with the same group, only the strongest counts; null when it is in none.</param>
+/// <param name="Lowers">It takes away instead of adding.</param>
+/// <param name="NoSize">The size of its enchantment doesn't count.</param>
+public sealed record MagicEffect(uint Kind, FormKey? Value, FormKey? Group, bool Lowers, bool NoSize);
+
+/// <summary>The fields of a record that a ship's statistics need: a ship part (GBFM), a weapon (WEAP), and what they and
+/// the ship builder's rules point to (ENCH, MGEF, FLST).</summary>
 /// <param name="Values">The property sheet: actor value and number.</param>
 /// <param name="Links">The linked forms by their keyword.</param>
 /// <param name="CurveValues">How many entries of the property sheet name a curve table, which isn't read.</param>
@@ -31,18 +46,26 @@ public sealed record ShipRecord(string Signature, IReadOnlyDictionary<FormKey, f
     public string ChangedBy { get; init; } = "";
     /// <summary>Other plugins whose override may win instead (<see cref="PluginRecord.PlacedMayAlsoWin"/>).</summary>
     public IReadOnlyList<string> MayAlsoWin { get; init; } = [];
+    /// <summary>The forms of a form list (FLST).</summary>
+    public IReadOnlyList<FormKey> Forms { get; init; } = [];
+    /// <summary>The effects of an enchantment (ENCH).</summary>
+    public IReadOnlyList<EnchantmentEffect> Effects { get; init; } = [];
+    /// <summary>What a magic effect (MGEF) changes; null for another record, or one this reader can't read.</summary>
+    public MagicEffect? Magic { get; init; }
 }
 
 public sealed partial class GameData
 {
     readonly Dictionary<FormKey, ShipRecord?> shipRecords = [];
 
-    /// <summary>The fields of a ship part's or weapon's record after <see cref="LoadShipRecords"/>; null when it wasn't found.</summary>
+    static readonly HashSet<string> ShipTypes = ["GBFM", "WEAP", "ENCH", "MGEF", "FLST"], SettingTypes = ["GMST"];
+
+    /// <summary>The fields of a ship part's, a weapon's or another such record after <see cref="LoadShipRecords"/>; null when it wasn't found.</summary>
     public ShipRecord? ShipRecordOf(FormKey key) => shipRecords.GetValueOrDefault(key);
 
-    /// <summary>Reads these ship parts (GBFM) and weapons (WEAP): each plugin's own record, then the winning override of
-    /// the plugins in <see cref="LoadOrder"/> that are in the Data folder, by the rule of <see cref="ResolveOverrides"/>.
-    /// Only those two groups of a plugin are read.</summary>
+    /// <summary>Reads these ship parts (GBFM), weapons (WEAP), enchantments (ENCH), magic effects (MGEF) and form lists
+    /// (FLST): each plugin's own record, then the winning override of the plugins in <see cref="LoadOrder"/> that are in
+    /// the Data folder, by the rule of <see cref="ResolveOverrides"/>. Only those groups of a plugin are read.</summary>
     public void LoadShipRecords(IEnumerable<FormKey> keys)
     {
         var want = keys.Where(k => !shipRecords.ContainsKey(k) && HasPlugin(k.Plugin)).ToHashSet();
@@ -63,7 +86,11 @@ public sealed partial class GameData
                 var masters = overrides.Masters[p.ToLowerInvariant()] = ReadHeader(PluginPath(p)).Masters.Select(m => m.ToLowerInvariant()).ToHashSet();
                 if (!origins.Contains(p) && !origins.Overlaps(masters) || Info(p) is not { } info) continue;
                 scanned++;
-                ScanShipRecords(p, info, want, copies);
+                ScanGroups(p, info, ShipTypes, want.Contains, (sig, key, flags, plain) =>
+                {
+                    if (!copies.TryGetValue(key, out var list)) copies[key] = list = [];
+                    list.Add((p, (flags & 0x4000) != 0, FieldsOf(p, info, sig, plain)));
+                });
             }
             catch (Exception e) when (IsDamage(e)) { Warn($"{p}: can't read its ship parts and weapons ({e.Message})"); }
         }
@@ -92,14 +119,53 @@ public sealed partial class GameData
         static bool IsOwn(string plugin, FormKey key) => plugin.Equals(key.Plugin, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>The game settings (GMST) with these names, with the plugin each comes from. The game knows a setting by its
+    /// name, so a plugin can also change one with a record of its own; the winner is the one the plugins of
+    /// <see cref="LoadOrder"/> decide, as for an override. A setting that no plugin holds is left out.</summary>
+    public IReadOnlyDictionary<string, (float Value, string Plugin)> LoadSettings(IReadOnlySet<string> names)
+    {
+        const string game = "Starfield.esm";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var order = (LoadOrder ?? []).Select(x => x.Name).ToList();
+        var overrides = new OverrideOrder(LoadOrder ?? []);
+        var copies = new Dictionary<string, List<(string Plugin, float Value)>>(StringComparer.OrdinalIgnoreCase);
+        int scanned = 0;
+        foreach (var p in order.Prepend(game).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!HasPlugin(p)) continue;
+            try
+            {
+                overrides.Masters[p.ToLowerInvariant()] = ReadHeader(PluginPath(p)).Masters.Select(m => m.ToLowerInvariant()).ToHashSet();
+                if (Info(p) is not { } info) continue;
+                scanned++;
+                ScanGroups(p, info, SettingTypes, _ => true, (_, _, _, plain) =>
+                {
+                    string name = "";
+                    float? value = null;
+                    foreach (var (type, at, len) in Subrecords(plain))
+                        if (type == "EDID") name = ZString(plain, at, len);
+                        else if (type == "DATA" && len >= 4) value = BitConverter.ToSingle(plain, at);
+                    if (value is not float v || !names.Contains(name)) return;
+                    if (!copies.TryGetValue(name, out var list)) copies[name] = list = [];
+                    list.Add((p, v));
+                });
+            }
+            catch (Exception e) when (IsDamage(e)) { Warn($"{p}: can't read its game settings ({e.Message})"); }
+        }
+        Log?.Invoke($"game settings: {scanned} plugin(s) read, {copies.Count} of {names.Count} setting(s) found, {clock.ElapsedMilliseconds} ms");
+        return copies.ToDictionary(c => c.Key, c => { var (plugin, v) = overrides.Pick(c.Value, x => x.Plugin).Winner; return (v, plugin); }, StringComparer.OrdinalIgnoreCase);
+    }
+
     /// <summary>The fields one copy of a record holds; null for one it leaves out.</summary>
     sealed record ShipFields(string Signature, Dictionary<FormKey, float>? Values, Dictionary<FormKey, FormKey>? Links, HashSet<FormKey>? Keywords,
-                             int CurveValues, WeaponNumbers Weapon, Dictionary<FormKey, uint>? DamageTypes)
+                             int CurveValues, WeaponNumbers Weapon, Dictionary<FormKey, uint>? DamageTypes,
+                             List<FormKey>? Forms, List<EnchantmentEffect>? Effects, MagicEffect? Magic)
     {
         public ShipFields Over(ShipFields b) => this with
         {
             Values = Values ?? b.Values, CurveValues = Values != null ? CurveValues : b.CurveValues,
             Links = Links ?? b.Links, Keywords = Keywords ?? b.Keywords, DamageTypes = DamageTypes ?? b.DamageTypes,
+            Forms = Forms ?? b.Forms, Effects = Effects ?? b.Effects, Magic = Magic ?? b.Magic,
             Weapon = new WeaponNumbers(Weapon.Damage ?? b.Weapon.Damage, Weapon.MinRange ?? b.Weapon.MinRange, Weapon.MaxRange ?? b.Weapon.MaxRange,
                 Weapon.OutOfRangeMult ?? b.Weapon.OutOfRangeMult, Weapon.CritMult ?? b.Weapon.CritMult, Weapon.Magazine ?? b.Weapon.Magazine,
                 Weapon.FiringType ?? b.Weapon.FiringType, Weapon.BurstCount ?? b.Weapon.BurstCount, Weapon.ShotsPerSecond ?? b.Weapon.ShotsPerSecond,
@@ -108,11 +174,12 @@ public sealed partial class GameData
         };
 
         public ShipRecord ToRecord() => new(Signature, Values ?? [], Links ?? [], Keywords ?? [], CurveValues,
-            Weapon with { DamageTypes = DamageTypes ?? [] });
+            Weapon with { DamageTypes = DamageTypes ?? [] }) { Forms = Forms ?? [], Effects = Effects ?? [], Magic = Magic };
     }
 
-    /// <summary>One pass over the plugin's GBFM and WEAP groups: adds its copy of each wanted record, its own or an override.</summary>
-    void ScanShipRecords(string plugin, PluginInfo info, HashSet<FormKey> want, Dictionary<FormKey, List<(string, bool, ShipFields)>> copies)
+    /// <summary>One pass over the plugin's top-level groups of these record types: hands over each wanted record, its own
+    /// or an override, with its type, form, flags and data.</summary>
+    void ScanGroups(string plugin, PluginInfo info, HashSet<string> types, Func<FormKey, bool> want, Action<string, FormKey, uint, byte[]> found)
     {
         using var fs = new FileStream(PluginPath(plugin), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
         long len = fs.Length, pos = info.FirstGroup, groupsEnd = 0;
@@ -128,23 +195,18 @@ public sealed partial class GameData
                 if (size < 24) throw new InvalidDataException($"group at 0x{pos:X} has size {size}");
                 groupsEnd = Math.Max(groupsEnd, pos + size);
                 // A top-level group (type 0) names the one record type it holds, so any other type is stepped over whole.
-                bool skip = BitConverter.ToUInt32(h, 12) == 0 && Encoding.ASCII.GetString(h, 8, 4) is not ("GBFM" or "WEAP");
+                bool skip = BitConverter.ToUInt32(h, 12) == 0 && !types.Contains(Encoding.ASCII.GetString(h, 8, 4));
                 pos += skip ? size : 24;
                 continue;
             }
             long next = pos + 24 + size;
             if (next > len) throw new InvalidDataException($"record at 0x{pos:X} runs past the end of the file");
-            if (sig is "GBFM" or "WEAP" && Owner(plugin, info, BitConverter.ToUInt32(h, 12)) is { } o && want.Contains(new FormKey(o.Plugin, o.Local)))
+            if (types.Contains(sig) && Owner(plugin, info, BitConverter.ToUInt32(h, 12)) is { } o && want(new FormKey(o.Plugin, o.Local)))
             {
                 var data = new byte[size];
                 fs.ReadExactly(data);
                 uint flags = BitConverter.ToUInt32(h, 8);
-                if (Inflate(plugin, sig, flags, data) is { } plain)
-                {
-                    var key = new FormKey(o.Plugin, o.Local);
-                    if (!copies.TryGetValue(key, out var list)) copies[key] = list = [];
-                    list.Add((plugin, (flags & 0x4000) != 0, FieldsOf(plugin, info, sig, plain)));
-                }
+                if (Inflate(plugin, sig, flags, data) is { } plain) found(sig, new FormKey(o.Plugin, o.Local), flags, plain);
             }
             pos = next;
         }
@@ -152,13 +214,17 @@ public sealed partial class GameData
     }
 
     /// <summary>Record layout: public plugin docs (xEdit, Mutagen). A GBFM record is a run of components: BFCB holds the
-    /// component's name and BFCE closes it. The weapon fields sit at fixed places in the WEAP subrecords.</summary>
+    /// component's name and BFCE closes it. The weapon fields sit at fixed places in the WEAP subrecords, and those of a
+    /// magic effect in its DATA subrecord. In an enchantment, EFID starts an effect and the subrecords after it belong to it.</summary>
     static ShipFields FieldsOf(string plugin, PluginInfo info, string sig, byte[] d)
     {
         Dictionary<FormKey, float>? values = null;
         Dictionary<FormKey, FormKey>? links = null;
         HashSet<FormKey>? keywords = null;
         Dictionary<FormKey, uint>? types = null;
+        List<FormKey>? forms = null;
+        List<EnchantmentEffect>? effects = null;
+        MagicEffect? magic = null;
         var w = new WeaponNumbers(null, null, null, null, null, null, null, null, null, null, null, null, new Dictionary<FormKey, uint>());
         int curves = 0;
         string component = "";
@@ -191,6 +257,21 @@ public sealed partial class GameData
                 keywords ??= [];
                 for (int p = at; p + 4 <= at + len; p += 4) if (Key(p) is { } k) keywords.Add(k);
             }
+            else if (sig == "FLST" && type == "LNAM" && len >= 4) { if (Key(at) is { } form) (forms ??= []).Add(form); }
+            else if (sig == "ENCH" && type == "EFID" && len >= 4) (effects ??= []).Add(new(Key(at) ?? default, 0, false, true));
+            else if (sig == "ENCH" && effects != null)
+                effects[^1] = type switch
+                {
+                    "EFIT" when len >= 4 => effects[^1] with { Size = F(at) },
+                    "EFIF" when len >= 4 && BitConverter.ToUInt32(d, at) <= 1 => effects[^1] with { Percent = d[at] == 1 },
+                    "MUID" => effects[^1],
+                    _ => effects[^1] with { Plain = false },      // a condition (CTDA) among them
+                };
+            else if (sig == "MGEF" && type == "DATA" && len == 136)
+            {
+                uint flags = BitConverter.ToUInt32(d, at + 106);
+                magic = new(BitConverter.ToUInt32(d, at + 80), Key(at + 56), Key(at), (flags & 4) != 0, (flags & 0x400) != 0);
+            }
             else if (sig != "WEAP") continue;
             else if (type == "WAM2" && len >= 8) w = w with { Magazine = BitConverter.ToUInt32(d, at + 4) };
             else if (type == "WDMG" && len >= 20)
@@ -204,6 +285,6 @@ public sealed partial class GameData
                 w = w with { FiringType = d[at], BurstCount = d[at + 1], ShotsPerSecond = F(at + 21), BurstDelay = F(at + 41) };
             else if (type == "QNAM" && len >= 12) w = w with { RechargeTime = F(at + 4), RechargeDelay = F(at + 8) };
         }
-        return new ShipFields(sig, values, links, keywords, curves, w, types);
+        return new ShipFields(sig, values, links, keywords, curves, w, types, forms, effects, magic);
     }
 }

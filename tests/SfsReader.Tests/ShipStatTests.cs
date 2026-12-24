@@ -53,7 +53,7 @@ public sealed class ShipStatTests : IDisposable
                 Record("GBFM", 0x710, Part("Made-Up Cockpit", [ClassA], [(Hull, 100), (Mass, 20.5f)])),
                 Record("GBFM", 0x711, Part("Slow Engine", [ClassB], [(Mass, 50), (EngineForce, 1000), (TopSpeed, 130), (Reverse, 32)]), compress: true),
                 Record("GBFM", 0x712, Part("Fast Engine", [ClassA], [(Mass, 40), (EngineForce, 900), (TopSpeed, 150), (Reverse, 35)])),
-                Record("GBFM", 0x713, Part("Turret Fore", [ClassA], [(Mass, 5), (WeaponPower, 3), (TopSpeed, 1)], 0x720)),
+                Record("GBFM", 0x713, Part("Turret Fore", [ClassA], [(Mass, 5), (WeaponPower, 3)], 0x720)),
                 Record("GBFM", 0x714, Part("Turret Aft", [ClassA], [(Mass, 5), (WeaponPower, 3)], 0x720)),
                 Record("GBFM", 0x715, Part("Lost Gun", [ClassA], [(Mass, 5)], 0x7FF))),
             Group("WEAP", Record("WEAP", 0x720, Weapon("Made-Up Turret Gun", 22, 11))));
@@ -78,11 +78,11 @@ public sealed class ShipStatTests : IDisposable
         Plugins(dir);
         var game = new GameData(dir);
         var s = new ShipStats(Ship([null, null, null], Game(0x710, 0x711, 0x711, 0x712, 0x713)), game);
-        Assert.Equal(100, Value(s, "hull"));
+        Assert.Equal(101, Value(s, "hull"));                         // the sum plus 1, as the game shows it
         Assert.Equal(165.5, Value(s, "mass"));                       // every copy of a part counts
         Assert.Equal(2900, Value(s, "engineThrust"));
         Assert.Equal(3, s.Engines);
-        Assert.Equal(130, Value(s, "topSpeed"));                     // not added up, and only an engine's number counts
+        Assert.Equal(130, Value(s, "topSpeed"));                     // not added up
         var reverse = s.All().Single(v => v.Kind.Key == "reverseSpeed");
         Assert.Equal((32, 35), (reverse.Value, reverse.Highest));
         Assert.Equal(0, Value(s, "shieldHealth"));                   // no part sets it
@@ -153,7 +153,7 @@ public sealed class ShipStatTests : IDisposable
         WritePlugin(dir, "Partial.esm", 0x1, ["Starfield.esm"], Group("GBFM", Record("GBFM", 0x710, Sub("EDID", Z("X")), flags: 0x4000)));
         List<(string, string)> order = [("Starfield.esm", "full"), ("First.esm", "full"), ("Second.esm", "full"), ("Partial.esm", "full")];
         foreach (var parts in new[] { Game(0x710), [.. Game(0x710), ("Second.esm", 0x801)] })
-            Assert.Equal(300, Value(new ShipStats(Ship([null, null, null], parts), new GameData(dir) { LoadOrder = order }), "hull"));
+            Assert.Equal(301, Value(new ShipStats(Ship([null, null, null], parts), new GameData(dir) { LoadOrder = order }), "hull"));
     }
 
     [Fact]
@@ -176,7 +176,7 @@ public sealed class ShipStatTests : IDisposable
         var s = new ShipStats(Ship([null, null, null], Game(0x710)), new GameData(dir)
             { LoadOrder = [("Starfield.esm", "full"), ("Full.esm", "full"), ("Partial.esm", "full"), ("Light.esm", "light")] });
         Assert.Equal("Partial.esm", Assert.Single(s.Changed).Record.ChangedBy);
-        Assert.Equal(300, Value(s, "hull"));
+        Assert.Equal(301, Value(s, "hull"));
     }
 
     [Fact]
@@ -197,7 +197,7 @@ public sealed class ShipStatTests : IDisposable
         Plugins(dir);
         var game = new GameData(dir);
         var s = new ShipStats(Ship([2, null, null], ("Starfield.esm", 0x710), ("MadeUpLight0.esm", 0x801), ("MadeUpMedium0.esm", 0x802)), game);
-        Assert.Equal(111, Value(s, "hull"));
+        Assert.Equal(112, Value(s, "hull"));
         Assert.Equal(new FormKey("MadeUpMedium0.esm", 0x803), s.Weapons[0].Weapon);
         Assert.Equal((5f, (byte)1), (s.Weapons[0].Numbers!.Damage, s.Weapons[0].Numbers!.FiringType));
         Assert.Empty(game.Warnings);
@@ -226,7 +226,7 @@ public sealed class ShipStatTests : IDisposable
         List<(string, string)> order = [("Starfield.esm", "full"), ("Rebalance.esm", "full"), ("Partial.esm", "full")];
 
         var s = new ShipStats(ship, new GameData(dir) { LoadOrder = order });
-        Assert.Equal(500, Value(s, "hull"));
+        Assert.Equal(501, Value(s, "hull"));
         Assert.Equal(5, Value(s, "mass"));                           // a whole override that leaves the mass out has none
         Assert.Equal("B", s.Class);
         var n = s.Weapons[0].Numbers!;
@@ -234,7 +234,7 @@ public sealed class ShipStatTests : IDisposable
         Assert.Equal([("Rebalance.esm", 0x710u), ("Partial.esm", 0x720u)], s.Changed.Select(c => (c.Record.ChangedBy, c.Key.LocalId)));
 
         // Without the save's plugin list, or with a list that lacks them, the plugin's own records count.
-        Assert.Equal(100, Value(new ShipStats(ship, new GameData(dir)), "hull"));
+        Assert.Equal(101, Value(new ShipStats(ship, new GameData(dir)), "hull"));
         Assert.Equal(22f, new ShipStats(ship, new GameData(dir) { LoadOrder = order[..1] }).Weapons[0].Numbers!.Damage);
     }
 
