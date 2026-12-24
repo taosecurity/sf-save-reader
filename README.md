@@ -339,6 +339,8 @@ A record is written as six hex digits, a colon, and the plugin's file name. The 
 
 A ship file leaves out the character, the save's file name, the cargo, the crew, and form numbers that only mean something in that save. It does hold the ship's name, the plugin names, and every named object inside, which can include things that you left lying around.
 
+**From a ship file back to a ship.** [BuildKit](https://github.com/taosecurity/BuildKit) 0.12.0 and later builds a plugin that sells the ship at a vendor. It is a C# library, so it needs the .NET SDK, and the plugin needs Ship Vendor Framework. The objects inside don't come along yet. See "Ship files" in its README.
+
 ### `outposts`: beacons and what is linked to them
 
 `outposts` lists each outpost beacon with its location, the objects linked to it by cell, and the 5 most common kinds (`--data` names them; `--json` lists every kind). This excerpt is one of 6 outposts in a save, without `--data`:
@@ -676,7 +678,7 @@ For ships, `CustomShips.Read` gives the part lists and interior cells, `ShipObje
 
 ## Not yet
 
-The price isn't shown, and nothing released turns a ship file back into a plugin yet.
+The price isn't shown.
 
 ## Similar tools
 
