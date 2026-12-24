@@ -345,6 +345,37 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     [Fact]
+    public void A_path_that_swallowed_the_options_behind_it_is_refused_without_showing_them()
+    {
+        if (!OperatingSystem.IsWindows()) return;     // a quote can be part of a name there
+        string log = Path.Combine(dir, "run.log"), folder = Path.Combine(dir, "Ships");
+        // What "D:\My Ships\" --ship Kite becomes: the quote and the options are part of the name.
+        foreach (string[] args in new[]
+        {
+            new[] { "ship", "--redact", "--log", log, "--data", dir + "\" --ship Kite" },
+            ["ship", "--data", dir + "\" --ship Kite --redact"],
+            ["ship", "--data", dir + "\" --ship Paper", "Kite"],
+            ["ship", "--ship", "Paper Kite", "--data", dir + "\""],
+            ["ship-files", folder + "\" --ship Kite"],
+            ["ship-files", folder + "\" --ship Paper", "Kite"],
+            ["ship-files", folder + "\" --ship Paper", "--Kite"],
+            ["ship-files", folder, "--data", dir + "\" --ship Kite"],
+            ["ships", "--log", log + "\" --redact"],
+        })
+        {
+            var (code, text, err) = Run(args[0], Save(), args[1..]);
+            Assert.Equal((2, ""), (code, text));
+            Assert.Contains("fix: leave out the backslash before a closing quotation mark", err);
+            Assert.DoesNotContain("Kite", err);
+            Assert.DoesNotContain(dir, err);
+            Assert.False(File.Exists(log) || Directory.Exists(folder));
+        }
+        // A ship's name and a filter may hold quotes.
+        Assert.DoesNotContain("backslash", Run("ship", Save(), "--ship", "The \"Rusty\" Nail").Err);
+        Assert.DoesNotContain("backslash", Run("quests", Save(), "--filter", "\"").Err);
+    }
+
+    [Fact]
     public void Ship_files_refuses_a_folder_that_is_a_file()
     {
         string file = Path.Combine(dir, "a file");
@@ -356,8 +387,6 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.Contains("fix: ", err);
         }
         Assert.Contains("it is a file", Run("ship-files", Save(), file + Path.DirectorySeparatorChar).Err);
-        if (OperatingSystem.IsWindows()) Assert.Contains("quotation mark", Run("ship-files", Save(), Path.Combine(dir, "Ships\" --data C:\\Data")).Err);
-        if (OperatingSystem.IsWindows()) Assert.Contains("fix: leave out the backslash", Run("ship-files", Save(), Path.Combine(dir, "Ships\" --ship Paper"), "Kite").Err);
         Assert.Equal("mine", File.ReadAllText(file));
         foreach (string name in new[] { "Ships ", "Ships..", "Ships.zip", "Ships.zip" + Path.DirectorySeparatorChar, "Ships.zip//", "Ships.zip." })
         {

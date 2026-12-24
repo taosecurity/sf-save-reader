@@ -74,8 +74,6 @@ public static class OutPath
     {
         if (string.IsNullOrWhiteSpace(path)) return "the name is empty";
         path = StripLongPrefix(Folder(path));
-        // cmd.exe reads \" at the end of "D:\My Ships\" as a quote inside the name, which then holds the next options too.
-        if (OperatingSystem.IsWindows() && path.Contains('"')) return "the name holds a quotation mark (leave out the backslash before the closing one)";
         if (HasColon(path)) return "the name holds a colon (on Windows that writes a hidden stream into another file)";
         if (File.Exists(path)) return "it is a file, not a folder";
         string name = Path.GetFileName(path);

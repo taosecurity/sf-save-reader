@@ -70,7 +70,8 @@ const string Usage = """
       --redact                          leave out the player name and the save's file name (it holds the
                                         character ID and the player name) in the output and the log, and the
                                         names of ships (a ship file still holds its ship's name), and so the location
-                                        in dump and compare: in a save made aboard a ship it is the ship's name
+                                        in dump and compare: in a save made aboard a ship it is the ship's name;
+                                        the folder of ship-files is left out too
       --data [DIR]                      the game's Data folder, for the commands that show --data above (the others
                                         say that it does nothing there); with no folder (or "auto") it is looked for:
                                         STARFIELD_DATA, the Steam libraries, then X:\XboxGames\Starfield\Content\Data
@@ -101,6 +102,16 @@ if (args.Length == 0 || args[0] is "--help" or "-h" or "/?" or "help" || AsksFor
 {
     rawOut.WriteLine(Usage);
     return args.Length == 0 ? 2 : 0;
+}
+
+// Windows reads \" at the end of "D:\My Ships\" as a quote inside the name, which then holds the next options too, --redact
+// and a ship's name among them. No file or folder name can hold a quote there, so such a command is refused before anything
+// is opened, and what was typed isn't shown. The text after --ship and --filter isn't a path and may hold one.
+if (OperatingSystem.IsWindows() && args.Where((a, i) => a.Contains('"') && (i == 0 || args[i - 1] is not ("--ship" or "--filter"))).Any())
+{
+    Console.Error.WriteLine("error: a file or folder name in the command holds a quotation mark, so the options after it may have been read as part of the name");
+    Console.Error.WriteLine("fix: leave out the backslash before a closing quotation mark, as in \"D:\\My Ships\"; a ship's name goes right after --ship");
+    return 2;
 }
 
 // ---- options for every command ----
@@ -1249,9 +1260,7 @@ static (string Error, string? Fix)? CheckOptions(string[] a, bool redact)
         {
             if (++files > spec.files)
                 return ($"unexpected argument '{(redact ? "(save)" : s)}' for '{cmd}'",
-                        // Windows reads \" at the end of "D:\My Ships\" as a quote inside the name, and the next quoted value then falls apart.
-                        OperatingSystem.IsWindows() && a.Any(x => x.Contains('"')) ? "leave out the backslash before a closing quotation mark, as in \"D:\\My Ships\""
-                                : grouped ? "every save goes after --good or --bad, and a path with spaces goes in quotes"
+                        grouped ? "every save goes after --good or --bad, and a path with spaces goes in quotes"
                                 : cmd is "ship" or "ship-files" ? "write --ship before the ship's name or form ID, and put a path or name with spaces in quotes"
                                 : "remove it, or if it is part of a path with spaces, put the whole path in quotes");
             continue;
