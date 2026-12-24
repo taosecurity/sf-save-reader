@@ -54,7 +54,14 @@ The statistics of a made-up ship, shortened:
 ### Limits
 
 - The price isn't shown.
-- An equipment module's effect that works only for a time or under a condition isn't counted. A warning names it.
+- An equipment module's effect that works only for a time or under a condition isn't counted. A warning names it when it changes one of the numbers shown.
+- When a part or setting has a number that can't be used, the jump range, mobility and landing check are all hidden, also when only one of them needs that number.
+
+### Library
+
+- New: `ShipBuilder` (the jump range, mobility and landing formulas), `GameData.LoadSettings` with `GameSetting`, and in `ShipStats`: `Jump`, `Mobility`, `Landing`, `Missing`, `Modules`, `ChangedSettings` and `Finite`. Check `Finite` before you write the numbers as JSON.
+- `ShipStats.Unusable`, a list of names, replaces `ShipStats.CurveValues`, a count. `ShipRecord` changed in the same way, and also holds what an enchantment, a magic effect or a form list says.
+- `StatRule.SlowestEngine` and `StatRule.EngineRange` are gone. `StatRule.Lowest` replaces them: the lowest number counts, whatever part it is on.
 
 ## 0.8.0 (2026-12-24)
 

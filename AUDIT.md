@@ -2,6 +2,22 @@
 
 Backfilled on 2026-12-04 from our review notes; each review ran on the date in its heading.
 
+## Release review of 0.9.0 (2026-12-24)
+
+- Both reviews covered the whole release diff, `v0.8.0..73c0485`. `/code-review high` was set to show older bugs and nits too, and both ran in every round.
+- It took 6 rounds, with 13, 8, 10, 8, 7 and 9 findings, of which 4, 3, 2, 2, 1 and 0 were blocking. Round 6, on 73c0485, was clean. No round found a security vulnerability.
+- Fixed on the way, each with a test where the program changed:
+  - Wrong numbers: totals are now added in the same precision as in the game; a heavy ship's mass showed as 3,499.9999; a hull or cargo of billions turned negative; a module effect with a condition on its magic effect record was counted.
+  - Reasons: each of the jump range, mobility and landing check now has its own reason when it isn't shown, also in the JSON output.
+  - Mods: a number that is infinite or NaN stopped the JSON output, and then for one round hid the rest of that mod's parts.
+- Judged not blocking and left as they are. All need an unusual or damaged mod:
+  - One number that can't be used hides the jump range, mobility and landing check together, and an uncounted effect on the mass hides the ship builder's jump range too.
+  - A weapon number that is bad in one mod and put right by a partial override in another still brings the warning.
+  - Messages: a missing equipment module can make the mass too high, and the warning says "too low"; a plugin cut off behind its settings gets "can't read its game settings" though they were read; numbers too big to add up hide the note about missing plugins.
+  - A mod's mobility limit that isn't a whole percent is shown rounded.
+- Checked on the game's data: 74 of the game's own ships (jump range, crew, hull and class agree for all, the reactor for 73 and the cargo for 72; the cause of the three differences isn't known), and three ships against numbers written out in the game.
+- The only changes after 73c0485 are in the docs: this section, README.md and CHANGELOG.md.
+
 ## Release review of 0.8.0 (2026-12-24)
 
 - Both reviews covered the whole release diff, `v0.7.2..3466038`. `/code-review high` was set to show older bugs and nits too.
