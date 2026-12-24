@@ -144,9 +144,8 @@ public sealed partial class GameData
             try
             {
                 overrides.Masters[p.ToLowerInvariant()] = ReadHeader(PluginPath(p)).Masters.Select(m => m.ToLowerInvariant()).ToHashSet();
-                if (Info(p) is not { } info) continue;
                 scanned++;
-                ScanGroups(p, info, SettingTypes, _ => true, (_, _, _, plain) =>
+                ScanGroups(p, null, SettingTypes, _ => true, (_, _, _, plain) =>
                 {
                     string name = "";
                     float? value = null;
@@ -190,11 +189,12 @@ public sealed partial class GameData
     }
 
     /// <summary>One pass over the plugin's top-level groups of these record types: hands over each wanted record, its own
-    /// or an override, with its type, form, flags and data.</summary>
-    void ScanGroups(string plugin, PluginInfo info, HashSet<string> types, Func<FormKey, bool> want, Action<string, FormKey, uint, byte[]> found)
+    /// or an override, with its type, form, flags and data. Without
+    /// <paramref name="info"/> the forms aren't worked out, for records that are found by their name.</summary>
+    void ScanGroups(string plugin, PluginInfo? info, HashSet<string> types, Func<FormKey, bool> want, Action<string, FormKey, uint, byte[]> found)
     {
         using var fs = new FileStream(PluginPath(plugin), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
-        long len = fs.Length, pos = info.FirstGroup, groupsEnd = 0;
+        long len = fs.Length, pos = info?.FirstGroup ?? ReadHeader(PluginPath(plugin)).End, groupsEnd = 0;
         var h = new byte[24];
         while (pos + 24 <= len)
         {
@@ -213,7 +213,7 @@ public sealed partial class GameData
             }
             long next = pos + 24 + size;
             if (next > len) throw new InvalidDataException($"record at 0x{pos:X} runs past the end of the file");
-            if (types.Contains(sig) && Owner(plugin, info, BitConverter.ToUInt32(h, 12)) is { } o && want(new FormKey(o.Plugin, o.Local)))
+            if (types.Contains(sig) && (info == null ? (plugin, 0) : Owner(plugin, info, BitConverter.ToUInt32(h, 12))) is { } o && want(new FormKey(o.Plugin, o.Local)))
             {
                 var data = new byte[size];
                 fs.ReadExactly(data);

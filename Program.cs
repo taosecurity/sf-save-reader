@@ -611,7 +611,7 @@ int Run()
 
             var game = Game(args);
             ShipStats? stats = null;
-            List<string> unseen = [];
+            List<string> unseen = [], doubts = [];
             var template = ship?.Template is { IsNull: false } own ? own : mine?.Base;
             var forms = (ship?.Parts ?? []).Select(p => p.Form).Concat(named.Select(o => o.Base!.Value)).Append(form).ToList();
             if (template is FormRef tf) forms.Add(tf);
@@ -619,10 +619,11 @@ int Run()
             {
                 game.LoadOrder = g.Plugins.Select(pl => (pl.Name, pl.Kind)).ToList();
                 if (ship != null) stats = new ShipStats(ship, game);
-                if (stats is { Finite: false }) { stats = null; notes.Add("the statistics aren't shown: a mod has numbers that are too big to add up"); }
+                if (stats is { Finite: false }) { stats = null; doubts.Add("the statistics aren't shown: a mod has numbers that are too big to add up"); }
                 game.LoadMany(forms.DistinctBy(f => f.FormId).Concat((stats?.Weapons ?? []).Where(w => w.Weapon != null).Select(w => FormOf(w.Weapon!.Value))));
-                if (stats != null) { notes.AddRange(StatWarnings(stats)); unseen = UnseenChanges(g, stats.NotFound.Select(p => p.Form.Plugin), game, redact ? "the Data folder" : game.DataDir); }
+                if (stats != null) { doubts = StatWarnings(stats); unseen = UnseenChanges(g, stats.NotFound.Select(p => p.Form.Plugin), game, redact ? "the Data folder" : game.DataDir); }
             }
+            notes.AddRange(doubts);
             Log($"ship: {ship?.Parts.Count.ToString() ?? "no"} parts, {named.Count} objects that name what they are, {unnamed} that don't, {removed} removed, " +
                 $"statistics {(stats == null ? "not worked out" : "worked out")}");
 
@@ -630,7 +631,7 @@ int Run()
             var view = new ShipView(form, ship, mine, owned != null, template is { IsCreated: false, IsNull: false } t ? new FormKey(t.Plugin, t.LocalId)
                 : placed is { BasePlugin.Length: > 0 } ? new FormKey(placed.BasePlugin, placed.BaseLocalId) : null, cell, noCells != null, named, unnamed, removed, stats);
             if (args.Contains("--json"))
-                rawOut.WriteLine(JsonSerializer.Serialize(new { schemaVersion = SchemaVersion, tool, file = FileName(args[1]), ship = ShipJson(view, game), notes = (string[])[.. noCells == null ? [] : new[] { noCells }, .. stats == null ? [] : StatWarnings(stats), .. StatNotes(stats), .. unseen] },
+                rawOut.WriteLine(JsonSerializer.Serialize(new { schemaVersion = SchemaVersion, tool, file = FileName(args[1]), ship = ShipJson(view, game), notes = (string[])[.. noCells == null ? [] : new[] { noCells }, .. doubts, .. StatNotes(stats), .. unseen] },
                                                            new JsonSerializerOptions { WriteIndented = true }));
             else
             {

@@ -366,7 +366,7 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.Equal((1000, 101, 0), (Value(s, "mass"), Value(s, "hull"), Value(s, "shieldHealth")));
             Assert.Equal(["Starfield.esm:710"], s.Unusable);
             Assert.Equal(["jumpRange", "mobility", "landing"], s.Missing.Keys);
-            Assert.All(s.Missing.Values, why => Assert.Equal("a number it comes from can't be used", why));
+            Assert.All(s.Missing.Values, why => Assert.Equal("a part or a setting has a number that can't be used", why));
 
             // The same for a setting, and for the size of a module's effect.
             WritePlugin(dir, "Starfield.esm", 0x1, [], Group("GBFM", Part(0x711, "Drive", [], [(Mass, 600), (Grav, 20)])), Group("GMST", Setting(0x801, "fSpaceshipGravJumpMaxDistance", bad)));
@@ -379,6 +379,28 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.Equal((600, "mass"), (Value(s, "mass"), Assert.Single(s.NotUnderstood).Effect.Statistic!.Key));
             Assert.Equal(["jumpRange", "mobility"], s.Missing.Keys);
         }
+    }
+
+    [Fact]
+    public void Hull_cargo_and_crew_of_billions_are_shown_as_they_are()
+    {
+        Game(Part(0x710, "Hab", [], [(Hull, 3e9f), (Cargo, 3e9f), (Shielded, 3e9f), (Stations, 4e9f), (CrewRating, 5e9f)]));
+        ModulePlugin([Effect(0x02000921, Hull)], [(0x02000921, 0.5f, 1, false)]);
+        var s = Stats([0x710]);
+        Assert.Equal((3000000001, 6e9, 4e9), (Value(s, "hull"), Value(s, "totalCargo"), Value(s, "crew")));
+        Assert.Equal(4500000001, Value(Stats([0x710], 0x901), "hull"));
+    }
+
+    [Fact]
+    public void A_setting_is_found_by_its_name_whatever_the_masters_of_its_plugin()
+    {
+        WritePlugin(dir, "Starfield.esm", 0x1, [], Group("GBFM", Part(0x710, "Drive", [], [(Mass, 1000), (Grav, 20)])));
+        // Its master is gone, and its record counts one more master than its header lists.
+        WritePlugin(dir, "Patch.esm", 0x1, ["Gone.esm"], Group("GMST", Setting(0x05000801, "fSpaceshipJumpDistanceMultiplier", 4)));
+        var game = new GameData(dir) { LoadOrder = [("Starfield.esm", "full"), ("Patch.esm", "full")] };
+        var s = new ShipStats(ShipStatTests.Ship([null, null, null], ("Starfield.esm", 0x710)), game);
+        Assert.Equal((26, "Patch.esm"), (s.Jump!.LightYears, Assert.Single(s.ChangedSettings).Setting.Plugin));
+        Assert.Empty(game.Warnings);
     }
 
     [Fact]
@@ -559,6 +581,7 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
         var (code, text, err) = Run("--json");
         Assert.Equal((1, JsonValueKind.Null), (code, JsonDocument.Parse(text).RootElement.GetProperty("ship").GetProperty("statistics").ValueKind));
         Assert.Contains("warning: the statistics aren't shown: a mod has numbers that are too big to add up\n", err);
+        Assert.Contains("the statistics aren't shown: a mod has numbers that are too big to add up", JsonDocument.Parse(text).RootElement.GetProperty("notes").EnumerateArray().Select(n => n.GetString()));
         Assert.Contains("Statistics      not shown (see the warning)\n", Run().Out);
         WritePlugin(dir, "MadeUpLight1.esm", 0x101, ["Starfield.esm"], Group("GMST", Setting(0x01000931, "fSpaceshipBuilderLanderRatingMassMult", 3e38f)));
         Assert.Equal(1, Run("--json").Code);
@@ -575,7 +598,7 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
         var (code, text, err) = Run();
         Assert.Equal(1, code);
         Assert.Contains("warning: a number in Starfield.esm:710 can't be used, because it names a curve table or isn't finite, so the statistics can be off\n", err);
-        Assert.Contains("    landing gear               not shown: a number it comes from can't be used; the parts that were read give a rating of 2\n", text);
+        Assert.Contains("    landing gear               not shown: a part or a setting has a number that can't be used; the parts that were read give a rating of 2\n", text);
         Assert.Contains("    Hollow Rivets              mass -10% (not counted: the game takes only one module of this kind)\n    Lucky Horseshoe            mass -10%\n", text);
     }
 

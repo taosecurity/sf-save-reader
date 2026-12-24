@@ -211,7 +211,7 @@ public sealed class ShipStats
         ChangedSettings = builder.Changed;
         // Each number has its own reason. The ship builder takes the engines' power and maneuvering thrust and all of the
         // landing check as the parts have them, so what a module does to those doesn't matter.
-        string? incomplete = NotFound.Count > 0 ? "a part wasn't found" : unusable.Count > 0 ? "a number it comes from can't be used" : null;
+        string? incomplete = NotFound.Count > 0 ? "a part wasn't found" : unusable.Count > 0 ? "a part or a setting has a number that can't be used" : null;
         string? NotCounted(params uint[] values) => NotUnderstood.Any(x => x.Effect.Statistic is not { } k || values.Contains(k.ActorValue))
             ? "an equipment module has an effect that isn't counted" : null;
         bool Known(string number, string? why) => why == null || !missing.TryAdd(number, why);
@@ -288,7 +288,7 @@ public sealed class ShipStats
             ? (NumbersOf(value).Min(), NumbersOf(value).Max()) : (Sum(value), Sum(value));
 
     /// <summary>The same as the whole number the ship builder cuts it to.</summary>
-    public int Whole(uint value) => (int)OfParts(value).Value;
+    public double Whole(uint value) => Math.Truncate(OfParts(value).Value);
 
     /// <summary>A number with what the equipment modules do to it: first what they add, then their percentages, added up. With
     /// <paramref name="cut"/> each step is cut to a whole number, as the ship builder does with the hull.</summary>
@@ -298,8 +298,8 @@ public sealed class ShipStats
         foreach (var e in Modules.SelectMany(m => m.Effects).Where(e => e.Use == EffectUse.Counted && e.Statistic!.ActorValue == value))
             if (e.Percent) share += (float)e.Change; else added += (float)e.Change;
         if (!cut) return (share + 1) * ((float)number + added);
-        int whole = (int)number + (int)added;
-        return (int)(whole * share) + whole;
+        double whole = Math.Truncate(number) + Math.Truncate(added);
+        return Math.Truncate((float)whole * share) + whole;
     }
 
     /// <summary>A float as the decimal number it stands for: 7 digits of it hold, and 4 decimals are shown.</summary>
@@ -319,14 +319,14 @@ public sealed class ShipStats
     /// <summary>The ship's number for an actor value of Starfield.esm; 0 when no part sets it.</summary>
     public StatValue Get(StatKind kind)
     {
-        int? whole = kind.Rule switch
+        double? whole = kind.Rule switch
         {
             StatRule.Crew => Math.Min(Whole(CrewStations), Whole(CrewRating)),
             StatRule.TotalCargo => Whole(Cargo) + Whole(ShieldedCargo),
-            StatRule.Hull => (int)WithModules(Hull, Whole(Hull) + (parts.Count > 0 ? 1 : 0), cut: true),
+            StatRule.Hull => WithModules(Hull, Whole(Hull) + (parts.Count > 0 ? 1 : 0), cut: true),
             _ => null,
         };
-        if (whole is int n) return new(kind, n, n);
+        if (whole is double n) return new(kind, n, n);
         var (value, highest) = OfParts(kind.ActorValue, kind.Rule);
         return new(kind, Shown(WithModules(kind.ActorValue, value)), Shown(WithModules(kind.ActorValue, highest)));
     }
