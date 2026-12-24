@@ -59,6 +59,7 @@ public class ReleaseFilesTests
     [InlineData("positions")]  // positions --json
     [InlineData("size")]       // size --json
     [InlineData("ships")]      // ships --json
+    [InlineData("ship")]       // ship --json
     [InlineData("outposts")]   // outposts --json
     public void The_readme_names_each_json_data_key(string key)
     {
@@ -68,6 +69,36 @@ public class ReleaseFilesTests
         int end = text.IndexOf("\n## ", start + 3, StringComparison.Ordinal);
         string section = end < 0 ? text[start..] : text[start..end];
         Assert.Contains($"`{key}`", section);
+    }
+
+    // Each command of the usage text has its row in the README's command table and its use in AGENTS.md.
+    [Theory]
+    [InlineData("ships")]
+    [InlineData("ship")]
+    [InlineData("ship-files")]
+    public void The_docs_show_each_ship_command(string command)
+    {
+        Assert.Contains(File.ReadAllLines(Repo("README.md")), l => l.StartsWith($"| `{command} <save>", StringComparison.Ordinal));
+        Assert.Contains($"sf-save-reader {command} \"<save.sfs>\"", File.ReadAllText(Repo("AGENTS.md")));
+    }
+
+    // The README's table of a ship file's fields names every field the writer writes at the top, and each field of a
+    // part and of a decoration.
+    [Fact]
+    public void The_readme_names_each_ship_file_field()
+    {
+        var part = new ShipPart(0, new FormRef { FormId = 0x710, Plugin = "Starfield.esm", LocalId = 0x710 }, [0, 0, 0], [0, 0, 0], 0, new float[9]);
+        var thing = new ShipObject(part.Form, part.Form, new RefPosition(part.Form, 0, 0, 0, 0, null, null, null), 1, true, false);
+        var ship = new CustomShip(part.Form, part.Form, [null, null, null], [part], "Made Up");
+        using var file = System.Text.Json.JsonDocument.Parse(ShipFile.Text(ship, [thing], "1.0", "test", null));
+        var root = file.RootElement;
+        var names = root.EnumerateObject().Concat(root.GetProperty("parts")[0].EnumerateObject())
+            .Concat(root.GetProperty("decorations")[0].EnumerateObject()).Select(p => p.Name).Distinct();
+        string text = File.ReadAllText(Repo("README.md"));
+        int start = text.IndexOf("#### What a ship file holds", StringComparison.Ordinal);
+        Assert.True(start >= 0, "README has no ship file section");
+        string section = text[start..text.IndexOf("\n### ", start, StringComparison.Ordinal)];
+        foreach (var name in names) Assert.Contains($"`{name}`", section);
     }
 
     // AGENTS.md tells an assistant which version the install check prints, so it moves with the project's version.

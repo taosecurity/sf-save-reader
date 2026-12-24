@@ -594,4 +594,4 @@ The links below are pairs in a record's reference list: a Starfield.esm keyword 
 
 ## Credits
 
-GhidraSQL v0.0.8 (Elias Bachaalany) was used read-only to query the Ghidra project. Engine form-type names and the name of extra data type 0xEF: CommonLibSF. Container and header field names: StarfieldSaveTool (insomnious). The names of the deleted and initially disabled form flags: xEdit. VSVAL and refid scheme for the older games: UESP.
+GhidraSQL v0.0.8, and v0.0.9 for the ships (Elias Bachaalany), was used read-only to query the Ghidra project. Engine form-type names and the name of extra data type 0xEF: CommonLibSF. Container and header field names: StarfieldSaveTool (insomnious). The names of the deleted and initially disabled form flags, and where ship part (GBFM) and weapon (WEAP) records keep the values the library reads for ship statistics: xEdit's public definitions. VSVAL and refid scheme for the older games: UESP.

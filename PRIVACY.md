@@ -16,7 +16,8 @@ sf-save-reader runs on your own computer. It collects no data and sends nothing 
 - the save or saves you name (`.sfs`; `compare` takes two or more), which it opens for reading only;
 - with `--data` (or `--data auto`), the game's Data folder, to turn names and form IDs into readable names: the
   plugins' headers and records and their string tables (loose `.strings` files, or the plugin's own `.ba2`
-  archives). `positions --placed` uses `--data` the same way, to read where the plugins placed each reference, and `ships` to read the template of a ship that a plugin placed. The
+  archives). `positions --placed` uses `--data` the same way, to read where the plugins placed each reference, `ships` to read the template of a ship that a plugin placed, and
+  `ship` and `ship-files` to read the names, and `ship` also the ship part and weapon records. The
   automatic search looks at the `STARFIELD_DATA` environment variable, Steam's `libraryfolders.vdf` and
   the Game Pass folders, only to find a folder that holds `Starfield.esm`.
 - with `--data`, `Documents\My Games\Starfield\Data`, when that folder exists and a plugin names a master that
@@ -33,23 +34,39 @@ It prints its results to the console. Nothing else is written unless you ask:
   you ask for one. `--verbose` prints the same lines on the console instead. The log refuses a game or mod file name
   (`.sfs`, `.esm`, `.esp`, `.esl`, `.ba2` and the like), a folder, a name with a colon or ending in a dot, a file you
   also gave as input and any file that starts like a save, so it can't overwrite a save or a mod.
+- `ship-files <save> <folder>` writes a ship file (`.ship.json`) for each ship into the folder you name, and makes
+  the folder if it is missing. It never overwrites a file. See "What a ship file holds" below.
 - `extract <save> <out.bin>` writes the save's decompressed data to a new file. It never overwrites a file, and it
   refuses the same names as `--log`. That file
   holds everything in the save, including the player's name, so treat it like the save itself.
 
 The output and the log name the save file, the player's name, the plugins in the save and your quest, location, ship and outpost
-data. The log also lists the paths it used, so it can include your Windows user name. Read them before you share them,
+data. The log also lists the paths it used, so it can include your Windows user name. They also show your ships' names unless you use `--redact`. Read them before you share them,
 also with `--redact`: it doesn't hide folder paths.
 A warning about a master that is missing names the `--data` folder, and the second folder that was searched without
 its path. A warning about that second folder itself (a damaged master there, or a folder that can't be listed) holds
 its full path, also with `--redact`, and the log then leaves the path out. The path of
 `Documents\My Games\Starfield\Data` holds your Windows user name, and the path of the game's own Data folder can too.
 
+## What a ship file holds
+
+A ship file is meant for sharing. It holds the ship's name, the save's game version, the tool's version, the ship's
+template, parts, positions, rotations, paint and weapon groups, the named objects inside with their positions, and
+the names of the plugins that those come from. The file is named after the ship.
+
+It doesn't hold the character's name or ID, the save's file name, cargo, crew, money, quests, or form numbers that
+only mean something in that save. Three things in it can still say something about you, so read the file before you
+share it:
+
+- the ship's name is your own text;
+- the plugin names show some of the mods you use;
+- the objects inside can include things that you dropped or left in the ship, not only decorations.
+
 ## `--redact`
 
 `--redact` replaces the save's file name and the player's name with `(redacted)` in the output, and the save's file
 name with `(save)` in error lines and the log. In a `compare` run the save's label stands before it, as in
-`Good 2 (save)`. Other paths stay, such as the `--data` folder in a warning or the log. Plugin names, locations, quest states and your ship and outpost data stay. The format has no platform or account ID field that sf-save-reader reads.
+`Good 2 (save)`. Other paths stay, such as the `--data` folder in a warning or the log. Ship names are hidden on the screen and in the log, but not in a ship file or its file name. Plugin names, locations, quest states and the rest of your ship and outpost data stay. The format has no platform or account ID field that sf-save-reader reads.
 
 ## Personal data
 

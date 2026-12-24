@@ -4,32 +4,47 @@
 
 ### What's new
 
-- New command `ship --ship NAME|ID` shows one ship that was changed in the ship builder: its parts with position, rotation and paint, its weapon groups, and the objects inside that the save names, with the ones placed in decorating mode marked. With `--data` it also shows names and statistics (core, defense, capacity, movement, and the weapons by group). The statistics are values before skills, crew and power settings. With engines of different kinds, the top speed is the slowest engine's and the other engine ratings are a range. The weapon numbers come from the game's records and weren't compared with the numbers the game shows. Ship parts of DLC plugins and mods count too, and a missing plugin is named.
-- New command `ship-files <file.sfs> <folder>` writes a ship file (`.ship.json`) for every ship that the player owns and that has a part list in the save, or with `--ship` for one ship. It holds the ship's parts, paint, weapon groups and named objects, and nothing that names the save or the character. It never overwrites a file.
-- `ships` also shows each ship's name, its number of parts, and whether the save has a part list for it. Ships with a part list that the player doesn't own are counted in one line. `ships --json` has the new fields `name`, `hasPartList`, `partCount` and `otherShipsWithPartList`.
+sf-save-reader can now read the ships you changed in the ship builder. You can keep a copy of every changed ship before you go through the Unity, share a ship's layout, and read its numbers.
+
+- `ship --ship NAME|ID` shows one ship: its parts with position, rotation and paint, its weapon groups, and the objects inside that the save names. Items placed in decorating mode are marked.
+- With `--data`, `ship` also shows names and statistics. Parts from DLC and mod plugins count too, and a missing plugin is named.
+- `ship-files <file.sfs> <folder>` writes a ship file (`.ship.json`) for every owned ship that has a part list, or for one ship with `--ship`. The file holds the parts, paint, weapon groups and named objects, and nothing that names the character or the save. It never overwrites a file.
+- `ships` also shows each ship's name, its number of parts, and whether the save has its part list. Other ships with a part list are counted in one line. `ships --json` has the new fields `name`, `hasPartList`, `partCount` and `otherShipsWithPartList`.
 - `--redact` also hides ship names on the screen and in the log. A ship file still holds its ship's name.
 
 ### Example
 
-A made-up save where two of the player's ships have one name, and a third has a name no file can have:
+A made-up save with three owned ships, two of which have a part list, and one other ship:
 
     > sf-save-reader ship-files MadeUp.sfs MyShips
-      Twin.ship.json  5 parts, 2 objects inside (1 placed in decorating mode)
-      twin (2).ship.json  1 parts, 1 objects inside (0 placed in decorating mode)
-      _CON__.ship.json  2 parts, 0 objects inside (0 placed in decorating mode)
+      Paper Kite.ship.json  5 parts, 2 objects inside (1 placed in decorating mode)
+      Tin Heron.ship.json  2 parts, 0 objects inside (0 placed in decorating mode)
+    warning: 1 object(s) inside are made from something in no plugin the save lists, so they aren't in the files
     Note: 1 more object(s) inside aren't in the files, because the save doesn't say what they are.
-    Note: a ship gets a part list of its own in the save when it is changed in the ship builder. ...
-    wrote 3 ship file(s) to MyShips; skipped 2: 1 with no part list of its own in the save, 1 that the player doesn't own
+    Note: ...
+    wrote 2 ship file(s) to MyShips; skipped 2: 1 with no part list of its own in the save, 1 that the player doesn't own
+
+### Limits
+
+- Ships are read from save version 153 only.
+- A ship that was never changed in the ship builder has no part list in the save, so its parts can't be listed.
+- Most objects inside a ship can't be named, because the save doesn't say what they are.
+- Statistics are values before skills, crew and power settings. The weapon numbers come from the game's records and weren't compared with the numbers the game shows.
+- With engines of different kinds, the slowest engine sets the top speed and the other engine ratings are shown as a range.
+
+### Not yet
+
+- Price, jump range, mobility and a landing check aren't shown.
 
 ### Fixes
 
-- `positions` left out every record that has a position without change flag 0x02000000, and most positions were missing because of it: in 11 saves it now lists 453,136 records, where 0.7.2 listed 183,602. The records that 0.7.2 listed read the same. Every version since 0.2.0 has this.
+- `positions` left out every record that has a position without change flag 0x02000000, so most positions were missing. In 11 saves it now lists 453,136 records, where 0.7.2 listed 183,602. The records that 0.7.2 listed read the same. Every version since 0.2.0 had this.
 - `ships` said that no field is known for a ship changed in the ship builder. The save has a part list for such a ship.
 
 ### Library
 
 - New: `CustomShips` (the part lists and interior cells), `ShipObject` (the objects in a cell), `ShipStats`, `ShipFile`, and `GameData.LoadShipRecords` with `ShipRecordOf`.
-- `Positions.ChangeFlag` is gone. `Positions.MovedFlags` and `Positions.PlacedFlags` replace it, and `Positions.Applies` and `Positions.Decode` follow the wider rule. New: `Positions.After`, the form flags and the scale behind a position.
+- `Positions.ChangeFlag` is gone. `Positions.MovedFlags` and `Positions.PlacedFlags` replace it, and `Positions.Applies` and `Positions.Decode` follow the wider rule. New: `Positions.After`, which reads the form flags and the scale behind a position.
 - FORMAT.md has new sections on ships, their interiors and the objects inside, and a corrected rule for which records hold a position.
 
 ## 0.7.2 (2026-12-22)
