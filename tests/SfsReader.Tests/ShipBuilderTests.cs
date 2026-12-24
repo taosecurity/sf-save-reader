@@ -79,9 +79,12 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
         return Record("GBFM", id, body);
     }
 
-    static byte[] Enchantment(uint id, params (uint Effect, float Size, uint Mode, bool Condition)[] effects) => Record("ENCH", id,
-        [.. Sub("EDID", Z("MadeUpEnchantment")), .. effects.SelectMany(x => (byte[])[.. Sub("EFID", U32(x.Effect)),
-            .. Sub("EFIT", new Writer().F32(x.Size).U32(0).U32(0).ToArray()), .. Sub("EFIF", U32(x.Mode)), .. x.Condition ? Sub("CTDA", new byte[32]) : []])]);
+    static byte[] Enchantment(uint id, params (uint Effect, float Size, uint Mode, bool Condition)[] effects) => Enchantment(id, 0, 0, effects);
+
+    /// <param name="cast">0 = constant, 1 = set off by something, 2 = as long as it is used.</param>
+    static byte[] Enchantment(uint id, byte cast, uint seconds, params (uint Effect, float Size, uint Mode, bool Condition)[] effects) => Record("ENCH", id,
+        [.. Sub("EDID", Z("MadeUpEnchantment")), .. Sub("ENIT", [.. new byte[8], cast, .. new byte[18]]), .. effects.SelectMany(x => (byte[])[.. Sub("EFID", U32(x.Effect)),
+            .. Sub("EFIT", new Writer().F32(x.Size).U32(0).U32(seconds).ToArray()), .. Sub("EFIF", U32(x.Mode)), .. x.Condition ? Sub("CTDA", new byte[32]) : []])]);
 
     static byte[] Effect(uint id, uint value, bool lowers = false, uint kind = 0, uint group = 0, bool noSize = false)
     {
@@ -331,17 +334,40 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     [Fact]
-    public void A_number_that_is_not_finite_is_damage_and_stops_the_reading_of_that_plugin()
+    public void An_effect_that_lasts_for_a_time_or_has_to_be_set_off_is_not_counted()
+    {
+        Game(Part(0x710, "Drive", [], [(Mass, 1000), (Grav, 20)]));
+        foreach (var (cast, seconds, mass) in new[] { ((byte)0, 0u, 700), ((byte)0, 10u, 1000), ((byte)1, 0u, 1000) })
+        {
+            WritePlugin(dir, Modules, 0x1, ["Starfield.esm", "SFBGS00D.esm"], Group("GBFM", Part(0x02000901, "Module", [], [], 0x02000911)),
+                Group("ENCH", Enchantment(0x02000911, cast, seconds, (0x02000921, 0.3f, 1, false))), Group("MGEF", Effect(0x02000921, Mass, lowers: true)));
+            var s = Stats([0x710], 0x901);
+            Assert.Equal(mass, Value(s, "mass"), 3);
+            Assert.Equal(mass == 1000, s.NotUnderstood.Any());
+            Assert.Equal(mass == 1000, s.Missing.ContainsKey("jumpRange"));
+        }
+    }
+
+    [Fact]
+    public void An_effect_on_the_crew_stations_is_not_called_one_on_the_crew()
+    {
+        Game(Part(0x710, "Hab", [], [(Stations, 2), (CrewRating, 1)]));
+        ModulePlugin([Effect(0x02000921, Stations), Effect(0x02000922, Cargo)], [(0x02000921, 1, 0, false), (0x02000922, 5, 0, false)]);
+        Assert.Equal(["crewStations", "cargo"], Stats([0x710], 0x901).NotUnderstood.Select(x => x.Effect.Statistic!.Key));
+    }
+
+    [Fact]
+    public void A_number_that_is_not_finite_is_left_out_with_one_warning_and_every_other_one_is_read()
     {
         foreach (float bad in new[] { float.NaN, float.PositiveInfinity })
         {
-            WritePlugin(dir, "Starfield.esm", 0x1, [], Group("GBFM", Part(0x710, "Drive", [], [(Mass, bad), (Grav, 20)])), Group("GMST", Setting(0x801, "fSpaceshipJumpDistanceMultiplier", bad)));
+            WritePlugin(dir, "Starfield.esm", 0x1, [], Group("GBFM", Part(0x710, "Hab", [], [(Shield, bad), (Hull, bad), (Mass, 400)]), Part(0x711, "Drive", [], [(Mass, 600), (Grav, 20)])),
+                Group("GMST", Setting(0x801, "fSpaceshipGravJumpMaxDistance", bad), Setting(0x802, "fSpaceshipJumpDistanceMultiplier", 2.5f)));
             var game = new GameData(dir);
-            var s = new ShipStats(ShipStatTests.Ship([null, null, null], ("Starfield.esm", 0x710)), game);
-            Assert.Single(s.NotFound);
-            Assert.Empty(s.ChangedSettings);
-            Assert.Equal(["Starfield.esm: can't read its ship parts and weapons (one of them holds a number that is infinite or not a number)",
-                "Starfield.esm: can't read its game settings (one of them holds a number that is infinite or not a number)"], game.Warnings);
+            var s = new ShipStats(ShipStatTests.Ship([null, null, null], ("Starfield.esm", 0x710), ("Starfield.esm", 0x711)), game);
+            Assert.Empty(s.NotFound);
+            Assert.Equal((1000, 1, 0, 16), (Value(s, "mass"), Value(s, "hull"), Value(s, "shieldHealth"), s.Jump!.LightYears));      // 17 with the game's 2.7
+            Assert.Equal(["Starfield.esm: a number in its ship records or settings is infinite or not a number, so it is left out"], game.Warnings);
         }
     }
 
@@ -500,7 +526,7 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
         var (code, text, err) = Run();
         Assert.Equal(1, code);
         Assert.Contains("    mobility                   not shown: a part wasn't found\n", text);
-        Assert.Contains("    landing gear               not shown: a part wasn't found; the rating is 2\n", text);
+        Assert.Contains("    landing gear               not shown: a part wasn't found; the parts that were read give a rating of 2\n", text);
         Assert.Contains("Every sum can be too low, the class can be wrong, ", err);
     }
 

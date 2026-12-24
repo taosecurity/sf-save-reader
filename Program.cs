@@ -1439,7 +1439,7 @@ static string JumpText(ShipStats s) => s.Jump switch
 static string MobilityText(ShipStats s) => s.Mobility is not { } m ? $"not shown: {s.Missing["mobility"]}"
     : $"{m.Value} of 100{(m.LowBelow is int low ? $"{(m.Low ? ", low" : "")} (below {low} is low for class {s.Class})" : "")}";
 
-static string LandingText(ShipStats s) => s.Landing is not { } l ? $"not shown: {s.Missing["landing"]}; the rating is {StatNumber(s.All().First(x => x.Kind.Key == "landerThrust").Value)}"
+static string LandingText(ShipStats s) => s.Landing is not { } l ? $"not shown: {s.Missing["landing"]}; the parts that were read give a rating of {StatNumber(s.All().First(x => x.Kind.Key == "landerThrust").Value)}"
     : $"{(l.Enough ? "enough" : "not enough")}: rating {StatNumber(l.Rating)}, {(!l.Enough && StatNumber(l.Needed) == StatNumber(l.Rating) ? "just over " : "")}{StatNumber(l.Needed)} needed";
 
 /// <summary>What a module does to the statistics, such as "mass -20%, reactor power +1".</summary>

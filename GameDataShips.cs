@@ -22,7 +22,7 @@ public sealed record WeaponNumbers(float? Damage, float? MinRange, float? MaxRan
 /// <summary>One effect of an enchantment (ENCH), as an equipment module of a ship links to one.</summary>
 /// <param name="Effect">The magic effect record (MGEF), which says what is changed.</param>
 /// <param name="Percent">The size is a part of the whole (0.2 is 20%), not a number to add.</param>
-/// <param name="Plain">Nothing else decides about it: no condition, and no field this reader doesn't know.</param>
+/// <param name="Plain">Nothing else decides about it: it always works, without a condition or a duration, and has no field this reader doesn't know.</param>
 public sealed record EnchantmentEffect(FormKey Effect, float Size, bool Percent, bool Plain);
 
 /// <summary>What a magic effect (MGEF) changes.</summary>
@@ -93,12 +93,11 @@ public sealed partial class GameData
                 scanned++;
                 ScanGroups(p, info, ShipTypes, want.Contains, (sig, key, flags, plain) =>
                 {
-                    var fields = FieldsOf(p, info, sig, plain);      // first, because a damaged record stops here
                     if (!copies.TryGetValue(key, out var list)) copies[key] = list = [];
-                    list.Add((p, (flags & 0x4000) != 0, fields));
+                    list.Add((p, (flags & 0x4000) != 0, FieldsOf(p, info, sig, plain)));
                 });
             }
-            catch (Exception e) when (IsDamage(e)) { Warn($"{p}: can't read its ship parts and weapons ({e.Message})"); }
+            catch (Exception e) when (IsDamage(e)) { Warn($"{p}: can't read all of its records for the ship's statistics ({e.Message})"); }
         }
         foreach (var (key, list) in copies)
         {
@@ -120,7 +119,7 @@ public sealed partial class GameData
             if (fields == null) continue;   // only partial copies are left: the record they change isn't there
             shipRecords[key] = fields.ToRecord() with { ChangedBy = winner.Plugin, MayAlsoWin = rivals };
         }
-        Log?.Invoke($"ship parts and weapons: {scanned} plugin(s) read, {copies.Keys.Count(k => shipRecords[k] != null)} of {want.Count} record(s) found, {clock.ElapsedMilliseconds} ms");
+        Log?.Invoke($"ship statistics: {scanned} plugin(s) read, {copies.Keys.Count(k => shipRecords[k] != null)} of {want.Count} record(s) found, {clock.ElapsedMilliseconds} ms");
 
         static bool IsOwn(string plugin, FormKey key) => plugin.Equals(key.Plugin, StringComparison.OrdinalIgnoreCase);
     }
@@ -147,14 +146,13 @@ public sealed partial class GameData
                 ScanGroups(p, info, SettingTypes, _ => true, (_, _, _, plain) =>
                 {
                     string name = "";
-                    int? number = null;
+                    float? value = null;
                     foreach (var (type, at, len) in Subrecords(plain))
                         if (type == "EDID") name = ZString(plain, at, len);
-                        else if (type == "DATA" && len >= 4) number = at;
-                    if (number is not int n || !names.Contains(name)) return;
-                    float value = Finite(plain, n);
+                        else if (type == "DATA" && len >= 4) value = BitConverter.ToSingle(plain, at);
+                    if (value is not float v || !names.Contains(name) || !IsNumber(p, v)) return;
                     if (!copies.TryGetValue(name, out var list)) copies[name] = list = [];
-                    list.Add((p, value));
+                    list.Add((p, v));
                 });
             }
             catch (Exception e) when (IsDamage(e)) { Warn($"{p}: can't read its game settings ({e.Message})"); }
@@ -167,9 +165,13 @@ public sealed partial class GameData
         }, StringComparer.OrdinalIgnoreCase);
     }
 
-    /// <summary>A number of a record. One that is infinite or no number at all is damage, and would spoil every sum it is in.</summary>
-    static float Finite(byte[] d, int at) => BitConverter.ToSingle(d, at) is var v && float.IsFinite(v) ? v
-        : throw new InvalidDataException("one of them holds a number that is infinite or not a number");
+    /// <summary>Whether a number of a plugin's record can count. An infinite one or NaN is damage: it is left out, with a warning.</summary>
+    bool IsNumber(string plugin, float v)
+    {
+        if (float.IsFinite(v)) return true;
+        Warn($"{plugin}: a number in its ship records or settings is infinite or not a number, so it is left out");
+        return false;
+    }
 
     /// <summary>The fields one copy of a record holds; null for one it leaves out.</summary>
     sealed record ShipFields(string Signature, Dictionary<FormKey, float>? Values, Dictionary<FormKey, FormKey>? Links, HashSet<FormKey>? Keywords,
@@ -231,7 +233,7 @@ public sealed partial class GameData
     /// <summary>Record layout: public plugin docs (xEdit, Mutagen). A GBFM record is a run of components: BFCB holds the
     /// component's name and BFCE closes it. The weapon fields sit at fixed places in the WEAP subrecords, and those of a
     /// magic effect in its DATA subrecord. In an enchantment, EFID starts an effect and the subrecords after it belong to it.</summary>
-    static ShipFields FieldsOf(string plugin, PluginInfo info, string sig, byte[] d)
+    ShipFields FieldsOf(string plugin, PluginInfo info, string sig, byte[] d)
     {
         Dictionary<FormKey, float>? values = null;
         Dictionary<FormKey, FormKey>? links = null;
@@ -242,10 +244,11 @@ public sealed partial class GameData
         MagicEffect? magic = null;
         var w = new WeaponNumbers(null, null, null, null, null, null, null, null, null, null, null, null, new Dictionary<FormKey, uint>());
         int curves = 0;
+        bool constant = true;
         string component = "";
         FormKey? keyword = null;
         FormKey? Key(int at) => Owner(plugin, info, BitConverter.ToUInt32(d, at)) is { } o ? new FormKey(o.Plugin, o.Local) : null;
-        float F(int at) => Finite(d, at);
+        float? F(int at) => BitConverter.ToSingle(d, at) is var v && IsNumber(plugin, v) ? v : null;
         foreach (var (type, at, len) in Subrecords(d))
         {
             if (type == "BFCB") component = ZString(d, at, len);
@@ -256,7 +259,7 @@ public sealed partial class GameData
                 for (int p = at; p + 12 <= at + len; p += 12)
                 {
                     if (Key(p) is not { } value) continue;
-                    values[value] = F(p + 4);
+                    if (F(p + 4) is float number) values[value] = number;
                     if (BitConverter.ToUInt32(d, p + 8) != 0) curves++;
                 }
             }
@@ -273,11 +276,12 @@ public sealed partial class GameData
                 for (int p = at; p + 4 <= at + len; p += 4) if (Key(p) is { } k) keywords.Add(k);
             }
             else if (sig == "FLST" && type == "LNAM" && len >= 4) { if (Key(at) is { } form) (forms ??= []).Add(form); }
+            else if (sig == "ENCH" && type == "ENIT" && len >= 9) constant = d[at + 8] == 0;      // the cast type
             else if (sig == "ENCH" && type == "EFID" && len >= 4) (effects ??= []).Add(new(Key(at) ?? default, 0, false, true));
             else if (sig == "ENCH" && effects != null)
                 effects[^1] = type switch
                 {
-                    "EFIT" when len >= 4 => effects[^1] with { Size = F(at) },
+                    "EFIT" when len >= 12 => effects[^1] with { Size = F(at) ?? 0, Plain = effects[^1].Plain && constant && BitConverter.ToUInt32(d, at + 8) == 0 },      // the duration
                     "EFIF" when len >= 4 && BitConverter.ToUInt32(d, at) <= 1 => effects[^1] with { Percent = d[at] == 1 },
                     "MUID" => effects[^1],
                     _ => effects[^1] with { Plain = false },      // a condition (CTDA) among them

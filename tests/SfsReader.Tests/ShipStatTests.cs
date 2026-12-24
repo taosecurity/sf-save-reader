@@ -248,6 +248,6 @@ public sealed class ShipStatTests : IDisposable
         File.WriteAllBytes(path, File.ReadAllBytes(path)[..^20]);
         var game = new GameData(dir);
         Assert.Single(new ShipStats(Ship([null, null, null], Game(0x710)), game).NotFound);
-        Assert.Contains(game.Warnings, w => w.Contains("can't read its ship parts and weapons"));
+        Assert.Contains(game.Warnings, w => w.Contains("can't read all of its records for the ship's statistics"));
     }
 }

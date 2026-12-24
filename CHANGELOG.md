@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.0 (not released yet)
+## 0.9.0 (2026-12-24)
 
 ### What's new
 
@@ -42,7 +42,7 @@ The statistics of a made-up ship, shortened:
 - On a ship with different engines, the text showed most engine ratings as a range. The lowest counts, so it alone is shown. The JSON output still has both.
 - The top speed left out a part that isn't an engine but has a speed of its own. In the game the lowest counts, whatever part it is on.
 - A Panoptes Atlas engine wasn't counted among the engines.
-- A damaged mod with an infinite number, or one that is no number at all (NaN), in a part or weapon stopped `ship --json` with an error. Now a warning names the mod, and what couldn't be read is left out.
+- A damaged mod with an infinite number, or one that is no number at all (NaN), in a part or weapon stopped `ship --json` with an error. Now that number is left out, and a warning names the mod.
 
 ### Changes
 
@@ -54,7 +54,7 @@ The statistics of a made-up ship, shortened:
 ### Limits
 
 - The price isn't shown.
-- An equipment module's effect that works only under a condition isn't counted.
+- An equipment module's effect that works only for a time or under a condition isn't counted. A warning names it.
 
 ## 0.8.0 (2026-12-24)
 

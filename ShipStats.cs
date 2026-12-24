@@ -256,7 +256,7 @@ public sealed class ShipStats
                 bool ofGame = magic.Value?.Plugin.Equals(Game, StringComparison.OrdinalIgnoreCase) ?? false;
                 var value = magic.Value.GetValueOrDefault();
                 uint shownAs = ModuleValues.GetValueOrDefault(value.LocalId, value.LocalId);
-                if (!ofGame || change == 0 || Kinds.FirstOrDefault(k => k.ActorValue == shownAs) is not { } kind) { doesMore.Add(part.Id); continue; }
+                if (!ofGame || change == 0 || Kinds.FirstOrDefault(k => k.ActorValue == shownAs && k.Rule != StatRule.Crew) is not { } kind) { doesMore.Add(part.Id); continue; }
                 bool understood = magic.Kind is 0 or 34 && x.Plain && ModuleValues.ContainsKey(value.LocalId);
                 var use = understood ? EffectUse.Counted : EffectUse.NotUnderstood;
                 if (understood && magic.Group is { } group)
