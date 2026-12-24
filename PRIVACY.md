@@ -42,7 +42,8 @@ It prints its results to the console. Nothing else is written unless you ask:
 
 The output and the log name the save file, the player's name, the plugins in the save and your quest, location, ship and outpost
 data. The log also lists the paths it used, so it can include your Windows user name. They also show the names of your ships, and of other people's ships that have a part list, unless you use `--redact`. Read them before you share them,
-also with `--redact`: it hides only the folder of `ship-files`, no other folder path.
+also with `--redact`: it hides the folder of `ship-files`, and the `--data` folder in the note below, but no other folder path.
+A note of `ship` about plugins of the save that aren't there names the `--data` folder, also in `--json`.
 A warning about a master that is missing names the `--data` folder, and the second folder that was searched without
 its path. A warning about that second folder itself (a damaged master there, or a folder that can't be listed) holds
 its full path, also with `--redact`, and the log then leaves the path out. The path of
@@ -66,7 +67,7 @@ share it:
 
 `--redact` replaces the save's file name and the player's name with `(redacted)` in the output, and the save's file
 name with `(save)` in error lines and the log. In a `compare` run the save's label stands before it, as in
-`Good 2 (save)`. The folder of `ship-files` shows as `(folder)`. Other paths stay, such as the `--data` folder in a warning or the log. Ship names are hidden on the screen and in the log, but not in a ship file or its file name. Plugin names, locations, quest states and the rest of your ship and outpost data stay. The format has no platform or account ID field that sf-save-reader reads.
+`Good 2 (save)`. The folder of `ship-files` shows as `(folder)`. Other paths stay, such as the `--data` folder in a warning or the log. Ship names are hidden on the screen and in the log, but not in a ship file or its file name. The location that `dump` shows is hidden too, because in a save made aboard a ship it is the ship's name. Plugin names, quest states and the rest of your ship and outpost data stay. The format has no platform or account ID field that sf-save-reader reads.
 
 ## Personal data
 

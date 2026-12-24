@@ -356,6 +356,13 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.Contains("fix: ", err);
         }
         Assert.Equal("mine", File.ReadAllText(file));
+        foreach (string name in new[] { "Ships ", "Ships..", "Ships.zip", "Ships.zip" + Path.DirectorySeparatorChar, "Ships.zip." })
+        {
+            Assert.Equal(2, Run("ship-files", Save(), Path.Combine(dir, name)).Code);
+            Assert.Empty(Directory.GetDirectories(dir));
+        }
+        Assert.Equal(1, Run("ship-files", Save(), Path.Combine(dir, "Ships") + Path.DirectorySeparatorChar).Code);     // written; one ship is refused
+        Assert.NotEmpty(Directory.GetFiles(Path.Combine(dir, "Ships")));
     }
 
     [Fact]
@@ -385,6 +392,19 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
         foreach (string word in new[] { "Twin", "twin", "Private Folder" }) Assert.DoesNotContain(word, text + err);
         Assert.DoesNotContain("Twin", Run("ship", Save(), "--ship", "Fine", "--redact").Err);
         Assert.DoesNotContain("Twin", Run("ship", Save(), "--ship", "FF000812", "--redact").Out);
+    }
+
+    [Fact]
+    public void Redact_hides_the_location_which_is_the_ships_name_in_a_save_made_aboard()
+    {
+        foreach (string[] json in new[] { Array.Empty<string>(), ["--json", "--no-records"] })
+        {
+            Assert.Contains("Nowhere", Run("dump", Save(), json).Out);
+            var (code, text, _) = Run("dump", Save(), [.. json, "--redact"]);
+            Assert.Equal(0, code);
+            Assert.DoesNotContain("Nowhere", text);
+            Assert.Contains("Made-Up-Full.esm", text);
+        }
     }
 
     [Fact]

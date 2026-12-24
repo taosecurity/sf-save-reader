@@ -68,7 +68,8 @@ const string Usage = """
       --log <file>                      write the same log to a file (created or replaced)
       --redact                          leave out the player name and the save's file name (it holds the
                                         character ID and the player name) in the output and the log, and the
-                                        names of ships (a ship file still holds its ship's name)
+                                        names of ships (a ship file still holds its ship's name), and so the location
+                                        that dump shows, which is the ship's name in a save made aboard
       --data [DIR]                      the game's Data folder, for the commands that show --data above (the others
                                         say that it does nothing there); with no folder (or "auto") it is looked for:
                                         STARFIELD_DATA, the Steam libraries, then X:\XboxGames\Starfield\Content\Data
@@ -287,7 +288,7 @@ int Run()
                         warnings = body.Warnings, records = body.Records.Select(RecordJson),
                     },
                 }, new JsonSerializerOptions { NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals })!;
-                if (redact) node["save"]!["PlayerName"] = "(redacted)";
+                if (redact) foreach (string key in new[] { "PlayerName", "Location" }) node["save"]![key] = "(redacted)";
                 rawOut.WriteLine(node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
                 return g.Warnings.Count + (body?.Warnings.Count ?? 0) == 0 ? 0 : 1;
             }
@@ -1193,9 +1194,9 @@ static (int files, string[] flags, string[] values) CommandSpec(string cmd) => c
     _ => (0, [], []),
 };
 
-/// <summary>An option as the messages and the log show it. With --redact, one written as --ship=NAME ends at its "=",
+/// <summary>An option as the messages and the log show it. With --redact, one written as --ship=NAME or --ship:NAME ends there,
 /// because what follows can be a ship's or a save's name.</summary>
-static string ShownOption(string a, bool redact) => redact && a.StartsWith("--") && a.IndexOf('=') is > 0 and int at ? a[..(at + 1)] : a;
+static string ShownOption(string a, bool redact) => redact && a.StartsWith("--") ? a[..Math.Min(a.Length, 1 + a.TakeWhile(c => char.IsAsciiLetter(c) || c == '-').Count())] : a;
 
 static bool IsCommand(string a) => CommandSpec(a.ToLowerInvariant()).files > 0;
 
@@ -1610,7 +1611,7 @@ void PrintDump(string file, SfsContainer c, SaveGame g)
     Console.WriteLine($"Save number     {g.SaveNumber}");
     Console.WriteLine($"Player          {(redact ? "(redacted)" : g.PlayerName)}, level {g.PlayerLevel}, {g.Race}, gender {g.Gender}");
     Console.WriteLine($"Experience      {g.Experience} / {g.ExperienceRequired}");
-    Console.WriteLine($"Location        {g.Location}");
+    Console.WriteLine($"Location        {(redact ? "(redacted)" : g.Location)}");   // aboard a ship it is the ship's name
     Console.WriteLine($"Playtime        {g.PlaytimeText}");
     Console.WriteLine($"Saved (UTC)     {g.SaveTimeUtc:yyyy-MM-dd HH:mm:ss.fff}");
     Console.WriteLine($"Game version    {g.CurrentGameVersion} (created {g.CreatedGameVersion})");

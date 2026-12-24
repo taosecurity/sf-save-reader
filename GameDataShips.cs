@@ -87,7 +87,7 @@ public sealed partial class GameData
             if (fields == null) continue;   // only partial copies are left: the record they change isn't there
             shipRecords[key] = fields.ToRecord() with { ChangedBy = winner.Plugin, MayAlsoWin = rivals };
         }
-        Log?.Invoke($"ship parts and weapons: {scanned} plugin(s) read, {copies.Count} of {want.Count} record(s) found, {clock.ElapsedMilliseconds} ms");
+        Log?.Invoke($"ship parts and weapons: {scanned} plugin(s) read, {copies.Keys.Count(k => shipRecords[k] != null)} of {want.Count} record(s) found, {clock.ElapsedMilliseconds} ms");
 
         static bool IsOwn(string plugin, FormKey key) => plugin.Equals(key.Plugin, StringComparison.OrdinalIgnoreCase);
     }

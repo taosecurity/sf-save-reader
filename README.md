@@ -32,7 +32,7 @@ Engine / save   27 / 153  (header 120 bytes)
 Save number     3
 Player          (redacted), level 1, HumanRace, gender 0
 Experience      145 / 1000
-Location        Coruscant - Spaceport
+Location        (redacted)
 Playtime        0 days 0 hours 4 minutes
 Saved (UTC)     2026-11-17 22:56:10.878
 Game version    1.16.244.0 (created 1.16.244.0)
@@ -192,7 +192,7 @@ Also for `positions`: an override's deleted and initially disabled flags aren't 
 
 ### `ships`: the player's ships
 
-`ships` lists the ships the player owns, marks the home ship and the one before it, and shows the template each was made from. For a ship that has a part list in the save, it also shows the ship's name and number of parts. Ships with a part list that the player doesn't own follow, with their form ID, name and number of parts. `--data` adds the template names.
+`ships` lists the ships the player owns, marks the home ship and the one before it, and shows the template each was made from. For a ship that has a part list in the save, it also shows the ship's name and number of parts. Other ships with a part list, which the player doesn't own, follow with their form ID, name and number of parts. `--data` adds the template names.
 
 This run and the three after it use a made-up save and made-up plugins. Every name and number in them is invented.
 
@@ -216,7 +216,7 @@ Scripted ship parts in the whole save
 Note: ...
 ```
 
-A ship gets a part list of its own in the save when it is changed in the ship builder. A ship without one has the parts of its template, which the save doesn't list. The part counts at the end are for the whole save, other people's ships too.
+A ship gets a part list of its own in the save when it is changed in the ship builder. A ship without one has the parts of its template, which the save doesn't list. The counts of scripted ship parts at the end are for the whole save, other people's ships too.
 
 ### `ship`: one ship's parts, weapons, objects and statistics
 
@@ -279,7 +279,7 @@ The rules give every number in the in-game exports of three ships. Those exports
 
 ### `ship-files`: keep or share a ship
 
-`ship-files` writes one `.ship.json` file for every ship the player owns and that has a part list in the save. With `--ship` it writes one ship, owned or not. The folder is made if it is missing, and it can already hold other files. A new folder can't have a name like a game or mod file, such as `MyShips.zip`. If any file it would write is already there, nothing is written. If a write fails, for example on a full disk, the unfinished file is deleted.
+`ship-files` writes one `.ship.json` file for every ship the player owns and that has a part list in the save. With `--ship` it writes one ship, owned or not. The folder is made if it is missing, and it can already hold other files. A new folder can't have a name like a game or mod file, such as `MyShips.zip`, and no folder's name can end in a dot or a space. If any file it would write is already there, nothing is written. If a write fails, for example on a full disk, the unfinished file is deleted.
 
 A ship is skipped with a warning when its part list is empty or names a part that is in no plugin the save lists.
 
@@ -570,7 +570,7 @@ sf-save-reader collects nothing and makes no network calls of its own. A save or
 
 A save's file name holds the character ID and the player name (in hex), and the header holds the player name. `--redact` replaces both with `(redacted)` in the output, and the file name with `(save)` in error lines and the log, so you can share the output. The folder of `ship-files` becomes `(folder)`.
 
-It also hides ship names on the screen and in the log. A ship file still holds its ship's name, and `ship-files` still names each file after its ship. In a `compare` run the save's label stands before the placeholder in error lines and the log, as in `Good 2 (save)`. Plugin names, locations, quest states and the rest of your ship and outpost data stay. So do other paths, such as the `--data` folder in a warning or the log: if yours holds your Windows user name, change it before you share them.
+It also hides ship names on the screen and in the log, and the location that `dump` shows, because that is the ship's name in a save made aboard a ship. A ship file still holds its ship's name, and `ship-files` still names each file after its ship. In a `compare` run the save's label stands before the placeholder in error lines and the log, as in `Good 2 (save)`. Plugin names, quest states and the rest of your ship and outpost data stay. So do other paths, such as the `--data` folder in a warning or the log: if yours holds your Windows user name, change it before you share them.
 
 A warning about a master that is missing names the second folder that was searched without its path. A warning about that second folder itself (a damaged master there, or a folder that can't be listed) holds its full path, also with `--redact`; the log then leaves the path out. The path of `Documents\My Games\Starfield\Data` has your user name, and the path of the game's own Data folder can too. The format has no platform or account ID field that sf-save-reader reads.
 
@@ -593,7 +593,7 @@ Exit codes: 0 = done; 1 = done with warnings (or some quest or position records 
 
 `dump --json`, `records --json`, `quests --json`, `positions --json`, `size --json`, `ships --json`, `ship --json` and `outposts --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.8.0), `tool` (name and version), `file` and the data (`save` and `body`, `records`, `quests`, `positions`, `size`, `ships` with `otherShipsWithPartList`, `otherShips`, `scriptedParts` and `notes`, `ship` with `notes`, or `outposts` with `otherOutpostLocations` and `notes`). `size` holds the script data under `scriptData` and the key kinds under `proceduralInstances.keyKinds`. A new field may be added without a new schema version; a field that is renamed or removed raises it.
 
-Each ship in `ships --json` has `name`, `hasPartList` and `partCount`. `otherShips` lists the ships with a part list that the player doesn't own, with `form`, `formId`, `name` and `partCount`; `otherShipsWithPartList` is their number. If the owned ships can't be read, `ships` is `null` and `otherShips` holds every ship with a part list, the player's own too. The `ship` object of `ship --json` has `name`, `form`, `formId`, `plugin`, `localId`, `owned`, `homeShip`, `template`, `hasPartList`, `parts`, `weaponGroups`, `interiorCell`, `objects`, `unnamedObjects`, `removedObjects` and `statistics` (`null` without `--data` or without a part list). In `weaponGroups`, `damage`, `shieldDamage` and `emDamage` are `null` for missiles and torpedoes. The angles of `ship --json` are in radians, as in a ship file. Its `notes` hold what makes the statistics incomplete; other warnings are only in the error output, and exit code 1 says that there were some. The angles of `positions --json` are in degrees.
+Each ship in `ships --json` has `name`, `hasPartList` and `partCount`. `otherShips` lists the ships with a part list that the player doesn't own and that aren't in `ships` (a home ship or previous home ship is there, with `owned` false), with `form`, `formId`, `name` and `partCount`; `otherShipsWithPartList` is their number. If the owned ships can't be read, `ships` is `null` and `otherShips` holds every ship with a part list, the player's own too. The `ship` object of `ship --json` has `name`, `form`, `formId`, `plugin`, `localId`, `owned`, `homeShip`, `template`, `hasPartList`, `parts`, `weaponGroups`, `interiorCell`, `objects`, `unnamedObjects`, `removedObjects` and `statistics` (`null` without `--data` or without a part list). In `weaponGroups`, `damage`, `shieldDamage` and `emDamage` are `null` for missiles and torpedoes. The angles of `ship --json` are in radians, as in a ship file. Its `notes` hold the notes of the text output, the parts and weapons that weren't found, and the interior cells that can't be read. Other warnings, such as a plugin that can't be read, are only in the error output, and exit code 1 says that there were some. The angles of `positions --json` are in degrees.
 
 ## Using it as a library
 
@@ -634,7 +634,7 @@ For ships, `CustomShips.Read` gives the part lists and interior cells, `ShipObje
 - With `--data`, a plugin header whose `XXXX` size runs past the header's end is read up to that point, without a warning; nothing past the header is read.
 - On a case-sensitive file system (Linux), when two Data files or two Strings folders have names that differ only in letter case, sf-save-reader reads one of them (the exact spelling when there is one, else the first in sorted order). For a name the run looks up, it warns and names the one it read. Keep only one of the two: a Windows folder normally can't hold such a pair.
 - That case rule doesn't cover BA2 archives: of two archives whose names match except for letter case, the first in sorted order that holds the strings file is read, without a warning.
-- `--placed` reads each plugin that overrides a shown reference's plugin through to the end, one record header at a time, so with many large mods it can take a while. `ship --data` does the same for the plugins of the ship's parts.
+- `--placed` reads each plugin that overrides a shown reference's plugin through to the end, one record header at a time, so with many large mods it can take a while. `ship --data` reads only the ship part and weapon groups of the plugins that can change the ship's parts and weapons.
 - With `--data`, a plugin record is read whole into memory: a plugin with a record over 256 MB (no real plugin has one) can stop the run with an error instead of a warning for that plugin.
 - `--log`, `extract` and `ship-files` refuse an output name with a colon on every system, Linux included, so a command works the same everywhere.
 - `--data auto` also tries a network folder listed in Steam's `libraryfolders.vdf`. If Starfield.esm is there, that folder is read (read-only) like a local Data folder, over the network. Steam writes that file; name the folder with `--data <folder>` to avoid the search. The same search runs when the `--data` folder is `Documents\My Games\Starfield\Data` and a master is missing.
