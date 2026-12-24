@@ -76,6 +76,6 @@ public sealed class ShipBuilder(IReadOnlyDictionary<string, GameSetting> found)
     public Landing Lands(float rating, float partsMass)
     {
         float needed = partsMass * Setting("fSpaceshipBuilderLanderRatingMassMult");
-        return new(rating, needed, needed <= rating);
+        return new(ShipStats.Shown(rating), ShipStats.Shown(needed), needed <= rating);
     }
 }

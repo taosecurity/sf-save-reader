@@ -247,7 +247,7 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
         {
             var s = Stats([0x710], order);
             Assert.Equal(700, Value(s, "mass"), 3);
-            Assert.Equal(EffectUse.Weaker, s.Modules.Single(m => m.Part.Form.LocalId == 0x901).Effects[0].Use);
+            Assert.Equal(EffectUse.Replaced, s.Modules.Single(m => m.Part.Form.LocalId == 0x901).Effects[0].Use);
         }
         // One in percent takes the place of one that adds, whatever their sizes; the other way round the bigger number counts.
         Assert.Equal(800, Value(Stats([0x710], 0x903, 0x901), "mass"), 3);
@@ -329,7 +329,7 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal((41, 6, 480), (Value(s, "hull"), Value(s, "crew"), Value(s, "totalCargo")));
         WritePlugin(dir, "MadeUpRules.esm", 0x1, ["Starfield.esm"], Group("FLST", FormList(0x2900AB, Hull, Stations, Cargo, Shielded, Mass, Grav, Lander)));
         s = Stats([("Starfield.esm", "full"), ("MadeUpRules.esm", "full")], [0x710, 0x711]);
-        Assert.Equal((11, 2, 120, 20, 400), (Value(s, "hull"), Value(s, "crew"), Value(s, "totalCargo"), s.Total(ShipStats.ShieldedCargo), Value(s, "mass")));
+        Assert.Equal((11, 2, 120, 20, 400), (Value(s, "hull"), Value(s, "crew"), Value(s, "totalCargo"), s.Whole(ShipStats.ShieldedCargo), Value(s, "mass")));
         Assert.Equal((17, 5, 3), (s.Jump!.LightYears, s.Landing!.Needed, s.Landing.Rating));      // for a mass of 1000
     }
 
@@ -357,17 +357,80 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     [Fact]
-    public void A_number_that_is_not_finite_is_left_out_with_one_warning_and_every_other_one_is_read()
+    public void A_number_that_is_not_finite_is_left_out_and_hides_the_results_that_need_it()
     {
         foreach (float bad in new[] { float.NaN, float.PositiveInfinity })
         {
-            WritePlugin(dir, "Starfield.esm", 0x1, [], Group("GBFM", Part(0x710, "Hab", [], [(Shield, bad), (Hull, bad), (Mass, 400)]), Part(0x711, "Drive", [], [(Mass, 600), (Grav, 20)])),
-                Group("GMST", Setting(0x801, "fSpaceshipGravJumpMaxDistance", bad), Setting(0x802, "fSpaceshipJumpDistanceMultiplier", 2.5f)));
-            var game = new GameData(dir);
-            var s = new ShipStats(ShipStatTests.Ship([null, null, null], ("Starfield.esm", 0x710), ("Starfield.esm", 0x711)), game);
-            Assert.Empty(s.NotFound);
-            Assert.Equal((1000, 1, 0, 16), (Value(s, "mass"), Value(s, "hull"), Value(s, "shieldHealth"), s.Jump!.LightYears));      // 17 with the game's 2.7
-            Assert.Equal(["Starfield.esm: a number in its ship records or settings is infinite or not a number, so it is left out"], game.Warnings);
+            Game(Part(0x710, "Hab", [], [(Shield, bad), (Hull, 100), (Mass, 400)]), Part(0x711, "Drive", [], [(Mass, 600), (Grav, 20)]));
+            var s = Stats([0x710, 0x711]);
+            Assert.Equal((1000, 101, 0), (Value(s, "mass"), Value(s, "hull"), Value(s, "shieldHealth")));
+            Assert.Equal(["Starfield.esm:710"], s.Unusable);
+            Assert.Equal(["jumpRange", "mobility", "landing"], s.Missing.Keys);
+            Assert.All(s.Missing.Values, why => Assert.Equal("a number it comes from can't be used", why));
+
+            // The same for a setting, and for the size of a module's effect.
+            WritePlugin(dir, "Starfield.esm", 0x1, [], Group("GBFM", Part(0x711, "Drive", [], [(Mass, 600), (Grav, 20)])), Group("GMST", Setting(0x801, "fSpaceshipGravJumpMaxDistance", bad)));
+            s = Stats([0x711]);
+            Assert.Equal(["fSpaceshipGravJumpMaxDistance"], s.Unusable);
+            Assert.Equal(3, s.Missing.Count);
+            Game(Part(0x711, "Drive", [], [(Mass, 600), (Grav, 20)]));
+            ModulePlugin([Effect(0x02000921, Mass)], [(0x02000921, bad, 0, false)]);
+            s = Stats([0x711], 0x901);
+            Assert.Equal((600, "mass"), (Value(s, "mass"), Assert.Single(s.NotUnderstood).Effect.Statistic!.Key));
+            Assert.Equal(["jumpRange", "mobility"], s.Missing.Keys);
+        }
+    }
+
+    [Fact]
+    public void A_percentage_of_a_big_mass_has_no_stray_decimals()
+    {
+        Game(Part(0x710, "Hab", [], [(Mass, 5000)]), Part(0x711, "Big Hab", [], [(Mass, 20000)]), Part(0x712, "Odd Hab", [], [(Mass, 2693.6f)]));
+        ModulePlugin([Effect(0x02000921, Mass, lowers: true)], [(0x02000921, 0.3f, 1, false)], [(0x02000921, 0.2f, 1, false)]);
+        Assert.Equal((3500, 16000, 2693.6), (Value(Stats([0x710], 0x901), "mass"), Value(Stats([0x711], 0x902), "mass"), Value(Stats([0x712]), "mass")));
+    }
+
+    [Fact]
+    public void A_magic_effect_with_a_condition_or_another_target_is_not_counted()
+    {
+        Game(Part(0x710, "Drive", [], [(Mass, 1000), (Grav, 20)]));
+        byte[] plain = Effect(0x02000921, Mass, lowers: true)[24..];
+        byte[] Changed(int at, byte value) { var d = plain.ToArray(); d[d.Length - 136 + at] = value; return d; }
+        foreach (var (body, counts) in new[] { (plain, true), ([.. plain, .. Sub("CTDA", new byte[32])], false), (Changed(100, 1), false), (Changed(101, 1), false), (Changed(64, 9), false), (Changed(108, 0x08), false) })
+        {
+            ModulePlugin([Record("MGEF", 0x02000921, body)], [(0x02000921, 0.2f, 1, false)]);
+            var s = Stats([0x710], 0x901);
+            Assert.Equal((counts ? 800 : 1000, !counts), (Value(s, "mass"), s.NotUnderstood.Any()));
+        }
+    }
+
+    [Fact]
+    public void A_partial_override_keeps_what_it_leaves_out_of_an_enchantment()
+    {
+        Game(Part(0x710, "Drive", [], [(Mass, 1000), (Grav, 20)]));
+        void Two(byte cast, byte[] partial)
+        {
+            WritePlugin(dir, Modules, 0x1, ["Starfield.esm", "SFBGS00D.esm"], Group("GBFM", Part(0x02000901, "Module", [], [], 0x02000911)),
+                Group("ENCH", Enchantment(0x02000911, cast, 0, (0x02000921, 0.3f, 1, false))), Group("MGEF", Effect(0x02000921, Mass, lowers: true)));
+            WritePlugin(dir, "Partial.esm", 0x1, ["Starfield.esm", "SFBGS00D.esm", Modules], Group("ENCH", Record("ENCH", 0x02000911, partial, flags: 0x4000)));
+        }
+        double MassNow() => Value(Stats([("Starfield.esm", "full"), (Modules, "full"), ("Partial.esm", "full")], [0x710], 0x901), "mass");
+        byte[] size = [.. Sub("EFID", U32(0x02000921)), .. Sub("EFIT", new Writer().F32(0.5f).U32(0).U32(0).ToArray()), .. Sub("EFIF", U32(1))];
+        Two(0, size);
+        Assert.Equal(500, MassNow());
+        Two(1, size);                                                              // something still has to set it off
+        Assert.Equal(1000, MassNow());
+        Two(0, Sub("ENIT", [.. new byte[8], 1, .. new byte[18]]));                 // now something has to
+        Assert.Equal(1000, MassNow());
+        Two(0, Sub("ENIT", [.. new byte[13], 1, .. new byte[13]]));                // now it works on something else
+        Assert.Equal(1000, MassNow());
+
+        // A part's number that can't be used stays so under a partial override without numbers, and not under one that has them.
+        Game(Part(0x710, "Hab", [], [(Mass, float.NaN)]));
+        foreach (bool numbers in new[] { false, true })
+        {
+            byte[] sheet = numbers ? ShipStatTests.Part("Hab", [], [(Mass, 5)]) : Sub("EDID", Z("Hab"));
+            WritePlugin(dir, "Partial.esm", 0x1, ["Starfield.esm"], Group("GBFM", Record("GBFM", 0x710, sheet, flags: 0x4000)));
+            Assert.Equal(numbers ? 0 : 1, Stats([("Starfield.esm", "full"), ("Partial.esm", "full")], [0x710]).Unusable.Count);
         }
     }
 
@@ -449,7 +512,7 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal((0, ""), (code, err));
         Assert.Contains("    class                      B\n    hull                       101\n    mass                       180\n", text);
         Assert.Contains("    cargo                      240, 40 of it shielded\n", text);
-        Assert.Contains("    crew                       2, the lower of crew stations 2 and crew rating 3.5\n", text);
+        Assert.Contains("    crew                       2, the lower of crew stations 2 and crew rating 3\n", text);
         Assert.Contains("    jump range                 23 light years (22 in the ship builder, which leaves out what modules do to the mass)\n", text);
         Assert.Contains("    mobility                   71 of 100 (below 60 is low for class B)\n", text);
         Assert.Contains("    landing gear               enough: rating 2, 1 needed\n", text);
@@ -486,6 +549,34 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("    cargo                      140, 40 of it shielded\n", text);
         Assert.Contains("    not in these numbers, because their records name no effect: Hollow Rivets\n", text);
         Assert.Contains("    not in these numbers, because they work in another way: Lucky Horseshoe\n", text);
+    }
+
+    [Fact]
+    public void Ship_shows_no_statistics_when_the_numbers_are_too_big_to_add_up_and_still_writes_json()
+    {
+        ReadmePlugins(dir);
+        WritePlugin(dir, "MadeUpLight1.esm", 0x101, ["Starfield.esm"], Group("GBFM", Part(0x710, "Made-Up Cockpit", [], [(Mass, 3e38f)]), Part(0x711, "Slow Engine", [], [(Mass, 3e38f)])));
+        var (code, text, err) = Run("--json");
+        Assert.Equal((1, JsonValueKind.Null), (code, JsonDocument.Parse(text).RootElement.GetProperty("ship").GetProperty("statistics").ValueKind));
+        Assert.Contains("warning: the statistics aren't shown: a mod has numbers that are too big to add up\n", err);
+        Assert.Contains("Statistics      not shown (see the warning)\n", Run().Out);
+        WritePlugin(dir, "MadeUpLight1.esm", 0x101, ["Starfield.esm"], Group("GMST", Setting(0x01000931, "fSpaceshipBuilderLanderRatingMassMult", 3e38f)));
+        Assert.Equal(1, Run("--json").Code);
+    }
+
+    [Fact]
+    public void Ship_names_a_part_with_a_number_that_cannot_be_used_and_a_module_whose_place_another_takes()
+    {
+        ReadmePlugins(dir);
+        WritePlugin(dir, "MadeUpLight1.esm", 0x101, ["Starfield.esm"], Group("GBFM", Part(0x710, "Made-Up Cockpit", [], [(Mass, float.NaN)])));
+        WritePlugin(dir, "Made-Up-Full.esm", 0x1, ["Starfield.esm", "SFBGS00D.esm"],
+            Group("GBFM", Part(0x02000901, "Hollow Rivets", [], [], 0x02000911), Part(0x02000902, "Lucky Horseshoe", [], [], 0x02000911)),
+            Group("ENCH", Enchantment(0x02000911, (0x02000921, 0.1f, 1, false))), Group("MGEF", Effect(0x02000921, Mass, lowers: true, group: 0x99)));
+        var (code, text, err) = Run();
+        Assert.Equal(1, code);
+        Assert.Contains("warning: a number in Starfield.esm:710 can't be used, because it names a curve table or isn't finite, so the statistics can be off\n", err);
+        Assert.Contains("    landing gear               not shown: a number it comes from can't be used; the parts that were read give a rating of 2\n", text);
+        Assert.Contains("    Hollow Rivets              mass -10% (not counted: the game takes only one module of this kind)\n    Lucky Horseshoe            mass -10%\n", text);
     }
 
     [Fact]

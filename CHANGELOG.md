@@ -21,7 +21,7 @@ The statistics of a made-up ship, shortened:
     ...
         cargo                      240, 40 of it shielded
     ...
-        crew                       2, the lower of crew stations 2 and crew rating 3.5
+        crew                       2, the lower of crew stations 2 and crew rating 3
       Movement
         jump range                 23 light years (22 in the ship builder, which leaves out what modules do to the mass)
         mobility                   71 of 100 (below 60 is low for class B)
@@ -42,7 +42,7 @@ The statistics of a made-up ship, shortened:
 - On a ship with different engines, the text showed most engine ratings as a range. The lowest counts, so it alone is shown. The JSON output still has both.
 - The top speed left out a part that isn't an engine but has a speed of its own. In the game the lowest counts, whatever part it is on.
 - A Panoptes Atlas engine wasn't counted among the engines.
-- A damaged mod with an infinite number, or one that is no number at all (NaN), in a part or weapon stopped `ship --json` with an error. Now that number is left out, and a warning names the mod.
+- A damaged mod with an infinite number, or one that is no number at all (NaN), in a part or weapon stopped `ship --json` with an error. Now that number is left out, and a warning names the part or weapon. For a part, the jump range, mobility and landing check aren't shown.
 
 ### Changes
 

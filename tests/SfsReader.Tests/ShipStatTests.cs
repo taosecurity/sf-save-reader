@@ -239,10 +239,20 @@ public sealed class ShipStatTests : IDisposable
     }
 
     [Fact]
+    public void A_weapons_number_that_cannot_be_used_is_named_and_hides_only_itself()
+    {
+        WritePlugin(dir, "Starfield.esm", 0x1, [], Group("GBFM", Record("GBFM", 0x710, Part("Fore", [], [(Mass, 5)], 0x720))), Group("WEAP", Record("WEAP", 0x720, Weapon("Odd Gun", float.NaN, 11))));
+        var s = new ShipStats(Ship([0, null, null], Game(0x710)), new GameData(dir));
+        Assert.Equal(["Starfield.esm:720"], s.Unusable);
+        Assert.Equal((null, 750f), (s.Weapons[0].Numbers!.Damage, s.Weapons[0].Numbers!.MinRange));
+        Assert.Empty(s.Missing);
+    }
+
+    [Fact]
     public void A_curve_table_is_counted_and_a_cut_off_plugin_is_a_warning()
     {
         WritePlugin(dir, "Starfield.esm", 0x1, [], Group("GBFM", Record("GBFM", 0x710, Part("Curved", [], [(Hull, 1), (Mass, 2)], curve: 0x99))));
-        Assert.Equal(2, new ShipStats(Ship([null, null, null], Game(0x710)), new GameData(dir)).CurveValues);
+        Assert.Equal(["Starfield.esm:710"], new ShipStats(Ship([null, null, null], Game(0x710)), new GameData(dir)).Unusable);
 
         string path = Path.Combine(dir, "Starfield.esm");
         File.WriteAllBytes(path, File.ReadAllBytes(path)[..^20]);

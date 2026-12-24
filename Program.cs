@@ -619,6 +619,7 @@ int Run()
             {
                 game.LoadOrder = g.Plugins.Select(pl => (pl.Name, pl.Kind)).ToList();
                 if (ship != null) stats = new ShipStats(ship, game);
+                if (stats is { Finite: false }) { stats = null; notes.Add("the statistics aren't shown: a mod has numbers that are too big to add up"); }
                 game.LoadMany(forms.DistinctBy(f => f.FormId).Concat((stats?.Weapons ?? []).Where(w => w.Weapon != null).Select(w => FormOf(w.Weapon!.Value))));
                 if (stats != null) { notes.AddRange(StatWarnings(stats)); unseen = UnseenChanges(g, stats.NotFound.Select(p => p.Form.Plugin), game, redact ? "the Data folder" : game.DataDir); }
             }
@@ -1339,7 +1340,7 @@ static List<string> StatWarnings(ShipStats s)
     foreach (var w in s.WeaponsNotFound) list.Add($"the weapon {w} wasn't found, so its group has no numbers");
     foreach (var x in s.NotUnderstood)
         list.Add($"the equipment module in part {x.Module.Part.Id} has an effect {(x.Effect.Statistic is { } k ? $"on the {k.Label} that this reader can't work out" : "whose record wasn't found or can't be read")}, so the statistics leave it out");
-    if (s.CurveValues > 0) list.Add($"{s.CurveValues} of the parts' numbers name a curve table, which this reader doesn't apply, so the statistics can be off");
+    if (s.Unusable.Count > 0) list.Add($"a number in {string.Join(", ", s.Unusable)} can't be used, because it names a curve table or isn't finite, so the statistics can be off");
     return list;
 }
 
@@ -1408,7 +1409,7 @@ object ShipJson(ShipView v, GameData? game)
             shipClass = s.Class, engines = s.Engines, partsNotFound = s.NotFound.Count,
             jumpRange = s.Jump is { } j ? new { lightYears = j.LightYears, inShipBuilder = j.InShipBuilder, tooHeavy = j.TooHeavy, gravDrives = j.GravDrives } : null,
             mobility = s.Mobility is { } m ? new { value = m.Value, lowBelow = m.LowBelow, low = m.Low } : null,
-            landing = s.Landing is { } l ? new { rating = Math.Round(l.Rating, 4), needed = Math.Round(l.Needed, 4), enough = l.Enough } : null,
+            landing = s.Landing is { } l ? new { rating = l.Rating, needed = l.Needed, enough = l.Enough } : null,
             // Why the numbers above that are null aren't shown.
             missing = s.Missing,
             equipmentModules = s.Modules.Select(x => new
@@ -1417,7 +1418,7 @@ object ShipJson(ShipView v, GameData? game)
                 effects = x.Effects.Select(e => new { statistic = e.Statistic?.Key, change = Math.Round(e.Change, 4), percent = e.Percent, counted = e.Use == EffectUse.Counted }),
             }),
             values = s.All().ToDictionary(x => x.Kind.Key, x => IsSpeedRating(x.Kind) && x.Kind.Key != "topSpeed"
-                ? (object)new { lowest = Math.Round(x.Value, 4), highest = Math.Round(x.Highest, 4) } : Math.Round(x.Value, 4)),
+                ? (object)new { lowest = x.Value, highest = x.Highest } : x.Value),
         },
     };
 }
@@ -1445,7 +1446,7 @@ static string LandingText(ShipStats s) => s.Landing is not { } l ? $"not shown: 
 /// <summary>What a module does to the statistics, such as "mass -20%, reactor power +1".</summary>
 static string EffectsText(EquipmentModule m) => string.Join(", ", m.Effects.Select(e =>
     $"{e.Statistic?.Label ?? "an effect"}{(e.Change == 0 ? "" : $" {(e.Change > 0 ? "+" : "")}{StatNumber(e.Percent ? e.Change * 100 : e.Change)}{(e.Percent ? "%" : "")}")}" +
-    e.Use switch { EffectUse.Weaker => " (not counted: only the strongest such module counts)", EffectUse.NotUnderstood => " (not counted)", _ => "" })) +
+    e.Use switch { EffectUse.Replaced => " (not counted: the game takes only one module of this kind)", EffectUse.NotUnderstood => " (not counted)", _ => "" })) +
     (m.DoesMore ? ", and something that isn't in these numbers" : "");
 
 static uint? Damage(WeaponNumbers w, uint type) => w.DamageTypes.TryGetValue(new("Starfield.esm", type), out uint v) ? v : null;
@@ -1513,8 +1514,8 @@ void PrintShip(ShipView v, GameData? game)
             }
             // The game's own screens show these numbers together, so the ones a line names have no line of their own.
             foreach (var x in heading)
-                if (x.Kind.Key == "cargo") Line("cargo", $"{Number("totalCargo")}, {s.Total(ShipStats.ShieldedCargo):N0} of it shielded");
-                else if (x.Kind.Key == "crew") Line("crew", $"{Number("crew")}, the lower of crew stations {Number("crewStations")} and crew rating {Number("crewRating")}");
+                if (x.Kind.Key == "cargo") Line("cargo", $"{Number("totalCargo")}, {s.Whole(ShipStats.ShieldedCargo):N0} of it shielded");
+                else if (x.Kind.Key == "crew") Line("crew", $"{Number("crew")}, the lower of crew stations {s.Whole(ShipStats.CrewStations):N0} and crew rating {s.Whole(ShipStats.CrewRating):N0}");
                 else if (x.Kind.Key is not ("shieldedCargo" or "totalCargo" or "crewStations" or "crewRating" or "landerThrust")) Line(x.Kind.Label, StatNumber(x.Value));
         }
         if (s.Modules.Count > 0)
@@ -1527,7 +1528,7 @@ void PrintShip(ShipView v, GameData? game)
         }
         foreach (var w in StatWarnings(s)) Console.WriteLine($"  {char.ToUpperInvariant(w[0])}{w[1..]}.");
     }
-    else if (v.Ship != null) Console.WriteLine("Statistics      need --data (the game's Data folder)");
+    else if (v.Ship != null) Console.WriteLine($"Statistics      {(game == null ? "need --data (the game's Data folder)" : "not shown (see the warning)")}");
     foreach (var n in StatNotes(v.Stats)) Console.WriteLine($"Note: {n}");
 }
 

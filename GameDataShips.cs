@@ -22,16 +22,16 @@ public sealed record WeaponNumbers(float? Damage, float? MinRange, float? MaxRan
 /// <summary>One effect of an enchantment (ENCH), as an equipment module of a ship links to one.</summary>
 /// <param name="Effect">The magic effect record (MGEF), which says what is changed.</param>
 /// <param name="Percent">The size is a part of the whole (0.2 is 20%), not a number to add.</param>
-/// <param name="Plain">Nothing else decides about it: it always works, without a condition or a duration, and has no field this reader doesn't know.</param>
+/// <param name="Plain">Nothing else decides about it: it has a size that can be used, no duration, no condition, and no field this reader doesn't know.</param>
 public sealed record EnchantmentEffect(FormKey Effect, float Size, bool Percent, bool Plain);
 
 /// <summary>What a magic effect (MGEF) changes.</summary>
-/// <param name="Kind">The effect's archetype: 0 and 34 change an actor value, 1 runs a script.</param>
+/// <param name="Plain">It changes a value (archetype 0 or 34) of the ship itself all the time, and nothing resists or scales it.</param>
 /// <param name="Value">The actor value it changes; null for none.</param>
 /// <param name="Group">Of the effects with the same group, only the strongest counts; null when it is in none.</param>
 /// <param name="Lowers">It takes away instead of adding.</param>
 /// <param name="NoSize">The size of its enchantment doesn't count.</param>
-public sealed record MagicEffect(uint Kind, FormKey? Value, FormKey? Group, bool Lowers, bool NoSize);
+public sealed record MagicEffect(bool Plain, FormKey? Value, FormKey? Group, bool Lowers, bool NoSize);
 
 /// <summary>A game setting (GMST) as the plugins leave it.</summary>
 /// <param name="Plugin">The plugin the value comes from.</param>
@@ -42,9 +42,9 @@ public sealed record GameSetting(float Value, string Plugin, IReadOnlyList<strin
 /// the ship builder's rules point to (ENCH, MGEF, FLST).</summary>
 /// <param name="Values">The property sheet: actor value and number.</param>
 /// <param name="Links">The linked forms by their keyword.</param>
-/// <param name="CurveValues">How many entries of the property sheet name a curve table, which isn't read.</param>
+/// <param name="Unusable">It has a number that this reader can't use: one that names a curve table, or isn't finite (damage).</param>
 public sealed record ShipRecord(string Signature, IReadOnlyDictionary<FormKey, float> Values, IReadOnlyDictionary<FormKey, FormKey> Links,
-                                IReadOnlySet<FormKey> Keywords, int CurveValues, WeaponNumbers Weapon)
+                                IReadOnlySet<FormKey> Keywords, bool Unusable, WeaponNumbers Weapon)
 {
     /// <summary>The plugin with the winning override; empty when nothing overrides the record. The override need not change
     /// any of these fields, and what a partial one leaves out comes from the copies before it.</summary>
@@ -55,6 +55,9 @@ public sealed record ShipRecord(string Signature, IReadOnlyDictionary<FormKey, f
     public IReadOnlyList<FormKey> Forms { get; init; } = [];
     /// <summary>The effects of an enchantment (ENCH).</summary>
     public IReadOnlyList<EnchantmentEffect> Effects { get; init; } = [];
+    /// <summary>False for an enchantment (ENCH) that something sets off or that works on something else than the ship, and for a
+    /// magic effect (MGEF) with a condition.</summary>
+    public bool Always { get; init; } = true;
     /// <summary>What a magic effect (MGEF) changes; null for another record, or one this reader can't read.</summary>
     public MagicEffect? Magic { get; init; }
 }
@@ -150,7 +153,7 @@ public sealed partial class GameData
                     foreach (var (type, at, len) in Subrecords(plain))
                         if (type == "EDID") name = ZString(plain, at, len);
                         else if (type == "DATA" && len >= 4) value = BitConverter.ToSingle(plain, at);
-                    if (value is not float v || !names.Contains(name) || !IsNumber(p, v)) return;
+                    if (value is not float v || !names.Contains(name)) return;
                     if (!copies.TryGetValue(name, out var list)) copies[name] = list = [];
                     list.Add((p, v));
                 });
@@ -165,22 +168,14 @@ public sealed partial class GameData
         }, StringComparer.OrdinalIgnoreCase);
     }
 
-    /// <summary>Whether a number of a plugin's record can count. An infinite one or NaN is damage: it is left out, with a warning.</summary>
-    bool IsNumber(string plugin, float v)
-    {
-        if (float.IsFinite(v)) return true;
-        Warn($"{plugin}: a number in its ship records or settings is infinite or not a number, so it is left out");
-        return false;
-    }
-
     /// <summary>The fields one copy of a record holds; null for one it leaves out.</summary>
     sealed record ShipFields(string Signature, Dictionary<FormKey, float>? Values, Dictionary<FormKey, FormKey>? Links, HashSet<FormKey>? Keywords,
-                             int CurveValues, WeaponNumbers Weapon, Dictionary<FormKey, uint>? DamageTypes,
-                             List<FormKey>? Forms, List<EnchantmentEffect>? Effects, MagicEffect? Magic)
+                             bool Unusable, WeaponNumbers Weapon, Dictionary<FormKey, uint>? DamageTypes,
+                             List<FormKey>? Forms, List<EnchantmentEffect>? Effects, MagicEffect? Magic, bool? Always)
     {
         public ShipFields Over(ShipFields b) => this with
         {
-            Values = Values ?? b.Values, CurveValues = Values != null ? CurveValues : b.CurveValues,
+            Values = Values ?? b.Values, Unusable = Unusable || Values == null && b.Unusable, Always = Always ?? b.Always,
             Links = Links ?? b.Links, Keywords = Keywords ?? b.Keywords, DamageTypes = DamageTypes ?? b.DamageTypes,
             Forms = Forms ?? b.Forms, Effects = Effects ?? b.Effects, Magic = Magic ?? b.Magic,
             Weapon = new WeaponNumbers(Weapon.Damage ?? b.Weapon.Damage, Weapon.MinRange ?? b.Weapon.MinRange, Weapon.MaxRange ?? b.Weapon.MaxRange,
@@ -190,8 +185,8 @@ public sealed partial class GameData
                 new Dictionary<FormKey, uint>()),
         };
 
-        public ShipRecord ToRecord() => new(Signature, Values ?? [], Links ?? [], Keywords ?? [], CurveValues,
-            Weapon with { DamageTypes = DamageTypes ?? [] }) { Forms = Forms ?? [], Effects = Effects ?? [], Magic = Magic };
+        public ShipRecord ToRecord() => new(Signature, Values ?? [], Links ?? [], Keywords ?? [], Unusable,
+            Weapon with { DamageTypes = DamageTypes ?? [] }) { Forms = Forms ?? [], Effects = Effects ?? [], Magic = Magic, Always = Always ?? true };
     }
 
     /// <summary>One pass over the plugin's top-level groups of these record types: hands over each wanted record, its own
@@ -233,7 +228,7 @@ public sealed partial class GameData
     /// <summary>Record layout: public plugin docs (xEdit, Mutagen). A GBFM record is a run of components: BFCB holds the
     /// component's name and BFCE closes it. The weapon fields sit at fixed places in the WEAP subrecords, and those of a
     /// magic effect in its DATA subrecord. In an enchantment, EFID starts an effect and the subrecords after it belong to it.</summary>
-    ShipFields FieldsOf(string plugin, PluginInfo info, string sig, byte[] d)
+    static ShipFields FieldsOf(string plugin, PluginInfo info, string sig, byte[] d)
     {
         Dictionary<FormKey, float>? values = null;
         Dictionary<FormKey, FormKey>? links = null;
@@ -243,12 +238,17 @@ public sealed partial class GameData
         List<EnchantmentEffect>? effects = null;
         MagicEffect? magic = null;
         var w = new WeaponNumbers(null, null, null, null, null, null, null, null, null, null, null, null, new Dictionary<FormKey, uint>());
-        int curves = 0;
-        bool constant = true;
+        bool unusable = false;
+        bool? always = null;
         string component = "";
         FormKey? keyword = null;
         FormKey? Key(int at) => Owner(plugin, info, BitConverter.ToUInt32(d, at)) is { } o ? new FormKey(o.Plugin, o.Local) : null;
-        float? F(int at) => BitConverter.ToSingle(d, at) is var v && IsNumber(plugin, v) ? v : null;
+        float? F(int at, bool curve = false)
+        {
+            float v = BitConverter.ToSingle(d, at);
+            unusable |= curve || !float.IsFinite(v);
+            return float.IsFinite(v) ? v : null;
+        }
         foreach (var (type, at, len) in Subrecords(d))
         {
             if (type == "BFCB") component = ZString(d, at, len);
@@ -259,8 +259,7 @@ public sealed partial class GameData
                 for (int p = at; p + 12 <= at + len; p += 12)
                 {
                     if (Key(p) is not { } value) continue;
-                    if (F(p + 4) is float number) values[value] = number;
-                    if (BitConverter.ToUInt32(d, p + 8) != 0) curves++;
+                    if (F(p + 4, curve: BitConverter.ToUInt32(d, p + 8) != 0) is float number) values[value] = number;
                 }
             }
             else if (type == "FLKW" && len >= 4 && component == "BGSFormLinkData_Component") keyword = Key(at);
@@ -276,12 +275,13 @@ public sealed partial class GameData
                 for (int p = at; p + 4 <= at + len; p += 4) if (Key(p) is { } k) keywords.Add(k);
             }
             else if (sig == "FLST" && type == "LNAM" && len >= 4) { if (Key(at) is { } form) (forms ??= []).Add(form); }
-            else if (sig == "ENCH" && type == "ENIT" && len >= 9) constant = d[at + 8] == 0;      // the cast type
+            else if (sig == "ENCH" && type == "ENIT" && len >= 14) always = d[at + 8] == 0 && d[at + 13] == 0;      // cast type constant, target self
             else if (sig == "ENCH" && type == "EFID" && len >= 4) (effects ??= []).Add(new(Key(at) ?? default, 0, false, true));
             else if (sig == "ENCH" && effects != null)
                 effects[^1] = type switch
                 {
-                    "EFIT" when len >= 12 => effects[^1] with { Size = F(at) ?? 0, Plain = effects[^1].Plain && constant && BitConverter.ToUInt32(d, at + 8) == 0 },      // the duration
+                    "EFIT" when len >= 12 => F(at) is not float size ? effects[^1] with { Plain = false }
+                        : effects[^1] with { Size = size, Plain = effects[^1].Plain && BitConverter.ToUInt32(d, at + 8) == 0 },      // the duration
                     "EFIF" when len >= 4 && BitConverter.ToUInt32(d, at) <= 1 => effects[^1] with { Percent = d[at] == 1 },
                     "MUID" => effects[^1],
                     _ => effects[^1] with { Plain = false },      // a condition (CTDA) among them
@@ -289,8 +289,11 @@ public sealed partial class GameData
             else if (sig == "MGEF" && type == "DATA" && len == 136)
             {
                 uint flags = BitConverter.ToUInt32(d, at + 106);
-                magic = new(BitConverter.ToUInt32(d, at + 80), Key(at + 56), Key(at), (flags & 4) != 0, (flags & 0x400) != 0);
+                // Archetype at 80, cast type and target at 100, what resists it at 64; the flags let difficulty or power change its size.
+                bool plain = BitConverter.ToUInt32(d, at + 80) is 0 or 34 && BitConverter.ToUInt16(d, at + 100) == 0 && BitConverter.ToUInt32(d, at + 64) == 0 && (flags & 0x280000) == 0;
+                magic = new(plain, Key(at + 56), Key(at), (flags & 4) != 0, (flags & 0x400) != 0);
             }
+            else if (sig == "MGEF" && type == "CTDA") always = false;
             else if (sig != "WEAP") continue;
             else if (type == "WAM2" && len >= 8) w = w with { Magazine = BitConverter.ToUInt32(d, at + 4) };
             else if (type == "WDMG" && len >= 20)
@@ -304,6 +307,6 @@ public sealed partial class GameData
                 w = w with { FiringType = d[at], BurstCount = d[at + 1], ShotsPerSecond = F(at + 21), BurstDelay = F(at + 41) };
             else if (type == "QNAM" && len >= 12) w = w with { RechargeTime = F(at + 4), RechargeDelay = F(at + 8) };
         }
-        return new ShipFields(sig, values, links, keywords, curves, w, types, forms, effects, magic);
+        return new ShipFields(sig, values, links, keywords, unusable, w, types, forms, effects, magic, always);
     }
 }
