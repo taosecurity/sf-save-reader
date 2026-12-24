@@ -14,7 +14,7 @@ Unzip `sf-save-reader-<version>.zip`, open a Command Prompt in the `sf-save-read
 sf-save-reader dump "%USERPROFILE%\Documents\My Games\Starfield\Saves\Save1_XXXXXXXX_0_....sfs"
 ```
 
-Put the path in quotes, because save folders and names often have spaces. Leave out a backslash before the closing quote: write `"D:\My Ships"`, not `"D:\My Ships\"`. Windows can read the second form as a name that goes on, and the command is then refused.
+Put the path in quotes, because save folders and names often have spaces. Leave out a backslash before the closing quote: write `"D:\My Ships"`, not `"D:\My Ships\"`. Windows can read the second form as a name that goes on, and the command is then refused. Write the top folder of a drive without quotes, as `E:\`: `"E:"` is the folder that is open on that drive.
 
 For AI assistants: step-by-step instructions are in [AGENTS.md](AGENTS.md).
 
@@ -577,7 +577,7 @@ A warning about a master that is missing names the second folder that was search
 ## Logging and troubleshooting
 
 - `--verbose` writes what the reader read and decided to the error stream (stderr): the file and container sizes, the header and plugin counts, how many change records were read and whether they ended where the save says, which Data folder was used, which plugins were scanned and how many forms were found, where names came from (a loose strings file or which BA2), and how long each part took.
-- `--log <file>` writes the same lines, with times, to a file (the file is created or replaced; to protect your saves and mods it refuses a game or mod file name such as `.sfs`, `.esm`, `.esp`, `.esl`, `.ba2` or `.zip`, a folder, a name with a colon or ending in a dot or a space, a file you also gave as input, and any file that starts like a save). There is no log file unless you ask for one.
+- `--log <file>` writes the same lines, with times, to a file (the file is created or replaced; to protect your saves and mods it refuses a game or mod file name such as `.sfs`, `.esm`, `.esp`, `.esl`, `.ba2` or `.zip`, a folder, a name with a colon or ending in a dot or a space, a file you also gave as input, and any file that starts like a save). There is no log file unless you ask for one. A command that is refused for a quotation mark in a file or folder name writes no log, and an older log stays as it was.
 - Errors name the file and say how to fix the problem, for example:
 
 ```
@@ -636,6 +636,7 @@ For ships, `CustomShips.Read` gives the part lists and interior cells, `ShipObje
 - With `--data`, a plugin header whose `XXXX` size runs past the header's end is read up to that point, without a warning; nothing past the header is read.
 - On a case-sensitive file system (Linux), when two Data files or two Strings folders have names that differ only in letter case, sf-save-reader reads one of them (the exact spelling when there is one, else the first in sorted order). For a name the run looks up, it warns and names the one it read. Keep only one of the two: a Windows folder normally can't hold such a pair.
 - That case rule doesn't cover BA2 archives: of two archives whose names match except for letter case, the first in sorted order that holds the strings file is read, without a warning.
+- With `--data`, the name of a ship part or weapon comes from the plugin that made it, so a new name that another mod gives it isn't shown. The statistics take the winning override, also when that copy is flagged as deleted. Of a weapon's damage they show hull, shield and EM only. In 174 plugins that were checked, one mod renames three ship weapons, no ship part is renamed, no ship part or weapon is flagged as deleted, and no ship weapon has another kind of damage.
 - `--placed` reads each plugin that overrides a shown reference's plugin through to the end, one record header at a time, so with many large mods it can take a while. For its statistics, `ship --data` reads only the ship part and weapon groups of the plugins that can change the ship's parts and weapons. It looks up names in the plugins of the ship's parts, weapons, objects and template.
 - With `--data`, a plugin record is read whole into memory: a plugin with a record over 256 MB (no real plugin has one) can stop the run with an error instead of a warning for that plugin.
 - `--log`, `extract` and `ship-files` refuse an output name with a colon on every system, Linux included, so a command works the same everywhere.

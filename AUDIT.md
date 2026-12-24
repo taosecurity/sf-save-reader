@@ -2,6 +2,23 @@
 
 Backfilled on 2026-12-04 from our review notes; each review ran on the date in its heading.
 
+## Release review of 0.8.0 (2026-12-24)
+
+- Both reviews covered the whole release diff, `v0.7.2..3466038`. `/code-review high` was set to show older bugs and nits too.
+- It took 11 rounds. In round 1 the `/security-review` part was done by hand; from round 2 on both ran every time. Round 11, on 3466038, was clean: 7 and 2 findings, none blocking. No round found a security vulnerability.
+- Fixed on the way, each with a test where the program changed:
+  - Wrong or missing numbers: missile launchers showed a small part of their damage; the power of a weapon group with different parts was wrong; missing plugins that can change a ship's parts weren't named.
+  - `--redact`: a ship's name showed in a write error, in `--ship=NAME`, as the location in `dump` and `compare`, and after a backslash before a closing quote.
+  - Names from a save: on a console with code page 437 a sign such as a music note became a control character.
+  - Messages and docs that were wrong or misled.
+- Judged not blocking and left as they are:
+  - Statistics: a part or weapon override that is flagged as deleted still counts, and a weapon's damage other than hull, shield and EM isn't shown (none of 174 real plugins has such a case). The name of a part or weapon comes from the plugin that made it, so a new name from another mod isn't shown (one of the 174 renames three ship weapons; the numbers are right). README, "Limits", says all three. A record with a number that is NaN or infinite stops `ship --json`. The order of two unrelated overrides behind a partial one is a guess that isn't marked.
+  - Writing: `extract` leaves an unfinished file when the disk fills up, and says nothing about it (older than 0.8.0). Warnings are lost when a `ship-files` write fails part way.
+  - Messages: a mistyped `--ship` or `--filter` in front of a text with quotation marks gets the message about file names. The advice to leave out the backslash doesn't fit the top folder of a drive (README, "Put the path in quotes").
+  - `--redact`: part of a folder path can stay visible (PRIVACY.md).
+- Checked on real saves: 33 ships in 27 saves read without an error or a warning, and 18 runs with `--redact` over the commands showed no ship, player or folder name (a further run stopped, because its second save is from an older game version).
+- The only changes after 3466038 are in the docs: this section, README.md and CHANGELOG.md.
+
 ## Release review of 0.7.2 (2026-12-22)
 
 - Both reviews covered the whole release diff, `v0.7.1..708c171` (7 commits).

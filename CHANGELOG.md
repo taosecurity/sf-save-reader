@@ -41,6 +41,7 @@ A made-up save with three owned ships, two of which have a part list, and one ot
 
 - `positions` left out every record that has a position without change flag 0x02000000, so most positions were missing. In 11 saves it now lists 453,136 records, where 0.7.2 listed 183,602. The records that 0.7.2 listed read the same. Every version since 0.2.0 had this.
 - On a console with an old code page, such as 437 in the USA, a sign such as a music note in a name was written as a control character. It now appears as an escape (`\u266a`), in every command.
+- On Windows, every command now refuses a file or folder name with a quotation mark, with exit code 2 and without writing a log. A backslash before a closing quote, as in `"D:\Data\"`, puts the mark there, and the options behind it became part of the name.
 - `ships` said that no field is known for a ship changed in the ship builder. The save has a part list for such a ship.
 - The help and the message about an older save tied save version 153 to Starfield 1.16.244 alone. They now say that it is seen from 1.16.236 on.
 
