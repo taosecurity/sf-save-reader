@@ -24,8 +24,10 @@ public sealed record StatValue(StatKind Kind, double Value, double Highest);
 /// <param name="Weapon">The weapon record that part links to; null when the part's record wasn't found or links to none.</param>
 /// <param name="Parts">Every part of the ship with that same weapon (only the bound one when the weapon isn't known).</param>
 /// <param name="PowerEach">The power one of them uses, or null when the part doesn't say.</param>
-/// <param name="Numbers">The weapon record's numbers, or null when it wasn't found.</param>
-public sealed record WeaponGroup(int Number, int Part, FormKey? Weapon, IReadOnlyList<int> Parts, double? PowerEach, WeaponNumbers? Numbers);
+/// <param name="Numbers">The weapon record's numbers, or null when it wasn't found. For a missile they hold no damage.</param>
+/// <param name="Missile">Whether it fires missiles or torpedoes: their damage is in the record of their explosion, which
+/// isn't read, and the small damage in the weapon's own record would mislead.</param>
+public sealed record WeaponGroup(int Number, int Part, FormKey? Weapon, IReadOnlyList<int> Parts, double? PowerEach, WeaponNumbers? Numbers, bool Missile);
 
 /// <summary>
 /// A ship's statistics from its parts' records, before skills, crew and power settings. The rules reproduce every number
@@ -38,6 +40,8 @@ public sealed class ShipStats
     /// <summary>The keywords of a part's link to its weapon, and to the actor value of the power it uses.</summary>
     const uint LinkedWeapon = 0x179DD, LinkedPower = 0x179DE;
     const uint EngineForce = 0xACDC;
+    /// <summary>The keyword of a weapon that fires missiles or torpedoes: SpaceshipMissileWeapon of Starfield.esm.</summary>
+    const uint MissileWeapon = 0x155C6C;
     /// <summary>The damage types a ship weapon's record names beside its hull damage.</summary>
     public const uint ShieldDamage = 0x1EDE8, EmDamage = 0x23190;
 
@@ -113,7 +117,10 @@ public sealed class ShipStats
         CurveValues = parts.Sum(p => p.Record.CurveValues);
 
         var byPart = parts.ToDictionary(p => p.Part.Id, p => p.Record);
-        FormKey? WeaponOf(int part) => byPart.TryGetValue(part, out var r) && r.Links.TryGetValue(new(Game, LinkedWeapon), out var w) ? w : null;
+        // Some plugins spell a master's name in lower case: the save's own spelling is shown.
+        string Spelled(string plugin) => game.LoadOrder?.FirstOrDefault(x => x.Name.Equals(plugin, StringComparison.OrdinalIgnoreCase)).Name ?? plugin;
+        FormKey? WeaponOf(int part) => byPart.TryGetValue(part, out var r) && r.Links.TryGetValue(new(Game, LinkedWeapon), out var w)
+            ? w with { Plugin = Spelled(w.Plugin) } : null;
         var bound = ship.WeaponGroups.Select((part, i) => (Number: i + 1, Part: part)).Where(x => x.Part != null)
             .Select(x => (x.Number, Part: x.Part!.Value, Weapon: WeaponOf(x.Part!.Value))).ToList();
         game.LoadShipRecords(bound.Where(x => x.Weapon != null).Select(x => x.Weapon!.Value));
@@ -123,7 +130,10 @@ public sealed class ShipStats
                             && r.Values.TryGetValue(value, out float v) ? v : null;
             // A group is every part with the bound part's weapon: fore and aft turrets are different parts with one weapon.
             IReadOnlyList<int> same = x.Weapon == null ? [x.Part] : parts.Where(p => WeaponOf(p.Part.Id) == x.Weapon).Select(p => p.Part.Id).ToList();
-            return new WeaponGroup(x.Number, x.Part, x.Weapon, same, power, x.Weapon is { } w ? game.ShipRecordOf(w)?.Weapon : null);
+            var record = x.Weapon is { } w ? game.ShipRecordOf(w) : null;
+            bool missile = record?.Keywords.Contains(new(Game, MissileWeapon)) ?? false;
+            var numbers = missile ? record!.Weapon with { Damage = null, DamageTypes = new Dictionary<FormKey, uint>() } : record?.Weapon;
+            return new WeaponGroup(x.Number, x.Part, x.Weapon, same, power, numbers, missile);
         }).ToList();
         WeaponsNotFound = Weapons.Where(w => w.Weapon != null && w.Numbers == null).Select(w => w.Weapon!.Value).Distinct().ToList();
         Changed = ship.Parts.Select(KeyOf).Concat(Weapons.Where(w => w.Weapon != null).Select(w => w.Weapon!.Value)).Distinct()

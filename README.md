@@ -239,7 +239,7 @@ Objects inside  3 that the save names, 1 of them placed in decorating mode
   placed  x    1.00  y    1.00  z    2.00  angles x 0.0 y 0.0 z 28.6  Starfield.esm:701
   other   x    2.00  y    1.00  z    2.00  angles x 0.0 y 0.0 z 28.6  scale 1.50  Made-Up-Full.esm:900
   other   x    6.00  y    1.00  z    2.00  angles x 0.0 y 0.0 z 28.6  FF000F00 (created)
-  1 more have a position, but their records don't say what they are
+  1 more has a position, but its record doesn't say what it is
   2 more are marked as deleted or disabled, so they aren't in the ship any more
 Statistics (before skills, crew and power settings)
   Core
@@ -260,6 +260,7 @@ Note: the engines are of different kinds. The top speed is the slowest engine's;
 - **Paint.** `default` means the part keeps its own colors. Otherwise there are three colors, and `-` marks one that stays the default.
 - **Objects.** `placed` marks an item placed in the ship's decorating mode. `other` can be the player's or the game's, and the save doesn't say which.
 - **Statistics.** They need `--data` and come from the records of the parts and weapons, with the plugins of DLC and mods included. A missing plugin is named, and the numbers are then incomplete.
+- **Missiles and torpedoes.** A weapon group that fires them shows no damage, and a note says so. Their damage is in the record of their explosion, which sf-save-reader doesn't read.
 - **A ship with no part list.** `ship` still shows its template and the objects inside that the save names.
 
 The rules give every number in the in-game exports of three ships. Those exports don't include the repair rate or the weapon numbers. Each of those ships had one kind of engine. The slowest engine sets the top speed of a ship with different engines. That hasn't been checked against the game.
@@ -567,18 +568,18 @@ A warning about a master that is missing names the second folder that was search
 
 ```
 error: Save12.sfs: save version 143 (game 1.14.74.0) isn't supported; this reader reads save version 153 only
-fix: sf-save-reader 0.8.0 reads change records for save version 153 (Starfield 1.16.244) only; ...
+fix: sf-save-reader 0.8.0 reads change records for save version 153 (seen from Starfield 1.16.236 on) only; ...
 ```
 
 For a bug report, run the command again with `--log sf-save-reader.log --redact` and attach the log.
 
-Exit codes: 0 = done; 1 = done with warnings (or some quest or position records didn't decode), or `ship-files` wrote no file; 2 = usage error (an unknown command or option, an option before the save file, a missing value or a bad number, a `--ship` that matches no ship or several ships, or a `ship-files` folder or file that is refused); 3 = error (the file can't be read, isn't a save, or its version isn't supported, the ships' part lists are damaged, `ship-files` can't write a file, or `extract` can't write its output file, or can't print its result line after writing it, or a command's screen output can't be written, for example on a full disk). `--help`, `--version` and a run with no arguments, and a command whose error messages or `--log` file are on the full disk too, end with an unhandled error there, not with 3.
+Exit codes: 0 = done; 1 = done with warnings (or some quest or position records didn't decode), or `ship-files` wrote no file; 2 = usage error (an unknown command or option, an option before the save file, a missing value or a bad number, a `--ship` that is given twice or matches no ship or several ships, or a `ship-files` folder or file that is refused); 3 = error (the file can't be read, isn't a save, or its version isn't supported, the ships' part lists are damaged, `ship-files` can't write a file, or `extract` can't write its output file, or can't print its result line after writing it, or a command's screen output can't be written, for example on a full disk). `--help`, `--version` and a run with no arguments, and a command whose error messages or `--log` file are on the full disk too, end with an unhandled error there, not with 3.
 
 ## JSON output
 
 `dump --json`, `records --json`, `quests --json`, `positions --json`, `size --json`, `ships --json`, `ship --json` and `outposts --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.8.0), `tool` (name and version), `file` and the data (`save` and `body`, `records`, `quests`, `positions`, `size`, `ships` with `otherShipsWithPartList`, `scriptedParts` and `notes`, `ship` with `notes`, or `outposts` with `otherOutpostLocations` and `notes`). `size` holds the script data under `scriptData` and the key kinds under `proceduralInstances.keyKinds`. A new field may be added without a new schema version; a field that is renamed or removed raises it.
 
-Each ship in `ships --json` has `name`, `hasPartList` and `partCount`. The `ship` object of `ship --json` has `name`, `form`, `formId`, `plugin`, `localId`, `owned`, `homeShip`, `template`, `hasPartList`, `parts`, `weaponGroups`, `interiorCell`, `objects`, `unnamedObjects`, `removedObjects` and `statistics` (`null` without `--data`). Its angles are in radians, as in a ship file. The angles of `positions --json` are in degrees.
+Each ship in `ships --json` has `name`, `hasPartList` and `partCount`. The `ship` object of `ship --json` has `name`, `form`, `formId`, `plugin`, `localId`, `owned`, `homeShip`, `template`, `hasPartList`, `parts`, `weaponGroups`, `interiorCell`, `objects`, `unnamedObjects`, `removedObjects` and `statistics` (`null` without `--data`). In `weaponGroups`, `damage`, `shieldDamage` and `emDamage` are `null` for missiles and torpedoes. Its angles are in radians, as in a ship file. The angles of `positions --json` are in degrees.
 
 ## Using it as a library
 
@@ -599,11 +600,11 @@ For ships, `CustomShips.Read` gives the part lists and interior cells, `ShipObje
 
 ## Limits
 
-- Read-only: it opens saves for reading only, shared, and writes only the files you name (`--log`, `extract`).
+- Read-only: it opens saves for reading only, shared, and writes only the files you ask for (`--log`, `extract`, `ship-files`).
 - Of what the global data entries hold, only the script (Papyrus) data and the ships' part lists and cells are read. It doesn't decode inventories or most other record data (see FORMAT.md, "Not in this file").
 - A ship that was never changed in the ship builder has no part list in the save, so `ship` can't list its parts and `ship-files` skips it.
 - Most objects inside a ship can't be named, because their records don't say what they are. They are counted, and a ship file leaves them out.
-- Statistics are values before skills, crew and power settings. The weapon numbers weren't compared with the game's screen. The class is the highest class among the parts, and which crew number the game shows as the maximum isn't known.
+- Statistics are values before skills, crew and power settings. The weapon numbers weren't compared with the game's screen. Missiles and torpedoes show no damage, because explosions aren't read. The shots of two EM weapons, EMP-80 and EMP-200, seem to explode too, so they may do more hull and shield damage than shown. The class is the highest class among the parts, and which crew number the game shows as the maximum isn't known.
 - With engines of different kinds, the slowest engine sets the top speed. That rule, and which value counts for the other engine ratings, isn't checked against the game.
 - A ship file can't be loaded into the game. sf-save-reader writes it and never changes a save.
 - `outposts` counts are a floor, and the save doesn't show which planet an outpost is on.

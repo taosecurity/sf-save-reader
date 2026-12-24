@@ -34,9 +34,9 @@ public sealed class ShipStatTests : IDisposable
     }
 
     /// <summary>A weapon's record body.</summary>
-    static byte[] Weapon(string name, float damage, uint shield, byte firing = 2) =>
+    internal static byte[] Weapon(string name, float damage, uint shield, byte firing = 2, params uint[] keywords) =>
     [
-        .. Sub("EDID", Z(name)), .. Sub("FULL", Z(name)), .. Sub("WAM2", new Writer().U32(0).U32(24).Bytes(new byte[15]).ToArray()), .. Damage(damage),
+        .. Sub("EDID", Z(name)), .. Sub("FULL", Z(name)), .. Sub("KSIZ", U32((uint)keywords.Length)), .. Sub("KWDA", keywords.SelectMany(U32).ToArray()), .. Sub("WAM2", new Writer().U32(0).U32(24).Bytes(new byte[15]).ToArray()), .. Damage(damage),
         .. Sub("DAMA", new Writer().U32(0x1EDE8).U32(shield).U32(0).U32(0x23190).U32(7).U32(0).ToArray()),
         .. Sub("WFIR", new Writer().U8(firing).U8(3).U8(1).Bytes(new byte[18]).F32(4).Bytes(new byte[16]).F32(0.5f).ToArray()),
         .. Sub("QNAM", new Writer().U32(0).F32(6).F32(1).Bytes(new byte[24]).ToArray()),
@@ -110,6 +110,49 @@ public sealed class ShipStatTests : IDisposable
         Assert.Null(s.Weapons[1].Weapon);
         Assert.Equal([0], s.Weapons[1].Parts);
         Assert.Empty(s.WeaponsNotFound);
+    }
+
+    /// <summary>The keyword every missile and torpedo launcher of the game has, and only those.</summary>
+    internal const uint MissileKeyword = 0x155C6C;
+
+    [Fact]
+    public void A_missile_launcher_has_no_damage_but_keeps_its_other_numbers()
+    {
+        WritePlugin(dir, "Starfield.esm", 0x1, [],
+            Group("GBFM", Record("GBFM", 0x710, Part("Launcher", [], [(WeaponPower, 2)], 0x720)), Record("GBFM", 0x711, Part("Gun", [], [], 0x721))),
+            Group("WEAP", Record("WEAP", 0x720, Weapon("Made-Up Missile", 5, 3, keywords: [0x249FB6, MissileKeyword])),
+                          Record("WEAP", 0x721, Weapon("Made-Up Gun", 5, 3, keywords: [0x249FB6]))));
+        var s = new ShipStats(Ship([0, 1, null], Game(0x710, 0x711)), new GameData(dir));
+        Assert.Equal([true, false], s.Weapons.Select(w => w.Missile));
+        Assert.Null(s.Weapons[0].Numbers!.Damage);
+        Assert.Empty(s.Weapons[0].Numbers!.DamageTypes);
+        Assert.Equal((3000f, 24u, 4f), (s.Weapons[0].Numbers!.MaxRange, s.Weapons[0].Numbers!.Magazine, s.Weapons[0].Numbers!.ShotsPerSecond));
+        Assert.Equal(5f, s.Weapons[1].Numbers!.Damage);
+    }
+
+    [Fact]
+    public void An_overrider_that_also_holds_a_part_keeps_its_place_in_the_saves_order()
+    {
+        Plugins(dir);
+        WritePlugin(dir, "First.esm", 0x1, ["Starfield.esm"], Group("GBFM", Record("GBFM", 0x710, Part("Cockpit", [], [(Hull, 200)]))));
+        WritePlugin(dir, "Second.esm", 0x1, ["Starfield.esm"], Group("GBFM", Record("GBFM", 0x710, Part("Cockpit", [], [(Hull, 300)])),
+            Record("GBFM", 0x01000801, Part("Own Part", [], []))));
+        WritePlugin(dir, "Partial.esm", 0x1, ["Starfield.esm"], Group("GBFM", Record("GBFM", 0x710, Sub("EDID", Z("X")), flags: 0x4000)));
+        List<(string, string)> order = [("Starfield.esm", "full"), ("First.esm", "full"), ("Second.esm", "full"), ("Partial.esm", "full")];
+        foreach (var parts in new[] { Game(0x710), [.. Game(0x710), ("Second.esm", 0x801)] })
+            Assert.Equal(300, Value(new ShipStats(Ship([null, null, null], parts), new GameData(dir) { LoadOrder = order }), "hull"));
+    }
+
+    [Fact]
+    public void Plugin_names_are_shown_as_the_save_spells_them()
+    {
+        Plugins(dir);
+        // The DLC's master list spells the game's plugin in lower case, and its part links to the game's weapon.
+        WritePlugin(dir, "MadeUpDlc.esm", 0x1, ["starfield.esm"], Group("GBFM", Record("GBFM", 0x01000801, Part("DLC Gun", [], [], 0x720)), Record("GBFM", 0x710, Part("C", [], []))));
+        var s = new ShipStats(Ship([1, 2, null], ("Starfield.esm", 0x710), ("Starfield.esm", 0x713), ("MadeUpDlc.esm", 0x801)),
+            new GameData(dir) { LoadOrder = [("Starfield.esm", "full"), ("MadeUpDlc.esm", "full")] });
+        Assert.Equal(["Starfield.esm", "Starfield.esm"], s.Weapons.Select(w => w.Weapon!.Value.Plugin));
+        Assert.Equal("MadeUpDlc.esm", Assert.Single(s.Changed).Record.ChangedBy);
     }
 
     [Fact]

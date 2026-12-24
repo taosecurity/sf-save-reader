@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.0 (unreleased)
+## 0.8.0 (2026-12-24)
 
 ### What's new
 
@@ -30,6 +30,7 @@ A made-up save with three owned ships, two of which have a part list, and one ot
 - A ship that was never changed in the ship builder has no part list in the save, so its parts can't be listed.
 - Most objects inside a ship can't be named, because the save doesn't say what they are.
 - Statistics are values before skills, crew and power settings. The weapon numbers come from the game's records and weren't compared with the numbers the game shows.
+- Missiles and torpedoes show no damage. It is in the record of their explosion, which sf-save-reader doesn't read.
 - With engines of different kinds, the slowest engine sets the top speed and the other engine ratings are shown as a range.
 
 ### Not yet
@@ -40,6 +41,7 @@ A made-up save with three owned ships, two of which have a part list, and one ot
 
 - `positions` left out every record that has a position without change flag 0x02000000, so most positions were missing. In 11 saves it now lists 453,136 records, where 0.7.2 listed 183,602. The records that 0.7.2 listed read the same. Every version since 0.2.0 had this.
 - `ships` said that no field is known for a ship changed in the ship builder. The save has a part list for such a ship.
+- The help and the message about an older save tied save version 153 to Starfield 1.16.244 alone. They now say that it is seen from 1.16.236 on.
 
 ### Library
 

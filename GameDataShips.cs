@@ -48,18 +48,19 @@ public sealed partial class GameData
         if (want.Count == 0) return;
         foreach (var k in want) shipRecords[k] = null;
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var origins = want.Select(k => k.Plugin.ToLowerInvariant()).ToHashSet();
+        var origins = want.Select(k => k.Plugin).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var order = (LoadOrder ?? []).Select(x => x.Name).ToList();
         var overrides = new OverrideOrder(LoadOrder ?? []);
         var copies = new Dictionary<FormKey, List<(string Plugin, bool Partial, ShipFields Fields)>>();
         int scanned = 0;
-        // The plugins that hold the forms come first, then the ones that can override them, in the save's order.
-        foreach (var p in origins.Concat((LoadOrder ?? []).Select(x => x.Name)).Distinct(StringComparer.OrdinalIgnoreCase))
+        // In the save's order, which the choice between overrides relies on; a plugin the save's list lacks comes first.
+        foreach (var p in origins.Except(order, StringComparer.OrdinalIgnoreCase).Concat(order).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (!HasPlugin(p)) continue;
             try
             {
                 var masters = overrides.Masters[p.ToLowerInvariant()] = ReadHeader(PluginPath(p)).Masters.Select(m => m.ToLowerInvariant()).ToHashSet();
-                if (!origins.Contains(p.ToLowerInvariant()) && !origins.Overlaps(masters) || Info(p) is not { } info) continue;
+                if (!origins.Contains(p) && !origins.Overlaps(masters) || Info(p) is not { } info) continue;
                 scanned++;
                 ScanShipRecords(p, info, want, copies);
             }
@@ -175,7 +176,8 @@ public sealed partial class GameData
                 if (keyword is { } k && Key(at) is { } linked) (links ??= [])[k] = linked;
                 keyword = null;
             }
-            else if (type == "KWDA" && component == "BGSKeywordForm_Component")
+            // A weapon holds its keywords outside any component.
+            else if (type == "KWDA" && (component == "BGSKeywordForm_Component" || sig == "WEAP" && component.Length == 0))
             {
                 keywords ??= [];
                 for (int p = at; p + 4 <= at + len; p += 4) if (Key(p) is { } k) keywords.Add(k);

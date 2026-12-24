@@ -113,7 +113,7 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("  placed  x    1.00  y    1.00  z    2.00  angles x 0.0 y 0.0 z 28.6  Starfield.esm:701\n", text);
         Assert.Contains("  scale 1.50  Made-Up-Full.esm:900\n", text);
         Assert.Contains("  FF000F00 (created)\n", text);
-        Assert.Contains("  1 more have a position, but their records don't say what they are\n", text);
+        Assert.Contains("  1 more has a position, but its record doesn't say what it is\n", text);
         Assert.Contains("  2 more are marked as deleted or disabled, so they aren't in the ship any more\n", text);
         Assert.Contains("Statistics (before skills, crew and power settings)\n", text);
         Assert.Contains("    mass                       120.5\n", text);
@@ -272,7 +272,7 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string folder = Path.Combine(dir, "taken");
         Directory.CreateDirectory(folder);
-        string old = Path.Combine(folder, "TWIN (2).ship.json");
+        string old = Path.Combine(folder, "twin (2).ship.json");
         File.WriteAllText(old, "mine");
         var (code, text, err) = Run("ship-files", Save(), folder);
         Assert.Equal((2, ""), (code, text));
@@ -323,6 +323,134 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
         foreach (string word in new[] { "Twin", "twin", "Private Folder" }) Assert.DoesNotContain(word, text + err);
         Assert.DoesNotContain("Twin", Run("ship", Save(), "--ship", "Fine", "--redact").Err);
         Assert.DoesNotContain("Twin", Run("ship", Save(), "--ship", "FF000812", "--redact").Out);
+    }
+
+    [Fact]
+    public void Redact_hides_the_ship_file_when_it_cannot_be_written()
+    {
+        string folder = Path.Combine(dir, "locked"), log = Path.Combine(dir, "run.log");
+        Directory.CreateDirectory(folder);
+        using (new NoNewFiles(folder))
+        {
+            var (code, text, err) = Run("ship-files", Save(), folder, "--redact", "--log", log);
+            Assert.Equal((3, ""), (code, text));
+            Assert.Contains("(file)", err);
+            Assert.DoesNotContain("twin", err + File.ReadAllText(log), StringComparison.OrdinalIgnoreCase);
+            // Without --redact the message names the file.
+            Assert.Contains("Twin.ship.json", Run("ship-files", Save(), folder).Err);
+        }
+    }
+
+    /// <summary>A folder in which no file can be made until this is disposed.</summary>
+    sealed class NoNewFiles : IDisposable
+    {
+        readonly string folder;
+        public NoNewFiles(string folder) { this.folder = folder; Set(true); }
+        public void Dispose() => Set(false);
+
+        void Set(bool on)
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute | (on ? 0 : UnixFileMode.UserWrite));
+                return;
+            }
+            // Everyone (S-1-1-0), so that the test needs no account's name.
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("icacls",
+                [folder, on ? "/deny" : "/remove:d", on ? "*S-1-1-0:(WD)" : "*S-1-1-0"]) { RedirectStandardOutput = true })!;
+            p.StandardOutput.ReadToEnd();
+            p.WaitForExit();
+            Assert.Equal(0, p.ExitCode);
+        }
+    }
+
+    [Fact]
+    public void A_second_ship_option_is_refused()
+    {
+        string folder = Path.Combine(dir, "two");
+        foreach (string[] args in new string[][] { ["ship"], ["ship-files", folder] })
+        {
+            var (code, text, err) = Run(args[0], Save(), [.. args[1..], "--ship", "FF000812", "--ship", "FF000813"]);
+            Assert.Equal((2, ""), (code, text));
+            Assert.Contains("--ship is given more than once", err);
+            Assert.Contains("fix: ", err);
+        }
+        Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
+    public void Two_ships_in_one_cell_still_warn_about_an_object_that_is_left_out()
+    {
+        var save = Save();
+        save.ShipCells = Cells(1, (2, 0x812, 2, Cell, true), (2, 0x813, 2, Cell, false));
+        Assert.Contains("warning: 1 object(s) inside are made from something in no plugin", Run("ship-files", save, Path.Combine(dir, "shared")).Err);
+    }
+
+    [Fact]
+    public void One_part_and_one_object_are_not_plural()
+    {
+        var save = Save();
+        save.ShipLists = Lists(Ship(2, 0x813, "Solo", [0, uint.MaxValue, uint.MaxValue], Part(1, 0x713, 0)));
+        save.ShipCells = Cells(1, (2, 0x813, 2, Cell, true));
+        save.Records.RemoveAt(6);                                                // one of the two removed objects
+        save.Groups = [(8, 1), (0, (uint)save.Records.Count - 1)];
+        Plugins();
+        Assert.Contains("  Solo.ship.json  1 part, 2 objects inside", Run("ship-files", save, Path.Combine(dir, "solo")).Out);
+        Assert.Contains("    1 part, in a part list of its own in the save\n", Run("ships", save).Out);
+        string text = Run("ship", save, "--ship", "Solo", "--data", dir).Out;
+        Assert.Contains("     1 on the ship (part 0), power 3 each, 3 in all\n", text);
+        Assert.Contains("  1 more has a position, but its record doesn't say what it is\n", text);
+        Assert.Contains("  1 more is marked as deleted or disabled, so it isn't in the ship any more\n", text);
+        save.ShipLists = Lists(Ship(2, 0x813, "Solo", NoGroups, Part(1, 0x713, 0)), Ship(2, 0x812, "Solo", NoGroups, Part(1, 0x713, 0)));
+        Assert.Contains("(created)  1 part, owned by the player\n", Run("ship", save, "--ship", "Solo").Err);
+    }
+
+    [Fact]
+    public void Ship_and_ships_say_the_same_about_a_template_the_save_does_not_name()
+    {
+        const string plain = "a template its plugin names (--data shows it)", looked = "a template that wasn't found in the Data folder";
+        Plugins();
+        foreach (var (options, expected) in new[] { (new string[0], plain), (["--data", dir], looked) })
+        {
+            Assert.Contains($"  00000901 Starfield.esm:901\n    made from {expected}\n", Run("ships", Save(), options).Out);
+            Assert.Contains($"Made from       {expected}\n", Run("ship", Save(), ["--ship", "00000901", .. options]).Out);
+        }
+    }
+
+    [Fact]
+    public void Ship_files_says_when_the_player_owns_no_ship()
+    {
+        var save = Save();
+        save.Records[0] = ShipTests.QuestRecord(0x174A2, (16, 2, 0x812));
+        var (code, text, _) = Run("ship-files", save, Path.Combine(dir, "none"));
+        Assert.Equal(1, code);
+        Assert.Contains("Note: the player owns no ship in this save.\n", text);
+        Assert.DoesNotContain("the player owns no ship", Run("ship-files", Save(), Path.Combine(dir, "some")).Out);
+    }
+
+    [Fact]
+    public void A_missile_group_shows_no_damage_and_says_why()
+    {
+        GameDataTests.WritePlugin(dir, "Starfield.esm", 0x1, [],
+            GameDataTests.Group("GBFM", GameDataTests.Record("GBFM", 0x713, ShipStatTests.Part("Launcher", [], [], 0x720))),
+            GameDataTests.Group("WEAP", GameDataTests.Record("WEAP", 0x720, ShipStatTests.Weapon("Made-Up Missile", 5, 3, keywords: ShipStatTests.MissileKeyword))));
+        const string note = "no damage is shown for weapon group 1, which fires missiles or torpedoes: their damage is in the record of their explosion, which this reader doesn't read.";
+        string text = Run("ship", Save(), "--ship", "FF000812", "--data", dir).Out;
+        Assert.Contains("     each: automatic, shots per second 4, range 750 to 3,000,", text);
+        Assert.Contains($"Note: {note}\n", text);
+        var root = JsonDocument.Parse(Run("ship", Save(), "--ship", "FF000812", "--data", dir, "--json").Out).RootElement;
+        var group = root.GetProperty("ship").GetProperty("weaponGroups")[0];
+        foreach (string field in new[] { "damage", "shieldDamage", "emDamage" }) Assert.Equal(JsonValueKind.Null, group.GetProperty(field).ValueKind);
+        Assert.Equal(24, group.GetProperty("magazine").GetInt32());
+        Assert.Contains(note, root.GetProperty("notes").EnumerateArray().Select(n => n.GetString()));
+    }
+
+    [Fact]
+    public void Help_names_the_save_version_and_the_objects_inside()
+    {
+        string help = ToolRunner.Run(output, "--help").Out;
+        Assert.Contains("save version 153 (seen from Starfield 1.16.236 on) only", help);
+        Assert.DoesNotContain("decorations", help);
     }
 
     [Fact]

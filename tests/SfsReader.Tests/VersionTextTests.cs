@@ -21,7 +21,7 @@ public class VersionTextTests(Xunit.Abstractions.ITestOutputHelper output)
             Assert.Equal(3, code);
             Assert.Contains("isn't supported", err);
             Assert.Contains($"fix: sf-save-reader {version} reads change records", err);
-            Assert.Contains($"for save version {string.Join(", ", SaveBody.SupportedSaveVersions)} (Starfield", err);
+            Assert.Contains($"for save version {string.Join(", ", SaveBody.SupportedSaveVersions)} (seen from Starfield 1.16.236 on) only", err);
             // The same version --version prints.
             var (vcode, vout, _) = ToolRunner.Run(output, "--version");
             Assert.Equal(0, vcode);
