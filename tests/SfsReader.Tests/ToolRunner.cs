@@ -6,7 +6,7 @@ namespace SfsReader.Tests;
 static class ToolRunner
 {
     // The dotnet host that runs these tests (dotnet test sets DOTNET_HOST_PATH), else the one on PATH.
-    static string DotnetHost() =>
+    public static string DotnetHost() =>
         Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host && File.Exists(host) ? host : "dotnet";
 
     public static (int Code, string Out, string Err) Run(Xunit.Abstractions.ITestOutputHelper output, params string[] args) =>

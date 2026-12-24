@@ -26,7 +26,8 @@ public sealed record WeaponNumbers(float? Damage, float? MinRange, float? MaxRan
 public sealed record ShipRecord(string Signature, IReadOnlyDictionary<FormKey, float> Values, IReadOnlyDictionary<FormKey, FormKey> Links,
                                 IReadOnlySet<FormKey> Keywords, int CurveValues, WeaponNumbers Weapon)
 {
-    /// <summary>The plugin whose override these fields come from; empty when they are the plugin's own.</summary>
+    /// <summary>The plugin with the winning override; empty when nothing overrides the record. The override need not change
+    /// any of these fields, and what a partial one leaves out comes from the copies before it.</summary>
     public string ChangedBy { get; init; } = "";
     /// <summary>Other plugins whose override may win instead (<see cref="PluginRecord.PlacedMayAlsoWin"/>).</summary>
     public IReadOnlyList<string> MayAlsoWin { get; init; } = [];
@@ -73,8 +74,15 @@ public sealed partial class GameData
             if (others.Count == 0) { shipRecords[key] = own.Fields.ToRecord(); continue; }
             var (winner, rivals) = overrides.Pick(others, c => c.Plugin);
             // A partial copy holds only what it changes: what it leaves out comes from the copies before it.
+            // Those are put in load order by the same rule: the winner of the ones left comes last each time.
+            var inOrder = new List<(string Plugin, bool Partial, ShipFields Fields)>();
+            while (others.Count > 0)
+            {
+                inOrder.Insert(0, overrides.Pick(others, c => c.Plugin).Winner);
+                others.Remove(inOrder[0]);
+            }
             var fields = own.Fields;
-            foreach (var c in others.Where(c => c != winner).Append(winner))
+            foreach (var c in inOrder)
                 fields = c.Partial && fields != null ? c.Fields.Over(fields) : c.Fields;
             shipRecords[key] = fields!.ToRecord() with { ChangedBy = winner.Plugin, MayAlsoWin = rivals };
         }

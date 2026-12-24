@@ -97,7 +97,7 @@ public sealed class ShipStats
     public IReadOnlyList<ShipPart> NotFound { get; }
     /// <summary>The weapons (of <see cref="Weapons"/>) whose record wasn't found.</summary>
     public IReadOnlyList<FormKey> WeaponsNotFound { get; }
-    /// <summary>The parts and weapons whose numbers come from another plugin's override.</summary>
+    /// <summary>The parts and weapons whose record another plugin overrides.</summary>
     public IReadOnlyList<(FormKey Key, ShipRecord Record)> Changed { get; }
     /// <summary>How many of the parts' numbers name a curve table, which isn't applied.</summary>
     public int CurveValues { get; }

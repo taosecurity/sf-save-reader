@@ -56,7 +56,7 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
     // ---- ships ----
 
     [Fact]
-    public void Ships_shows_each_name_and_part_count_and_only_counts_the_ones_not_owned()
+    public void Ships_shows_each_name_and_part_count_also_of_the_ones_not_owned()
     {
         var (code, text, err) = Run("ships", Save());
         Assert.Equal((0, ""), (code, err));
@@ -64,8 +64,7 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("  00000901 Starfield.esm:901\n    made from a template its plugin names (--data shows it)\n    no part list of its own in the save\n", text);
         // This ship's own record doesn't name its template; the part list does.
         Assert.Contains("  FF000813 (created)  \"twin\"\n    made from Starfield.esm:900\n", text);
-        Assert.Contains("\nOther ships with a part list of their own  1, which the player doesn't own\n", text);
-        Assert.DoesNotContain("Sold One", text);
+        Assert.Contains("\nOther ships with a part list of their own  1, which the player doesn't own\n  FF000820 (created)  \"Sold One\"  1 part\nScripted", text);
 
         var root = JsonDocument.Parse(Run("ships", Save(), "--json").Out).RootElement;
         var ships = root.GetProperty("ships").EnumerateArray().ToList();
@@ -73,10 +72,15 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal([true, false, true, true], ships.Select(s => s.GetProperty("hasPartList").GetBoolean()));
         Assert.Equal(5, ships[0].GetProperty("partCount").GetInt32());
         Assert.Equal(1, root.GetProperty("otherShipsWithPartList").GetInt32());
+        var other = Assert.Single(root.GetProperty("otherShips").EnumerateArray());
+        Assert.Equal(("FF000820 (created)", "FF000820", "Sold One", 1), (other.GetProperty("form").GetString(), other.GetProperty("formId").GetString(),
+            other.GetProperty("name").GetString(), other.GetProperty("partCount").GetInt32()));
 
         var hidden = Run("ships", Save(), "--redact").Out;
         Assert.DoesNotContain("win\"", hidden);
         Assert.Contains("\"(redacted)\"", hidden);
+        Assert.Contains("  FF000820 (created)  \"(redacted)\"  1 part\n", hidden);
+        Assert.DoesNotContain("Sold One", hidden + Run("ships", Save(), "--json", "--redact").Out);
     }
 
     [Fact]
@@ -124,11 +128,46 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
         foreach (string word in new[] { "price", "jump range", "mobility", "landing" }) Assert.DoesNotContain(word, text, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>The made-up game folder, with the plugin that holds the scaled object.</summary>
+    /// <summary>The made-up game folder, with every plugin the save lists: one holds the scaled object.</summary>
     void Plugins()
     {
         ShipStatTests.Plugins(dir);
         GameDataTests.WritePlugin(dir, "Made-Up-Full.esm", 0x1, ["Starfield.esm"]);
+        GameDataTests.WritePlugin(dir, "MadeUpLight1.esm", 0x101, ["Starfield.esm"]);
+    }
+
+    [Fact]
+    public void A_note_names_a_plugin_of_the_save_that_is_not_in_the_folder()
+    {
+        Plugins();
+        File.Delete(Path.Combine(dir, "MadeUpLight1.esm"));                      // no part or object of the ship comes from it
+        string expected = $"Note: 1 plugin(s) of the save aren't in {dir}, so the statistics leave out any change they make to ship parts and weapons (the mods were removed";
+        var (code, text, err) = Run("ship", Save(), "--ship", "FF000812", "--data", dir);
+        Assert.Equal((0, ""), (code, err));
+        Assert.Contains(expected, text);
+        Assert.EndsWith("): MadeUpLight1.esm\n", text);
+        var json = JsonDocument.Parse(Run("ship", Save(), "--ship", "FF000812", "--data", dir, "--json").Out).RootElement;
+        Assert.EndsWith("): MadeUpLight1.esm", json.GetProperty("notes").EnumerateArray().Last().GetString());
+        Assert.Contains("    hull                       100\n", text);
+        // A plugin that is named as a part's or an object's own isn't named again, and without statistics nothing is left out of them.
+        File.Delete(Path.Combine(dir, "Made-Up-Full.esm"));
+        (_, text, err) = Run("ship", Save(), "--ship", "FF000812", "--data", dir);
+        Assert.Contains("1 record(s) belong to 1 plugin(s)", err);
+        Assert.Equal(2, err.Split("Made-Up-Full.esm").Length);
+        Assert.EndsWith("): MadeUpLight1.esm\n", text);
+        Assert.Equal((0, ""), (Run("ship", Save(), "--ship", "00000901", "--data", dir) is var none ? none.Code : -1, none.Err));
+    }
+
+    [Fact]
+    public void A_note_says_whose_override_of_a_record_is_used_and_not_that_its_numbers_changed()
+    {
+        Plugins();
+        // Only the name differs, in a partial record.
+        GameDataTests.WritePlugin(dir, "MadeUpLight1.esm", 0x101, ["Starfield.esm"],
+            GameDataTests.Group("GBFM", GameDataTests.Record("GBFM", 0x710, GameDataTests.Sub("EDID", GameDataTests.Z("Renamed")), flags: 0x4000)));
+        string text = Run("ship", Save(), "--ship", "FF000812", "--data", dir).Out;
+        Assert.Contains("Note: 1 kind(s) of part or weapon use the record as MadeUpLight1.esm overrides it. That may change the numbers, or only something else.\n", text);
+        Assert.Contains("    hull                       100\n", text);
     }
 
     [Fact]
@@ -172,11 +211,16 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.Equal((2, ""), (code, text));
             Assert.Contains("Nobody's Ship", err);
             Assert.Contains("fix: ", err);
+            Assert.Contains("A ship that was never changed in the ship builder has no name there, so give its form ID", err);
             Assert.False(Directory.Exists(folder));
         }
         var missing = Run("ship", Save());
         Assert.Equal(2, missing.Code);
         Assert.Contains("'ship' needs --ship", missing.Err);
+        var bare = Run("ship", Save(), "Twin");
+        Assert.Equal(2, bare.Code);
+        Assert.Contains("fix: write --ship before the ship's name or form ID", bare.Err);
+        Assert.Contains("fix: the save file and the folder come right after the command", Run("ship-files", Save(), "--data").Err);
     }
 
     [Fact]
@@ -202,6 +246,10 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(1, code);
         Assert.Contains("Parts           5 ", text);
         Assert.Contains("the ships' interior cells can't be read, so no decorations are shown", err);
+        Assert.Contains("Objects inside  not known: the ships' interior cells can't be read (see the warning)\n", text);
+        var notes = JsonDocument.Parse(Run("ship", save, "--ship", "FF000812", "--json").Out).RootElement.GetProperty("notes");
+        Assert.StartsWith("the ships' interior cells can't be read, so no decorations are shown", Assert.Single(notes.EnumerateArray()).GetString());
+        Assert.Contains("the save names no interior cell for the ship\n", Run("ship", Save(), "--ship", "FF000814").Out);
     }
 
     [Fact]
@@ -335,10 +383,51 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
             var (code, text, err) = Run("ship-files", Save(), folder, "--redact", "--log", log);
             Assert.Equal((3, ""), (code, text));
             Assert.Contains("(file)", err);
+            Assert.StartsWith("error: ship-files (folder): ", err);              // not (save): the save isn't at fault
+            Assert.Contains("command: ship-files (save) (folder)", File.ReadAllText(log));
             Assert.DoesNotContain("twin", err + File.ReadAllText(log), StringComparison.OrdinalIgnoreCase);
             // Without --redact the message names the file.
             Assert.Contains("Twin.ship.json", Run("ship-files", Save(), folder).Err);
         }
+    }
+
+    [Fact]
+    public void Redact_hides_a_ship_name_written_with_an_equals_sign()
+    {
+        string save = Path_(Save()), log = Path.Combine(dir, "equals.log");
+        foreach (string[] args in new string[][] { ["ship", save, "--ship=Paper Kite"], ["ship", "--ship=Paper Kite", save], ["--ship=Paper Kite", save], ["--ship=Paper Kite"] })
+        {
+            var (code, text, err) = ToolRunner.Run(output, [.. args, "--redact", "--log", log]);
+            Assert.Equal(2, code);
+            Assert.Contains("--ship=", err);
+            Assert.DoesNotContain("Kite", text + err + File.ReadAllText(log));
+            Assert.Contains("--ship=Paper Kite", ToolRunner.Run(output, args).Err);
+        }
+    }
+
+    [Fact]
+    public void A_ship_file_whose_write_fails_is_deleted()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            output.WriteLine("NOT TESTED here: needs a shell that limits the size of a file");
+            return;
+        }
+        string folder = Path.Combine(dir, "full");
+        // No file may grow past 1 KB (2 KB where sh counts that way), which fails like a full disk.
+        var psi = new System.Diagnostics.ProcessStartInfo("/bin/sh") { RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false };
+        psi.Environment["DOTNET_EnableWriteXorExecute"] = "0";                   // .NET's own memory file is bigger
+        foreach (string a in new[] { "-c", "trap '' XFSZ; ulimit -f 2; exec \"$0\" \"$@\"", ToolRunner.DotnetHost(), Path.Combine(AppContext.BaseDirectory, "sf-save-reader.dll"),
+                                     "ship-files", Path_(Save()), folder })
+            psi.ArgumentList.Add(a);
+        using var p = System.Diagnostics.Process.Start(psi)!;
+        var text = p.StandardOutput.ReadToEndAsync();
+        string err = p.StandardError.ReadToEnd();
+        p.WaitForExit();
+        output.WriteLine($"exit {p.ExitCode}\n{text.Result}{err}");
+        Assert.Equal((3, ""), (p.ExitCode, text.Result));
+        Assert.Contains("fix: give ship-files a new folder that you can write to and that has room", err);
+        Assert.Empty(Directory.GetFiles(folder));                                // before: a cut-off Twin.ship.json, which the next run stopped at
     }
 
     /// <summary>A folder in which no file can be made until this is disposed.</summary>

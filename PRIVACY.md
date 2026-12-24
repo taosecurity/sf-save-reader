@@ -34,14 +34,14 @@ It prints its results to the console. Nothing else is written unless you ask:
   you ask for one. `--verbose` prints the same lines on the console instead. The log refuses a game or mod file name
   (`.sfs`, `.esm`, `.esp`, `.esl`, `.ba2` and the like), a folder, a name with a colon or ending in a dot, a file you
   also gave as input and any file that starts like a save, so it can't overwrite a save or a mod.
-- `ship-files <save> <folder>` writes a ship file (`.ship.json`) for each ship into the folder you name, and makes
-  the folder if it is missing. It never overwrites a file. See "What a ship file holds" below.
+- `ship-files <save> <folder>` writes a ship file (`.ship.json`) into the folder you name, for each ship that you own
+  and that has a part list in the save, or for the one ship that `--ship` names. It makes the folder if it is missing. It never overwrites a file. See "What a ship file holds" below.
 - `extract <save> <out.bin>` writes the save's decompressed data to a new file. It never overwrites a file, and it
   refuses the same names as `--log`. That file
   holds everything in the save, including the player's name, so treat it like the save itself.
 
 The output and the log name the save file, the player's name, the plugins in the save and your quest, location, ship and outpost
-data. The log also lists the paths it used, so it can include your Windows user name. They also show your ships' names unless you use `--redact`. Read them before you share them,
+data. The log also lists the paths it used, so it can include your Windows user name. They also show the names of your ships, and of other people's ships that have a part list, unless you use `--redact`. Read them before you share them,
 also with `--redact`: it doesn't hide folder paths.
 A warning about a master that is missing names the `--data` folder, and the second folder that was searched without
 its path. A warning about that second folder itself (a damaged master there, or a folder that can't be listed) holds
@@ -66,7 +66,7 @@ share it:
 
 `--redact` replaces the save's file name and the player's name with `(redacted)` in the output, and the save's file
 name with `(save)` in error lines and the log. In a `compare` run the save's label stands before it, as in
-`Good 2 (save)`. Other paths stay, such as the `--data` folder in a warning or the log. Ship names are hidden on the screen and in the log, but not in a ship file or its file name. Plugin names, locations, quest states and the rest of your ship and outpost data stay. The format has no platform or account ID field that sf-save-reader reads.
+`Good 2 (save)`. The folder of `ship-files` shows as `(folder)`. Other paths stay, such as the `--data` folder in a warning or the log. Ship names are hidden on the screen and in the log, but not in a ship file or its file name. Plugin names, locations, quest states and the rest of your ship and outpost data stay. The format has no platform or account ID field that sf-save-reader reads.
 
 ## Personal data
 

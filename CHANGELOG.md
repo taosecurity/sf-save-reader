@@ -7,9 +7,9 @@
 sf-save-reader can now read the ships you changed in the ship builder. You can keep a copy of every changed ship before you go through the Unity, share a ship's layout, and read its numbers.
 
 - `ship --ship NAME|ID` shows one ship: its parts with position, rotation and paint, its weapon groups, and the objects inside that the save names. Items placed in decorating mode are marked.
-- With `--data`, `ship` also shows names and statistics. Parts from DLC and mod plugins count too, and a missing plugin is named.
+- With `--data`, `ship` also shows names and statistics. Parts from DLC and mod plugins count too, and a missing plugin is named. That includes a mod that adds nothing to the ship but may change its parts: the statistics then leave its changes out, and a note says so.
 - `ship-files <file.sfs> <folder>` writes a ship file (`.ship.json`) for every owned ship that has a part list, or for one ship with `--ship`. The file holds the parts, paint, weapon groups and named objects, and nothing that names the character or the save. It never overwrites a file.
-- `ships` also shows each ship's name, its number of parts, and whether the save has its part list. Other ships with a part list are counted in one line. `ships --json` has the new fields `name`, `hasPartList`, `partCount` and `otherShipsWithPartList`.
+- `ships` also shows each ship's name, its number of parts, and whether the save has its part list. Other people's ships with a part list are listed too, so you can use them with `ship` and `ship-files`. `ships --json` has the new fields `name`, `hasPartList`, `partCount`, `otherShipsWithPartList` and `otherShips`.
 - `--redact` also hides ship names on the screen and in the log. A ship file still holds its ship's name.
 
 ### Example

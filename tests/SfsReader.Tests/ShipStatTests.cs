@@ -144,6 +144,20 @@ public sealed class ShipStatTests : IDisposable
     }
 
     [Fact]
+    public void The_copies_before_a_partial_winner_are_merged_in_load_order()
+    {
+        // A full plugin with a light one as its master loads after it, but the save lists every full plugin first.
+        Plugins(dir);
+        WritePlugin(dir, "Light.esm", 0x101, ["Starfield.esm"], Group("GBFM", Record("GBFM", 0x710, Part("Cockpit", [], [(Hull, 200)]))));
+        WritePlugin(dir, "Full.esm", 0x1, ["Starfield.esm", "Light.esm"], Group("GBFM", Record("GBFM", 0x710, Part("Cockpit", [], [(Hull, 300)]))));
+        WritePlugin(dir, "Partial.esm", 0x1, ["Starfield.esm"], Group("GBFM", Record("GBFM", 0x710, Sub("EDID", Z("X")), flags: 0x4000)));
+        var s = new ShipStats(Ship([null, null, null], Game(0x710)), new GameData(dir)
+            { LoadOrder = [("Starfield.esm", "full"), ("Full.esm", "full"), ("Partial.esm", "full"), ("Light.esm", "light")] });
+        Assert.Equal("Partial.esm", Assert.Single(s.Changed).Record.ChangedBy);
+        Assert.Equal(300, Value(s, "hull"));
+    }
+
+    [Fact]
     public void Plugin_names_are_shown_as_the_save_spells_them()
     {
         Plugins(dir);

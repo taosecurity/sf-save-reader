@@ -409,7 +409,7 @@ The next reference is the record's own form. In a few records the first referenc
 
 More data can follow, which isn't identified.
 
-`[file]`: in 15 of our own save-version-153 saves from 14 characters, all 2,247,128 records of save types 0 and 1 have their own form exactly where the table puts it, and every scale read for an object is a sensible number. In 11 saves the wider rule finds 453,136 positions where change flag 0x02000000 alone finds 183,602, and those 183,602 are read the same. In 11 saves, all 350,989 records with 0x02000000 have a flags byte between 0x00 and 0x17, and every stored angle is between -π and 2π. Checked against the plugins:
+`[file]`: in 15 of our own save-version-153 saves from 14 characters, all 2,247,128 records of save types 0 and 1 have their own form exactly where the table puts it, and every scale read for an object is a sensible number. In 11 saves the wider rule finds 453,136 positions where change flag 0x02000000 alone finds 183,602, and those 183,602 are read the same. In a different, earlier set of 11 saves, all 350,989 records with 0x02000000 have a flags byte between 0x00 and 0x17, and every stored angle is between -π and 2π. Checked against the plugins:
 
 - References the save keeps at their placed spot: in two of those saves, 352 references from the Shattered Space plugin have the saved x, y and z within 0.01 of the plugin's DATA position. Every angle the save stores matches the plugin's angle about the same axis (x: 19 of 19, y: 14 of 14, z: 269 of 269), and each angle the save leaves out is 0 in the plugin.
 - First references: the 25 different first references of those records that belong to the Shattered Space plugin are 24 CELL records and 1 WRLD.
