@@ -17,7 +17,8 @@ sf-save-reader runs on your own computer. It collects no data and sends nothing 
 - with `--data` (or `--data auto`), the game's Data folder, to turn names and form IDs into readable names: the
   plugins' headers and records and their string tables (loose `.strings` files, or the plugin's own `.ba2`
   archives). `positions --placed` uses `--data` the same way, to read where the plugins placed each reference, `ships` to read the template of a ship that a plugin placed, and
-  `ship` and `ship-files` to read the names, and `ship` also the ship part and weapon records. The
+  `ship` and `ship-files` to read the names. For its statistics, `ship` also reads the records of ship parts,
+  weapons, enchantments and magic effects, two form lists, and the game settings, which it looks for in every plugin of the save. The
   automatic search looks at the `STARFIELD_DATA` environment variable, Steam's `libraryfolders.vdf` and
   the Game Pass folders, only to find a folder that holds `Starfield.esm`.
 - with `--data`, `Documents\My Games\Starfield\Data`, when that folder exists and a plugin names a master that

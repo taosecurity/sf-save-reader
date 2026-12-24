@@ -1410,8 +1410,7 @@ object ShipJson(ShipView v, GameData? game)
             mobility = s.Mobility is { } m ? new { value = m.Value, lowBelow = m.LowBelow, low = m.Low } : null,
             landing = s.Landing is { } l ? new { rating = Math.Round(l.Rating, 4), needed = Math.Round(l.Needed, 4), enough = l.Enough } : null,
             // Why the numbers above that are null aren't shown.
-            missing = new[] { (Key: "jumpRange", Why: s.Unknown), (Key: "mobility", Why: s.Unknown ?? s.MobilityUnknown), (Key: "landing", Why: s.Unknown) }
-                .Where(x => x.Why != null).ToDictionary(x => x.Key, x => x.Why),
+            missing = s.Missing,
             equipmentModules = s.Modules.Select(x => new
             {
                 part = x.Part.Id, module = Item(x.Part.Form), doesMore = x.DoesMore,
@@ -1428,7 +1427,7 @@ static bool IsSpeedRating(StatKind k) => k.Key is "topSpeed" or "reverseSpeed" o
 
 static string JumpText(ShipStats s) => s.Jump switch
 {
-    null => $"not shown: {s.Unknown}",
+    null => $"not shown: {s.Missing["jumpRange"]}",
     { GravDrives: 0 } => "none: the ship has no grav drive",
     { GravDrives: > 1 } j => $"0 light years in the ship builder, because the ship has {j.GravDrives:N0} grav drives",
     { TooHeavy: true } j => $"{j.InShipBuilder} light years in the ship builder: too heavy to grav jump without skills" +
@@ -1437,11 +1436,11 @@ static string JumpText(ShipStats s) => s.Jump switch
     { } j => $"{j.LightYears} light years",
 };
 
-static string MobilityText(ShipStats s) => s.Mobility is not { } m ? $"not shown: {s.Unknown ?? s.MobilityUnknown}"
+static string MobilityText(ShipStats s) => s.Mobility is not { } m ? $"not shown: {s.Missing["mobility"]}"
     : $"{m.Value} of 100{(m.LowBelow is int low ? $"{(m.Low ? ", low" : "")} (below {low} is low for class {s.Class})" : "")}";
 
-static string LandingText(ShipStats s) => s.Landing is not { } l ? $"not shown: {s.Unknown}; the rating is {StatNumber(s.All().First(x => x.Kind.Key == "landerThrust").Value)}"
-    : $"{(l.Enough ? "enough" : "not enough")}: rating {StatNumber(l.Rating)}, {StatNumber(l.Needed)} needed";
+static string LandingText(ShipStats s) => s.Landing is not { } l ? $"not shown: {s.Missing["landing"]}; the rating is {StatNumber(s.All().First(x => x.Kind.Key == "landerThrust").Value)}"
+    : $"{(l.Enough ? "enough" : "not enough")}: rating {StatNumber(l.Rating)}, {(!l.Enough && StatNumber(l.Needed) == StatNumber(l.Rating) ? "just over " : "")}{StatNumber(l.Needed)} needed";
 
 /// <summary>What a module does to the statistics, such as "mass -20%, reactor power +1".</summary>
 static string EffectsText(EquipmentModule m) => string.Join(", ", m.Effects.Select(e =>
@@ -1514,7 +1513,7 @@ void PrintShip(ShipView v, GameData? game)
             }
             // The game's own screens show these numbers together, so the ones a line names have no line of their own.
             foreach (var x in heading)
-                if (x.Kind.Key == "cargo") Line("cargo", $"{Number("totalCargo")}, {Number("shieldedCargo")} of it shielded");
+                if (x.Kind.Key == "cargo") Line("cargo", $"{Number("totalCargo")}, {s.Total(ShipStats.ShieldedCargo):N0} of it shielded");
                 else if (x.Kind.Key == "crew") Line("crew", $"{Number("crew")}, the lower of crew stations {Number("crewStations")} and crew rating {Number("crewRating")}");
                 else if (x.Kind.Key is not ("shieldedCargo" or "totalCargo" or "crewStations" or "crewRating" or "landerThrust")) Line(x.Kind.Label, StatNumber(x.Value));
         }
@@ -1523,8 +1522,8 @@ void PrintShip(ShipView v, GameData? game)
             string Module(EquipmentModule m) => game?.Get(m.Part.Form)?.Name is { Length: > 0 } n ? n : $"{m.Part.Form.Plugin}:{m.Part.Form.LocalId:X}";
             Console.WriteLine("  Equipment modules");
             foreach (var m in s.Modules.Where(m => m.Effects.Count > 0)) Line(Module(m), EffectsText(m));
-            if (s.Modules.Where(m => m.Effects.Count == 0).Select(Module).ToList() is { Count: > 0 } others)
-                Console.WriteLine($"    not in these numbers, because they work in another way: {string.Join(", ", others)}");
+            foreach (var others in s.Modules.Where(m => m.Effects.Count == 0).GroupBy(m => m.DoesMore ? "they work in another way" : "their records name no effect", Module))
+                Console.WriteLine($"    not in these numbers, because {others.Key}: {string.Join(", ", others)}");
         }
         foreach (var w in StatWarnings(s)) Console.WriteLine($"  {char.ToUpperInvariant(w[0])}{w[1..]}.");
     }

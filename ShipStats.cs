@@ -65,7 +65,8 @@ public sealed class ShipStats
     const uint LinkedWeapon = 0x179DD, LinkedPower = 0x179DE;
     const uint EngineForce = 0xACDC, EnginePower = 0xACDD, ManeuveringThrust = 0xACDE;
     const uint Hull = 0x2D4, Mass = 0xACDB, ReactorPower = 0x1018, GravJumpThrust = 0x2BFAFD, LanderRating = 0x30B58A;
-    const uint Cargo = 0x2DC, ShieldedCargo = 0x2B344, CrewStations = 0x2CC9EA, CrewRating = 0x19080;
+    public const uint ShieldedCargo = 0x2B344;
+    const uint Cargo = 0x2DC, CrewStations = 0x2CC9EA, CrewRating = 0x19080;
     /// <summary>The game's lists of the values that are added up and of those where the lowest part's counts.</summary>
     static readonly FormKey SummedList = new(Game, 0xB7EE), LowestList = new(Game, 0x2900AB);
     /// <summary>The game update that brought equipment modules: the keyword of a part's link to its enchantment, and the
@@ -77,9 +78,6 @@ public sealed class ShipStats
         [Hull] = Hull, [Mass] = Mass, [ReactorPower] = ReactorPower, [EnginePower] = EnginePower, [0x1ECCD] = 0x1ECCD, [0x8223] = 0x8223,
         [0x278988] = 0x278988, [0x5BFA8] = 0x24A05F,
     };
-    /// <summary>The values that a module can change in the jump range or the mobility. The ship builder takes the engines'
-    /// power and maneuvering thrust and the landing gear's rating as the parts have them.</summary>
-    static readonly uint[] FormulaValues = [Mass, GravJumpThrust];
     /// <summary>An engine with one of these (its own pitch, roll and yaw acceleration) turns by them, not by its thrust.</summary>
     static readonly uint[] OwnTurnRates = [0x34AFE7, 0x34AFED, 0x398E13, 0x34AFE4, 0x34AFEB, 0x398E12];
     /// <summary>The keyword of a weapon that fires missiles or torpedoes: SpaceshipMissileWeapon of Starfield.esm.</summary>
@@ -138,14 +136,13 @@ public sealed class ShipStats
     public bool HasReactor { get; }
     /// <summary>The ship's equipment modules, in the order of its parts.</summary>
     public IReadOnlyList<EquipmentModule> Modules { get; }
-    /// <summary>Why the jump range, the mobility and the landing check aren't known (they are null then), or null.</summary>
-    public string? Unknown { get; }
-    /// <summary>Why the mobility isn't known although the others are, or null.</summary>
-    public string? MobilityUnknown { get; }
+    /// <summary>Why the jump range, the mobility or the landing check isn't known (it is null then), by its name in the JSON output.</summary>
+    public IReadOnlyDictionary<string, string> Missing => missing;
+    readonly Dictionary<string, string> missing = [];
     public JumpRange? Jump { get; }
     public Mobility? Mobility { get; }
     public Landing? Landing { get; }
-    /// <summary>The settings of the ship builder that a plugin changes.</summary>
+    /// <summary>The settings of the ship builder that a plugin other than the game's own sets.</summary>
     public IReadOnlyList<(string Name, GameSetting Setting)> ChangedSettings { get; }
     /// <summary>How many parts are engines.</summary>
     public int Engines { get; }
@@ -210,32 +207,28 @@ public sealed class ShipStats
 
         var builder = new ShipBuilder(game.LoadSettings(ShipBuilder.SettingNames));
         ChangedSettings = builder.Changed;
-        Unknown = NotFound.Count > 0 ? "a part wasn't found" : CurveValues > 0 ? "a part's number names a curve table"
-            : NotUnderstood.Any(x => x.Effect.Statistic is not { } k || FormulaValues.Contains(k.ActorValue)) ? "an equipment module has an effect that isn't counted" : null;
-        if (Unknown != null) return;
+        // Each number has its own reason. The ship builder takes the engines' power and maneuvering thrust and all of the
+        // landing check as the parts have them, so what a module does to those doesn't matter.
+        string? incomplete = NotFound.Count > 0 ? "a part wasn't found" : CurveValues > 0 ? "a part's number names a curve table" : null;
+        string? NotCounted(params uint[] values) => NotUnderstood.Any(x => x.Effect.Statistic is not { } k || values.Contains(k.ActorValue))
+            ? "an equipment module has an effect that isn't counted" : null;
+        bool Known(string number, string? why) => why == null || !missing.TryAdd(number, why);
         float partsMass = GameSum(Mass);
         var (added, share) = ModuleChange(Mass);
         float mass = (share + 1) * (partsMass + added);
-        Jump = builder.Jump(parts.Count(p => p.Record.Values.ContainsKey(new(Game, GravJumpThrust))), GameSum(GravJumpThrust), partsMass, mass);
-        Landing = builder.Lands(GameSum(LanderRating), partsMass);
-        if (parts.Any(TurnsByItself)) MobilityUnknown = "an engine has turning rates of its own, which this reader doesn't work out";
-        else Mobility = builder.TurnRate(TurningForce(), mass, HasReactor ? Class : null);
+        if (Known("jumpRange", incomplete ?? NotCounted(Mass, GravJumpThrust)))
+            Jump = builder.Jump(parts.Count(p => p.Record.Values.ContainsKey(new(Game, GravJumpThrust))), GameSum(GravJumpThrust), partsMass, mass);
+        if (Known("mobility", incomplete ?? NotCounted(Mass) ?? (parts.Any(TurnsByItself) ? "an engine has turning rates of its own, which this reader doesn't work out" : null)))
+            Mobility = builder.TurnRate(TurningForce(), mass, HasReactor ? Class : null);
+        if (Known("landing", incomplete)) Landing = builder.Lands(GameSum(LanderRating), partsMass);
     }
 
-    /// <summary>Each engine's maneuvering thrust times its power, the way the ship builder adds them up: an average over the
-    /// power, times the power in whole numbers. It takes the parts' own numbers, without what modules do to engine power.</summary>
+    /// <summary>Each engine's maneuvering thrust times its power, added up.</summary>
     float TurningForce()
     {
         float force = 0;
-        int power = 0;
-        foreach (var (_, r) in parts)
-        {
-            float own = Number(r, EnginePower), thrust = Number(r, ManeuveringThrust);
-            if (own <= 0) continue;
-            power += (int)own;
-            if (thrust > 0) force += thrust * own;
-        }
-        return power == 0 ? 0 : 1f / power * force * power;
+        foreach (var (_, r) in parts) force += Number(r, ManeuveringThrust) * Number(r, EnginePower);
+        return force;
     }
 
     /// <summary>The effects of modules that may change a statistic but aren't in it.</summary>
@@ -300,6 +293,16 @@ public sealed class ShipStats
         return sum;
     }
 
+    /// <summary>Whether the lowest part's number counts, and not the sum. The game's own lists say so, and a mod can change them;
+    /// for a value in neither, <paramref name="otherwise"/> decides.</summary>
+    bool LowestCounts(uint value, bool otherwise = false) => lowest.Contains(new(Game, value)) || otherwise && !summed.Contains(new(Game, value));
+
+    /// <summary>The numbers of the parts that have one; 0 when none has.</summary>
+    List<float> NumbersOf(uint value) => parts.Where(p => p.Record.Values.ContainsKey(new(Game, value))).Select(p => Number(p.Record, value)).DefaultIfEmpty(0).ToList();
+
+    /// <summary>The ship builder's own total of a value, which it cuts to a whole number.</summary>
+    public int Total(uint value) => (int)(LowestCounts(value) ? NumbersOf(value).Min() : GameSum(value));
+
     /// <summary>What the equipment modules do to a value: what they add, and then their percentages of the result, added up.</summary>
     (float Added, float Share) ModuleChange(uint value)
     {
@@ -327,30 +330,28 @@ public sealed class ShipStats
     /// <summary>The ship's number for an actor value of Starfield.esm; 0 when no part sets it.</summary>
     public StatValue Get(StatKind kind)
     {
-        var key = new FormKey(Game, kind.ActorValue);
-        // The game's own lists say which values are added up and of which the lowest counts, so a mod can change that.
-        var rule = kind.Rule is StatRule.Sum or StatRule.Lowest ? lowest.Contains(key) ? StatRule.Lowest : summed.Contains(key) ? StatRule.Sum : kind.Rule : kind.Rule;
         double value, highest;
-        switch (rule)
+        switch (kind.Rule)
         {
-            case StatRule.Lowest:
-                var set = parts.Where(p => p.Record.Values.ContainsKey(key)).Select(p => (double)p.Record.Values[key]).DefaultIfEmpty(0).ToList();
-                (value, highest) = (WithModules(kind.ActorValue, set.Min()), WithModules(kind.ActorValue, set.Max()));
-                break;
             case StatRule.Crew:
-                value = highest = Math.Min((int)GameSum(CrewStations), (int)GameSum(CrewRating));
+                value = highest = Math.Min(Total(CrewStations), Total(CrewRating));
                 break;
             case StatRule.TotalCargo:
-                value = highest = (int)GameSum(Cargo) + (int)GameSum(ShieldedCargo);
+                value = highest = Total(Cargo) + Total(ShieldedCargo);
                 break;
             case StatRule.Hull:
                 // The ship builder cuts at each step.
                 var (added, share) = ModuleChange(Hull);
-                int whole = (int)GameSum(Hull) + (parts.Count > 0 ? 1 : 0) + (int)added;
+                int whole = Total(Hull) + (parts.Count > 0 ? 1 : 0) + (int)added;
                 value = highest = (int)(whole * share) + whole;
                 break;
             default:
-                value = highest = WithModules(kind.ActorValue, Sum(kind.ActorValue));
+                if (LowestCounts(kind.ActorValue, kind.Rule == StatRule.Lowest))
+                {
+                    var numbers = NumbersOf(kind.ActorValue);
+                    (value, highest) = (WithModules(kind.ActorValue, numbers.Min()), WithModules(kind.ActorValue, numbers.Max()));
+                }
+                else value = highest = WithModules(kind.ActorValue, Sum(kind.ActorValue));
                 break;
         }
         return new(kind, value, highest);

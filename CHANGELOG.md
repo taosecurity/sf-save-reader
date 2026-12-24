@@ -42,10 +42,12 @@ The statistics of a made-up ship, shortened:
 - On a ship with different engines, the text showed most engine ratings as a range. The lowest counts, so it alone is shown. The JSON output still has both.
 - The top speed left out a part that isn't an engine but has a speed of its own. In the game the lowest counts, whatever part it is on.
 - A Panoptes Atlas engine wasn't counted among the engines.
+- A damaged mod with an infinite number, or one that is no number at all (NaN), in a part or weapon stopped `ship --json` with an error. Now a warning names the mod, and what couldn't be read is left out.
 
 ### Changes
 
 - The cargo line has the shielded cargo in it, as in the game. In the JSON output `cargo` still leaves it out.
+- `ship --data` now looks for the ship builder's settings in every plugin of the save. So a damaged plugin that has nothing to do with ships can bring a warning and exit code 1.
 - The crew stations and crew rating are on the crew line, and the lander thrust is the rating on the landing gear line.
 - The note of `ship-files` about a ship without a part list now says how to give it one: change something in the ship builder, such as one part's color, and save the game.
 

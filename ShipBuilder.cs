@@ -41,10 +41,9 @@ public sealed class ShipBuilder(IReadOnlyDictionary<string, GameSetting> found)
 
     float Setting(string name) => found.TryGetValue(name, out var s) ? s.Value : BuiltIn[name];
 
-    /// <summary>The settings that a plugin gives another value than the game's own.</summary>
+    /// <summary>The settings that another plugin than the game's own sets, also when it repeats the game's value.</summary>
     public IReadOnlyList<(string Name, GameSetting Setting)> Changed =>
-        BuiltIn.Where(b => found.TryGetValue(b.Key, out var s) && s.Value != (s.GameValue ?? b.Value)
-            && !s.Plugin.Equals("Starfield.esm", StringComparison.OrdinalIgnoreCase)).Select(b => (b.Key, found[b.Key])).ToList();
+        found.Where(f => !f.Value.Plugin.Equals("Starfield.esm", StringComparison.OrdinalIgnoreCase)).Select(f => (f.Key, f.Value)).ToList();
 
     /// <param name="partsMass">The parts' masses added up.</param>
     /// <param name="mass">The same with what equipment modules do to it.</param>

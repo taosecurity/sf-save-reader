@@ -36,8 +36,7 @@ public sealed record MagicEffect(uint Kind, FormKey? Value, FormKey? Group, bool
 /// <summary>A game setting (GMST) as the plugins leave it.</summary>
 /// <param name="Plugin">The plugin the value comes from.</param>
 /// <param name="MayAlsoWin">Other plugins whose value may win instead (<see cref="PluginRecord.PlacedMayAlsoWin"/>).</param>
-/// <param name="GameValue">The value in Starfield.esm; null when it doesn't hold the setting.</param>
-public sealed record GameSetting(float Value, string Plugin, IReadOnlyList<string> MayAlsoWin, float? GameValue);
+public sealed record GameSetting(float Value, string Plugin, IReadOnlyList<string> MayAlsoWin);
 
 /// <summary>The fields of a record that a ship's statistics need: a ship part (GBFM), a weapon (WEAP), and what they and
 /// the ship builder's rules point to (ENCH, MGEF, FLST).</summary>
@@ -94,8 +93,9 @@ public sealed partial class GameData
                 scanned++;
                 ScanGroups(p, info, ShipTypes, want.Contains, (sig, key, flags, plain) =>
                 {
+                    var fields = FieldsOf(p, info, sig, plain);      // first, because a damaged record stops here
                     if (!copies.TryGetValue(key, out var list)) copies[key] = list = [];
-                    list.Add((p, (flags & 0x4000) != 0, FieldsOf(p, info, sig, plain)));
+                    list.Add((p, (flags & 0x4000) != 0, fields));
                 });
             }
             catch (Exception e) when (IsDamage(e)) { Warn($"{p}: can't read its ship parts and weapons ({e.Message})"); }
@@ -147,13 +147,14 @@ public sealed partial class GameData
                 ScanGroups(p, info, SettingTypes, _ => true, (_, _, _, plain) =>
                 {
                     string name = "";
-                    float? value = null;
+                    int? number = null;
                     foreach (var (type, at, len) in Subrecords(plain))
                         if (type == "EDID") name = ZString(plain, at, len);
-                        else if (type == "DATA" && len >= 4) value = BitConverter.ToSingle(plain, at);
-                    if (value is not float v || !names.Contains(name)) return;
+                        else if (type == "DATA" && len >= 4) number = at;
+                    if (number is not int n || !names.Contains(name)) return;
+                    float value = Finite(plain, n);
                     if (!copies.TryGetValue(name, out var list)) copies[name] = list = [];
-                    list.Add((p, v));
+                    list.Add((p, value));
                 });
             }
             catch (Exception e) when (IsDamage(e)) { Warn($"{p}: can't read its game settings ({e.Message})"); }
@@ -162,9 +163,13 @@ public sealed partial class GameData
         return copies.ToDictionary(c => c.Key, c =>
         {
             var ((plugin, value), rivals) = overrides.Pick(c.Value, x => x.Plugin);
-            return new GameSetting(value, plugin, rivals, c.Value.Where(x => x.Plugin.Equals(game, StringComparison.OrdinalIgnoreCase)).Select(x => (float?)x.Value).LastOrDefault());
+            return new GameSetting(value, plugin, rivals);
         }, StringComparer.OrdinalIgnoreCase);
     }
+
+    /// <summary>A number of a record. One that is infinite or no number at all is damage, and would spoil every sum it is in.</summary>
+    static float Finite(byte[] d, int at) => BitConverter.ToSingle(d, at) is var v && float.IsFinite(v) ? v
+        : throw new InvalidDataException("one of them holds a number that is infinite or not a number");
 
     /// <summary>The fields one copy of a record holds; null for one it leaves out.</summary>
     sealed record ShipFields(string Signature, Dictionary<FormKey, float>? Values, Dictionary<FormKey, FormKey>? Links, HashSet<FormKey>? Keywords,
@@ -240,7 +245,7 @@ public sealed partial class GameData
         string component = "";
         FormKey? keyword = null;
         FormKey? Key(int at) => Owner(plugin, info, BitConverter.ToUInt32(d, at)) is { } o ? new FormKey(o.Plugin, o.Local) : null;
-        float F(int at) => BitConverter.ToSingle(d, at);
+        float F(int at) => Finite(d, at);
         foreach (var (type, at, len) in Subrecords(d))
         {
             if (type == "BFCB") component = ZString(d, at, len);
