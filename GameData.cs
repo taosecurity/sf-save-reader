@@ -69,7 +69,8 @@ public sealed partial class GameData(string dataDir, string language = "en", str
             or IndexOutOfRangeException;
 
     /// <summary>The save's plugins in load order: each name and the kind the save files it under (full, light or
-    /// medium), as in the save's plugin list. Needed by <see cref="ResolveOverrides"/> only; null = unknown.</summary>
+    /// medium), as in the save's plugin list. Needed by <see cref="ResolveOverrides"/> and <see cref="LoadShipRecords"/>
+    /// (without it a mod's overrides are left out); null = unknown.</summary>
     public IReadOnlyList<(string Name, string Kind)>? LoadOrder { get; set; }
 
     /// <summary>Whether the folder holds a file with this name, in any spelling (for checks before a GameData exists,

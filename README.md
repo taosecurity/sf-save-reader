@@ -188,13 +188,13 @@ With `--data`, each line also names the object. With `--data --placed`, each lin
 
 Limits of `positions`: `--placed` reads overrides only from plugins that are in the Data folder and list the reference's plugin as a master, and uses the save's plugin list order to choose between overriding plugins (a plugin that lists another as a master wins over it; the save doesn't say how its full, light and medium plugins interleave, so between two unrelated overriders of different kinds the choice is a guess, and the line then says "a guess: ... may win instead", with those plugins in `placedMayAlsoWin` in the JSON).
 
-Also for `positions`: an override's deleted and initially disabled flags aren't looked at; the saved and the placed position may be in different cells; the first reference is called "cell" although it can be a worldspace; `positions` doesn't show the form flags and the scale that can follow the position block ([FORMAT.md](FORMAT.md) describes them), and what follows those isn't identified; and the second reference, which `positions` doesn't show, is identified only in part: for an object created during play whose change flags leave out 0x8000 it is the base object (what the object is a copy of), and otherwise it is most often the same as the first, or another cell or worldspace. In our tests it was never the base object of a reference a plugin placed ([FORMAT.md](FORMAT.md), "The base object of a created reference").
+Also for `positions`: an override's deleted and initially disabled flags aren't looked at; the saved and the placed position may be in different cells; the first reference is called "cell" although it can be a worldspace; `positions` doesn't show the form flags and the scale that can follow the position block ([FORMAT.md](FORMAT.md) describes them), and what follows those isn't identified; and the second reference, which `positions` doesn't show, is identified only in part: for an object created during play whose change flags leave out 0x8000 it is the base object (what the object is a copy of), and otherwise it is most often the same as the first, another cell or worldspace, or the record's own form. In our tests it was never the base object of a reference a plugin placed ([FORMAT.md](FORMAT.md), "The base object of a created reference").
 
 ### `ships`: the player's ships
 
 `ships` lists the ships the player owns, marks the home ship and the one before it, and shows the template each was made from. For a ship that has a part list in the save, it also shows the ship's name and number of parts. Ships with a part list that the player doesn't own follow, with their form ID, name and number of parts. `--data` adds the template names.
 
-This run and the two after it use a made-up save and made-up plugins. Every name and number in them is invented.
+This run and the three after it use a made-up save and made-up plugins. Every name and number in them is invented.
 
 ```
 > sf-save-reader ships MadeUp.sfs
@@ -260,7 +260,7 @@ Note: the engines are of different kinds. The top speed is the slowest engine's;
 - **Positions.** They are in the ship's own space: +y is the bow, +x is starboard, and +z is up.
 - **Paint.** `default` means the part keeps its own colors. Otherwise there are three colors, and `-` marks one that stays the default.
 - **Objects.** `placed` marks an item placed in the ship's decorating mode. `other` can be the player's or the game's, and the save doesn't say which.
-- **Statistics.** They need `--data` and come from the records of the parts and weapons, with the plugins of DLC and mods included. If a part's plugin is missing, a warning names it, and the numbers are incomplete. If another plugin of the save isn't in the Data folder, a note names it: any change it makes to parts and weapons isn't in the numbers (below). A note says which plugin's override of a record is used.
+- **Statistics.** They need `--data` and come from the records of the parts and weapons, with the plugins of DLC and mods included. If a part's plugin is missing, a warning names it, and the numbers are incomplete. If other plugins of the save aren't in the Data folder, a note gives their number and names up to five: any change they make to parts and weapons isn't in the numbers (below). A note says which plugin's override of a record is used.
 - **Missiles and torpedoes.** A weapon group that fires them shows no damage, and a note says so. Their damage is in the record of their explosion, which sf-save-reader doesn't read.
 - **A ship with no part list.** `ship` still shows its template and the objects inside that the save names.
 
@@ -562,7 +562,7 @@ It works the other way round too: with `Documents\My Games\Starfield\Data` as th
 - **Steam:** saves are in `Documents\My Games\Starfield\Saves`; the Data folder is `C:\Program Files (x86)\Steam\steamapps\common\Starfield\Data` (or the Steam library you installed to).
 - **Game Pass / Xbox app:** the game is in `X:\XboxGames\Starfield\Content`. The saves are kept inside the Xbox app's own container files (in the game's folder under `%LOCALAPPDATA%\Packages`), not as `.sfs` files. Export them to `.sfs` first, for example with HarukaMa's [starfield-xgp-import](https://github.com/HarukaMa/starfield-xgp-import), then run sf-save-reader on the exported file.
 - **Vortex:** Vortex deploys mods into the game's real Data folder, so `--data` with the game's Data folder sees your mods.
-- **Mod Organizer 2:** MO2 keeps mods in its own `mods` folder and shows them in Data only to programs it starts. Add `sf-save-reader.exe` as an executable in MO2 (with arguments such as `quests "<save>" --data "<game>\Data"`) and run it from MO2, so the mods' plugins are seen. Run outside MO2, only the plugins really in Data (the base game and Creations) get names, and `ship` warns that its statistics leave out what the other mods change.
+- **Mod Organizer 2:** MO2 keeps mods in its own `mods` folder and shows them in Data only to programs it starts. Add `sf-save-reader.exe` as an executable in MO2 (with arguments such as `quests "<save>" --data "<game>\Data"`) and run it from MO2, so the mods' plugins are seen. Run outside MO2, only the plugins really in Data (the base game and Creations) get names, and a note of `ship` says that its statistics leave out what the other mods change.
 
 ## Privacy: `--redact`
 
@@ -593,7 +593,7 @@ Exit codes: 0 = done; 1 = done with warnings (or some quest or position records 
 
 `dump --json`, `records --json`, `quests --json`, `positions --json`, `size --json`, `ships --json`, `ship --json` and `outposts --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.8.0), `tool` (name and version), `file` and the data (`save` and `body`, `records`, `quests`, `positions`, `size`, `ships` with `otherShipsWithPartList`, `otherShips`, `scriptedParts` and `notes`, `ship` with `notes`, or `outposts` with `otherOutpostLocations` and `notes`). `size` holds the script data under `scriptData` and the key kinds under `proceduralInstances.keyKinds`. A new field may be added without a new schema version; a field that is renamed or removed raises it.
 
-Each ship in `ships --json` has `name`, `hasPartList` and `partCount`. `otherShips` lists the ships with a part list that the player doesn't own, with `form`, `formId`, `name` and `partCount`; `otherShipsWithPartList` is their number. The `ship` object of `ship --json` has `name`, `form`, `formId`, `plugin`, `localId`, `owned`, `homeShip`, `template`, `hasPartList`, `parts`, `weaponGroups`, `interiorCell`, `objects`, `unnamedObjects`, `removedObjects` and `statistics` (`null` without `--data` or without a part list). In `weaponGroups`, `damage`, `shieldDamage` and `emDamage` are `null` for missiles and torpedoes. The angles of `ship --json` are in radians, as in a ship file. The angles of `positions --json` are in degrees.
+Each ship in `ships --json` has `name`, `hasPartList` and `partCount`. `otherShips` lists the ships with a part list that the player doesn't own, with `form`, `formId`, `name` and `partCount`; `otherShipsWithPartList` is their number. If the owned ships can't be read, `ships` is `null` and `otherShips` holds every ship with a part list, the player's own too. The `ship` object of `ship --json` has `name`, `form`, `formId`, `plugin`, `localId`, `owned`, `homeShip`, `template`, `hasPartList`, `parts`, `weaponGroups`, `interiorCell`, `objects`, `unnamedObjects`, `removedObjects` and `statistics` (`null` without `--data` or without a part list). In `weaponGroups`, `damage`, `shieldDamage` and `emDamage` are `null` for missiles and torpedoes. The angles of `ship --json` are in radians, as in a ship file. The angles of `positions --json` are in degrees.
 
 ## Using it as a library
 
@@ -610,7 +610,7 @@ foreach (var r in body.Records.Where(r => r.FormType == 8))
 var game = new GameData(@"C:\...\Starfield\Data") { Log = Console.Error.WriteLine };
 ```
 
-For ships, `CustomShips.Read` gives the part lists and interior cells, `ShipObject.In` the objects in a cell, `ShipStats` the statistics, and `ShipFile.Text` a ship file.
+For ships, `CustomShips.Read` gives the part lists and interior cells, `ShipObject.In` the objects in a cell, `ShipStats` the statistics, and `ShipFile.Text` a ship file. Set `GameData.LoadOrder` to the save's plugins before `ShipStats`, or the statistics leave out what mods change.
 
 ## Limits
 
@@ -626,7 +626,7 @@ For ships, `CustomShips.Read` gives the part lists and interior cells, `ShipObje
 - A save whose header claims more than 8 times the file's own size in save data is refused as damaged (real saves unpack to under 3.5 times).
 - It doesn't run the game's scripts, so "running" may still be "starting" for a quest that just began (FORMAT.md, "Quest state").
 - `dump --json` on a damaged version-153 save prints the header and plugin list with `body` null and a warning in `save.Warnings`, and ends with exit code 1.
-- With `--data`, `records`, `quests`, `positions`, `ships`, `ship`, `ship-files`, `outposts` and `compare` with `--quests` or `--plugin` print one warning line (exit code 1) naming the plugins of the save that aren't in the Data folder, and show no names for their records. `ship` also names the other plugins of the save that aren't there, in a note that leaves the exit code alone, because their changes to parts and weapons aren't in the statistics. `positions --placed` says "placed: not found" for each such record.
+- With `--data`, `records`, `quests`, `positions`, `ships`, `ship`, `ship-files`, `outposts` and `compare` with `--quests` or `--plugin` print one warning line (exit code 1) naming the plugins of the save that aren't in the Data folder, and show no names for their records. `ship` also counts the other plugins of the save that aren't there, and names up to five, in a note that leaves the exit code alone, because their changes to parts and weapons aren't in the statistics. `positions --placed` says "placed: not found" for each such record.
 - Names from a save or a plugin (the player name, plugin and master names, record names) are printed on one line: a control character, line break, bidi mark or zero-width character in a name appears as an escape such as `\n` or `\u202e`, so a crafted name can't fake a line or change your terminal. The JSON output keeps them as JSON escapes.
 - With `--data`, a plugin file that is cut off isn't always noticed. A file cut off exactly between two top-level groups, or right after its header, looks whole and gets no warning. Neither does a cut behind the last form the save needs, because reading stops there (`positions --placed` reads the plugins that override a reference to the end, so it sees such a cut in those). A file of full length whose missing part is only zeros can also get no warning.
 - With `--data`, a plugin that lists itself or a loop of plugins as masters gets no warning: sf-save-reader reads each master's header once for its kind and never follows masters, so nothing loops.

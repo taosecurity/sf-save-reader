@@ -149,12 +149,13 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
         var json = JsonDocument.Parse(Run("ship", Save(), "--ship", "FF000812", "--data", dir, "--json").Out).RootElement;
         Assert.EndsWith("): MadeUpLight1.esm", json.GetProperty("notes").EnumerateArray().Last().GetString());
         Assert.Contains("    hull                       100\n", text);
-        // A plugin that is named as a part's or an object's own isn't named again, and without statistics nothing is left out of them.
+        Assert.Contains("Note: 1 plugin(s) of the save aren't in the Data folder, so", Run("ship", Save(), "--ship", "FF000812", "--data", dir, "--redact").Out);
+        // A plugin that only supplies an object inside can change parts too. Without statistics nothing is left out of them.
         File.Delete(Path.Combine(dir, "Made-Up-Full.esm"));
         (_, text, err) = Run("ship", Save(), "--ship", "FF000812", "--data", dir);
         Assert.Contains("1 record(s) belong to 1 plugin(s)", err);
-        Assert.Equal(2, err.Split("Made-Up-Full.esm").Length);
-        Assert.EndsWith("): MadeUpLight1.esm\n", text);
+        Assert.Contains("Note: 2 plugin(s) of the save aren't in", text);
+        Assert.EndsWith("): Made-Up-Full.esm, MadeUpLight1.esm\n", text);
         Assert.Equal((0, ""), (Run("ship", Save(), "--ship", "00000901", "--data", dir) is var none ? none.Code : -1, none.Err));
     }
 
@@ -194,6 +195,9 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(1, code);
         Assert.Contains("Statistics", text);
         Assert.Contains("the statistics are incomplete: 1 part(s) weren't found (1 from MadeUpLight0.esm)", err);
+        Assert.DoesNotContain("of the save aren't in", text);                   // it is named already
+        var notes = JsonDocument.Parse(Run("ship", Save(), "--ship", "FF000814", "--data", dir, "--json").Out).RootElement.GetProperty("notes");
+        Assert.StartsWith("the statistics are incomplete", notes[0].GetString());
     }
 
     [Fact]
@@ -220,6 +224,8 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
         var bare = Run("ship", Save(), "Twin");
         Assert.Equal(2, bare.Code);
         Assert.Contains("fix: write --ship before the ship's name or form ID", bare.Err);
+        foreach (string[] args in new string[][] { ["ship", "--ship", "Paper", "Kite"], ["ship-files", dir, "--ship", "Paper", "Kite"], ["ship-files", dir, "Paper Kite"] })
+            Assert.Contains("put a path or name with spaces in quotes", Run(args[0], Save(), args[1..]).Err);
         Assert.Contains("fix: the save file and the folder come right after the command", Run("ship-files", Save(), "--data").Err);
     }
 
@@ -486,6 +492,11 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
         Plugins();
         Assert.Contains("  Solo.ship.json  1 part, 2 objects inside", Run("ship-files", save, Path.Combine(dir, "solo")).Out);
         Assert.Contains("    1 part, in a part list of its own in the save\n", Run("ships", save).Out);
+        Assert.DoesNotContain("names no interior cell", Run("ship-files", save, Path.Combine(dir, "solo 2")).Out);
+        var cells = save.ShipCells;
+        save.ShipCells = Cells(1, (2, 0x812, 2, Cell, true));
+        Assert.Contains("Note: the save names no interior cell for 1 of these ships", Run("ship-files", save, Path.Combine(dir, "solo 3")).Out);
+        save.ShipCells = cells;
         string text = Run("ship", save, "--ship", "Solo", "--data", dir).Out;
         Assert.Contains("     1 on the ship (part 0), power 3 each, 3 in all\n", text);
         Assert.Contains("  1 more has a position, but its record doesn't say what it is\n", text);

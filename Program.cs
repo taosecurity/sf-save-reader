@@ -606,7 +606,7 @@ int Run()
                 game.LoadOrder = g.Plugins.Select(pl => (pl.Name, pl.Kind)).ToList();
                 if (ship != null) stats = new ShipStats(ship, game);
                 game.LoadMany(forms.DistinctBy(f => f.FormId).Concat((stats?.Weapons ?? []).Where(w => w.Weapon != null).Select(w => FormOf(w.Weapon!.Value))));
-                if (stats != null) { notes.AddRange(StatWarnings(stats)); unseen = UnseenChanges(g, forms, game); }
+                if (stats != null) { notes.AddRange(StatWarnings(stats)); unseen = UnseenChanges(g, stats.NotFound.Select(p => p.Form.Plugin), game, redact ? "the Data folder" : game.DataDir); }
             }
             Log($"ship: {ship?.Parts.Count.ToString() ?? "no"} parts, {named.Count} objects that name what they are, {unnamed} that don't, {removed} removed, " +
                 $"statistics {(stats == null ? "not worked out" : "worked out")}");
@@ -615,7 +615,7 @@ int Run()
             var view = new ShipView(form, ship, mine, owned != null, template is { IsCreated: false, IsNull: false } t ? new FormKey(t.Plugin, t.LocalId)
                 : placed is { BasePlugin.Length: > 0 } ? new FormKey(placed.BasePlugin, placed.BaseLocalId) : null, cell, noCells != null, named, unnamed, removed, stats);
             if (args.Contains("--json"))
-                rawOut.WriteLine(JsonSerializer.Serialize(new { schemaVersion = SchemaVersion, tool, file = FileName(args[1]), ship = ShipJson(view, game), notes = (string[])[.. noCells == null ? [] : new[] { noCells }, .. StatNotes(stats), .. unseen] },
+                rawOut.WriteLine(JsonSerializer.Serialize(new { schemaVersion = SchemaVersion, tool, file = FileName(args[1]), ship = ShipJson(view, game), notes = (string[])[.. noCells == null ? [] : new[] { noCells }, .. stats == null ? [] : StatWarnings(stats), .. StatNotes(stats), .. unseen] },
                                                            new JsonSerializerOptions { WriteIndented = true }));
             else
             {
@@ -707,6 +707,8 @@ int Run()
             foreach (var w in warnings) Console.Error.WriteLine($"warning: {w}");
             int unnamed = cells.Values.Distinct().Sum(cell => objects[cell].Count(o => !o.Removed && o.Base == null));
             if (unnamed > 0) Console.WriteLine($"Note: {unnamed:N0} more object(s) inside aren't in the files, because the save doesn't say what they are.");
+            if (custom.CellsProblem == null && chosen.Count > cells.Count)
+                Console.WriteLine($"Note: the save names no interior cell for {chosen.Count - cells.Count:N0} of these ships, so what is inside isn't known and isn't in the file.");
             if (ownsNone) Console.WriteLine("Note: the player owns no ship in this save.");
             if (noList > 0) Console.WriteLine($"Note: {NoPartList} Opening such a ship in the ship builder and saving it there may give it one; that isn't tested.");
             string[] skipped = [.. new[] { (noList, "with no part list of its own in the save"), (refused.Count, "with a part list that can't be written (see the warning)"),
@@ -1159,12 +1161,12 @@ static List<string> MissingPluginsOf(IEnumerable<FormRef[]> records, GameData? g
 }
 
 /// <summary>The note about the save's other plugins missing from the Data folder, whose changes to ship parts and weapons
-/// the statistics lack, or none. Not a warning: most saves list a mod that was removed later. <see cref="MissingPlugins"/> names the plugins of <paramref name="forms"/> already.</summary>
-static List<string> UnseenChanges(SaveGame g, IEnumerable<FormRef> forms, GameData game)
+/// the statistics lack, or none. Not a warning: most saves list a mod that was removed later. <see cref="StatWarnings"/> names the plugins of the parts that weren't found (<paramref name="named"/>) already.</summary>
+static List<string> UnseenChanges(SaveGame g, IEnumerable<string> named, GameData game, string where)
 {
-    var missing = g.Plugins.Select(p => p.Name).Where(p => !game.HasPlugin(p)).Except(forms.Select(f => f.Plugin), StringComparer.OrdinalIgnoreCase).ToList();
+    var missing = g.Plugins.Select(p => p.Name).Where(p => !game.HasPlugin(p)).Except(named, StringComparer.OrdinalIgnoreCase).ToList();
     return missing.Count == 0 ? [] :
-        [$"{missing.Count} plugin(s) of the save aren't in {game.DataDir}, so the statistics leave out any change they make to ship parts and weapons {WhyMissing}: " +
+        [$"{missing.Count} plugin(s) of the save aren't in {where}, so the statistics leave out any change they make to ship parts and weapons {WhyMissing}: " +
          string.Join(", ", missing.Take(5)) + (missing.Count > 5 ? ", ..." : "")];
 }
 
@@ -1244,7 +1246,7 @@ static (string Error, string? Fix)? CheckOptions(string[] a, bool redact)
             if (++files > spec.files)
                 return ($"unexpected argument '{(redact ? "(save)" : s)}' for '{cmd}'",
                         grouped ? "every save goes after --good or --bad, and a path with spaces goes in quotes"
-                                : cmd == "ship" && !a.Contains("--ship") ? "write --ship before the ship's name or form ID, and put a path or name with spaces in quotes"
+                                : cmd is "ship" or "ship-files" ? "write --ship before the ship's name or form ID, and put a path or name with spaces in quotes"
                                 : "remove it, or if it is part of a path with spaces, put the whole path in quotes");
             continue;
         }
