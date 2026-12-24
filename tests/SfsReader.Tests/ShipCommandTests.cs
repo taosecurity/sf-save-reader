@@ -356,7 +356,7 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.Contains("fix: ", err);
         }
         Assert.Contains("it is a file", Run("ship-files", Save(), file + Path.DirectorySeparatorChar).Err);
-        if (OperatingSystem.IsWindows()) Assert.Equal(2, Run("ship-files", Save(), Path.Combine(dir, "Ships\" --data")).Code);
+        if (OperatingSystem.IsWindows()) Assert.Contains("quotation mark", Run("ship-files", Save(), Path.Combine(dir, "Ships\" --data C:\\Data")).Err);
         Assert.Equal("mine", File.ReadAllText(file));
         foreach (string name in new[] { "Ships ", "Ships..", "Ships.zip", "Ships.zip" + Path.DirectorySeparatorChar, "Ships.zip//", "Ships.zip." })
         {

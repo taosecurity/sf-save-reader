@@ -1341,8 +1341,8 @@ static string[] StatNotes(ShipStats? s)
         notes.Add("the engines are of different kinds. The top speed is the slowest engine's; the other engine ratings are shown from the lowest to the highest, because which one counts isn't known.");
     if (s.Weapons.Where(w => w.Missile).Select(w => w.Number).ToList() is { Count: > 0 } missiles)
         notes.Add($"no damage is shown for weapon {string.Join(" and ", missiles.Select(n => $"group {n}"))}, which fires missiles or torpedoes: their damage is in the record of their explosion, which this reader doesn't read.");
-    if (s.Weapons.Where(w => w.Weapon == null && s.NotFound.All(p => p.Id != w.Part)).Select(w => w.Number).ToList() is { Count: > 0 } none)
-        notes.Add($"weapon {string.Join(" and ", none.Select(n => $"group {n}"))} shows no numbers, because the record of its part names no weapon.");
+    foreach (var w in s.Weapons.Where(w => w.Weapon == null && s.NotFound.All(p => p.Id != w.Part)))
+        notes.Add($"weapon group {w.Number} shows no numbers, because the record of its part names no weapon.");
     foreach (var x in s.Changed.GroupBy(c => (c.Record.ChangedBy, May: string.Join(" or ", c.Record.MayAlsoWin))))
         notes.Add($"{x.Count()} kind(s) of part or weapon use the record as {x.Key.ChangedBy} overrides it{(x.Key.May.Length > 0 ? $", a guess: {x.Key.May} may win instead" : "")}. That may change the numbers, or only something else.");
     return [.. notes];

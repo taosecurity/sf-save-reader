@@ -173,7 +173,7 @@ The Example above shows `dump`, `quests` and `walk`. Here are `records`, `positi
 
 Each line gives the record's number, where it starts in the save, its form type (29 is a faction), its FormID, the change flags, its size, and the form's name and EditorID. Use `--plugin <Mod.esm>` to see what a save still holds for one mod.
 
-### `positions`: where the save holds moved things
+### `positions`: where the save holds objects and actors
 
 For each placed object or actor whose position the save stores, `positions` prints x, y, z, the angles the save keeps (in degrees; `-` where it leaves one out) and the cell. That covers things that moved or changed and objects the game created during play. This run uses a made-up test save with two records:
 
@@ -279,7 +279,7 @@ The rules give every number in the in-game exports of three ships. Those exports
 
 ### `ship-files`: keep or share a ship
 
-`ship-files` writes one `.ship.json` file for every ship the player owns and that has a part list in the save. With `--ship` it writes one ship, owned or not. The folder is made if it is missing, and it can already hold other files. A new folder can't have a name like a game or mod file, such as `MyShips.zip`, and no folder's name can end in a dot or a space. If any file it would write is already there, nothing is written. If a write fails, for example on a full disk, the unfinished file is deleted.
+`ship-files` writes one `.ship.json` file for every ship the player owns and that has a part list in the save. With `--ship` it writes one ship, owned or not. The folder is made if it is missing, and it can already hold other files. A new folder can't have a name like a game or mod file, such as `MyShips.zip`, and no folder's name can end in a dot or a space. If you put the folder in quotes, leave out a backslash before the closing quote: on Windows a name with a quotation mark is refused. If any file it would write is already there, nothing is written. If a write fails, for example on a full disk, the unfinished file is deleted.
 
 A ship is skipped with a warning when its part list is empty or names a part that is in no plugin the save lists.
 
@@ -302,7 +302,7 @@ A ship file is a small UTF-8 JSON file. Positions are in the ship's own space, a
 | Field | What it is |
 |---|---|
 | `shipFile` | The version of the layout, now 1. |
-| `name` | The ship's name, as the player typed it. |
+| `name` | The ship's name, as the player typed it. An apostrophe or a letter outside English is written as a JSON escape, such as `\u0027`. |
 | `designer` | A credit that a person can type in. sf-save-reader writes `null`. |
 | `madeBy` | The tool and version that wrote the file. |
 | `gameVersion` | The game version of the save. |
@@ -595,7 +595,7 @@ Exit codes: 0 = done; 1 = done with warnings (or some quest or position records 
 
 Each ship in `ships --json` has `name`, `hasPartList` and `partCount`. `otherShips` lists the ships with a part list that the player doesn't own and that aren't in `ships` (a home ship or previous home ship is there, with `owned` false), with `form`, `formId`, `name` and `partCount`; `otherShipsWithPartList` is their number. If the owned ships can't be read, `ships` is `null` and `otherShips` holds every ship with a part list, the player's own too. The `ship` object of `ship --json` has `name`, `form`, `formId`, `plugin`, `localId`, `owned`, `homeShip`, `template`, `hasPartList`, `parts`, `weaponGroups`, `interiorCell`, `objects`, `unnamedObjects`, `removedObjects` and `statistics` (`null` without `--data` or without a part list). `statistics` has `shipClass`, the number of `engines`, the number of `partsNotFound`, and `values` with every number by its name. A value is a number, but `reverseSpeed`, `strafeSpeed`, `boostSpeed`, `boostFuel` and `boostRecharge` are always an object with `lowest` and `highest`.
 
-In `weaponGroups`, `powerEach` is `null` when the weapons of a group use different amounts of power, and `powerTotal` is the power of them all. `damage`, `shieldDamage` and `emDamage` are `null` for missiles and torpedoes. The angles of `ship --json` are in radians, as in a ship file. The `notes` of `ship --json` hold the notes of the text output, the parts and weapons that weren't found, and the interior cells that can't be read. Other warnings, such as a plugin that can't be read, are only in the error output, and exit code 1 says that there were some. The angles of `positions --json` are in degrees.
+In `weaponGroups`, `powerEach` is `null` when the weapons of a group use different amounts of power, and `powerTotal` is the power of them all. Both are `null` without statistics, or when a part's record doesn't say how much it uses. `damage`, `shieldDamage` and `emDamage` are `null` for missiles and torpedoes. The angles of `ship --json` are in radians, as in a ship file. The `notes` of `ship --json` hold the notes of the text output, the parts and weapons that weren't found, and the interior cells that can't be read. Other warnings, such as a plugin that can't be read, are only in the error output, and exit code 1 says that there were some. The angles of `positions --json` are in degrees.
 
 ## Using it as a library
 

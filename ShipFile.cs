@@ -49,7 +49,7 @@ public static class ShipFile
                 scale = o.Scale,
             }),
             plugins = ship.Parts.Select(p => p.Form.Plugin).Concat(decorations.Select(o => o.Base!.Value.Plugin)).Distinct(StringComparer.OrdinalIgnoreCase),
-        }, new JsonSerializerOptions { WriteIndented = true, NewLine = "\n", Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, Converters = { new OneLine() } }) + "\n";
+        }, new JsonSerializerOptions { WriteIndented = true, NewLine = "\n", Converters = { new OneLine() } }) + "\n";
     }
 
     /// <summary>Writes a position, a rotation or a color on one line, so that a person can read the file.</summary>
