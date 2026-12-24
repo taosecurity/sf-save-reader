@@ -178,6 +178,7 @@ public sealed class SaveBody
         public byte U8() { Need(1); return d[Pos++]; }
         public ushort U16() { Need(2); var v = BitConverter.ToUInt16(d, (int)Pos); Pos += 2; return v; }
         public uint U32() { Need(4); var v = BitConverter.ToUInt32(d, (int)Pos); Pos += 4; return v; }
+        public float F32() { Need(4); var v = BitConverter.ToSingle(d, (int)Pos); Pos += 4; return v; }
         public ulong U64() { Need(8); var v = BitConverter.ToUInt64(d, (int)Pos); Pos += 8; return v; }
         public uint RefId() { Need(3); uint v = (uint)(d[Pos] << 16 | d[Pos + 1] << 8 | d[Pos + 2]); Pos += 3; return v; }
         public uint Vsval()
@@ -195,7 +196,7 @@ public sealed class SaveBody
     }
 
     /// <summary>The save's plugin list split by kind, for form ID → plugin.</summary>
-    sealed class PluginTable(SaveGame g)
+    internal sealed class PluginTable(SaveGame g)
     {
         readonly string[] full = g.Plugins.Where(p => p.Kind == "full").Select(p => p.Name).ToArray();
         readonly string[] light = g.Plugins.Where(p => p.Kind == "light").Select(p => p.Name).ToArray();

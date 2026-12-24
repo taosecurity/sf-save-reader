@@ -1,0 +1,335 @@
+using System.Text.Json;
+using static SfsReader.Tests.CustomShipTests;
+
+namespace SfsReader.Tests;
+
+/// <summary>The ship and ship-files commands, and what ships says about part lists, on made-up saves and plugins.</summary>
+public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output) : IDisposable
+{
+    readonly string dir = Directory.CreateTempSubdirectory("sfsreader-shipcommands-").FullName;
+    readonly List<string> saves = [];
+
+    public void Dispose()
+    {
+        Directory.Delete(dir, true);
+        foreach (var s in saves) File.Delete(s);
+    }
+
+    static readonly uint[] NoGroups = [uint.MaxValue, uint.MaxValue, uint.MaxValue];
+
+    /// <summary>Two owned ships with one name, one with a name no file can have, one owned ship with no part list
+    /// (a plugin's, 901) and one with a part list that isn't owned. The first ship holds the objects of <see cref="Objects"/>.</summary>
+    static FakeSave Save()
+    {
+        var objects = Objects();
+        return new()
+        {
+            FormIds = [0x01000900, 0xFE000801, 0xFD000802],
+            Groups = [(8, 1), (0, (uint)objects.Count + 1)],
+            Records =
+            [
+                ShipTests.QuestRecord(0x174A2, (16, 2, 0x812), (18, 2, 0x812), (18, 1, 0x901), (18, 2, 0x813), (18, 2, 0x814)),
+                ShipTests.CreatedShip(0x813, 0x800, 0x80008000), .. objects,
+            ],
+            ScriptData = ShipTests.ScriptData(["ArmillaryScript"], (0, 0)),
+            ShipLists = Lists(
+                Ship(2, 0x812, "Twin", [1, uint.MaxValue, uint.MaxValue], Part(1, 0x710, 0, 5), Part(1, 0x713, 1), Part(1, 0x714, 2), Part(1, 0x711, -0.001f), Part(1, 0x712, 4)),
+                Ship(2, 0x813, "twin", NoGroups, Part(1, 0x710, 0)),
+                Ship(2, 0x814, "..\\CON:\u202E", NoGroups, Part(0, 2, 0), Part(0, 3, 1)),
+                Ship(2, 0x820, "Sold One", NoGroups, Part(1, 0x710, 0))),
+            ShipCells = Cells(1, (2, 0x812, 2, Cell, true), (2, 0x813, 2, OtherCell, false)),
+        };
+    }
+
+    string Path_(FakeSave save)
+    {
+        saves.Add(ToolRunner.WriteSfs(save.Build()));
+        return saves[^1];
+    }
+
+    (int Code, string Out, string Err) Run(string command, FakeSave save, params string[] options)
+    {
+        var r = ToolRunner.Run(output, [command, Path_(save), .. options]);
+        return (r.Code, r.Out.Replace("\r", ""), r.Err.Replace("\r", ""));
+    }
+
+    // ---- ships ----
+
+    [Fact]
+    public void Ships_shows_each_name_and_part_count_and_only_counts_the_ones_not_owned()
+    {
+        var (code, text, err) = Run("ships", Save());
+        Assert.Equal((0, ""), (code, err));
+        Assert.Contains("  FF000812 (created)  \"Twin\"  (home ship)\n    made from Starfield.esm:900\n    5 parts, in a part list of its own in the save\n", text);
+        Assert.Contains("  00000901 Starfield.esm:901\n    made from a template its plugin names (--data shows it)\n    no part list of its own in the save\n", text);
+        // This ship's own record doesn't name its template; the part list does.
+        Assert.Contains("  FF000813 (created)  \"twin\"\n    made from Starfield.esm:900\n", text);
+        Assert.Contains("\nOther ships with a part list of their own  1, which the player doesn't own\n", text);
+        Assert.DoesNotContain("Sold One", text);
+
+        var root = JsonDocument.Parse(Run("ships", Save(), "--json").Out).RootElement;
+        var ships = root.GetProperty("ships").EnumerateArray().ToList();
+        Assert.Equal(["Twin", null, "twin", "..\\CON:\u202E"], ships.Select(s => s.GetProperty("name").GetString()));
+        Assert.Equal([true, false, true, true], ships.Select(s => s.GetProperty("hasPartList").GetBoolean()));
+        Assert.Equal(5, ships[0].GetProperty("partCount").GetInt32());
+        Assert.Equal(1, root.GetProperty("otherShipsWithPartList").GetInt32());
+
+        var hidden = Run("ships", Save(), "--redact").Out;
+        Assert.DoesNotContain("win\"", hidden);
+        Assert.Contains("\"(redacted)\"", hidden);
+    }
+
+    [Fact]
+    public void Ships_still_lists_the_ships_when_the_part_lists_do_not_read()
+    {
+        var save = Save();
+        save.ShipLists = save.ShipLists![..^1];
+        var (code, text, err) = Run("ships", save);
+        Assert.Equal(1, code);
+        Assert.Contains("warning: the ships' names and part lists can't be read: ", err);
+        Assert.Contains("Owned ships     4", text);
+        Assert.DoesNotContain("part list of its own in the save\n", text.Split("Scripted")[0]);
+        Assert.Contains("\"hasPartList\": null", Run("ships", save, "--json").Out);
+    }
+
+    // ---- ship ----
+
+    [Fact]
+    public void Ship_shows_parts_weapon_groups_objects_and_statistics()
+    {
+        Plugins();
+        var (code, text, err) = Run("ship", Save(), "--ship", "FF000812", "--data", dir);
+        Assert.Equal("", err);
+        Assert.Equal(0, code);
+        Assert.Contains("Ship            \"Twin\"  FF000812 (created), owned by the player, the home ship\n", text);
+        Assert.Contains("Parts           5 ", text);
+        Assert.Contains("    0  x    0.00  y    2.50  z   -1.00  angles x 0.0 y 0.0 z 0.0  paint #1A334C - #B2CCE6  Starfield.esm:710  Made-Up Cockpit  [MadeUpMade-UpCockpit]\n", text);
+        Assert.Contains("    3  x    0.00  y ", text);                                                // not -0.00
+        Assert.Contains("  1  part 1, Starfield.esm:713  Turret Fore", text);
+        Assert.Contains("     2 on the ship (parts 1, 2), power 3 each, 6 in all\n", text);
+        Assert.Contains("     each: hull damage 22, shield damage 11, EM damage 7, automatic, shots per second 4, range 750 to 3,000, critical hit x 2, magazine 24\n", text);
+        Assert.Contains("  2  empty\n", text);
+        Assert.Contains("Objects inside  3 that the save names, 1 of them placed in decorating mode\n", text);
+        Assert.Contains("  placed  x    1.00  y    1.00  z    2.00  angles x 0.0 y 0.0 z 28.6  Starfield.esm:701\n", text);
+        Assert.Contains("  scale 1.50  Made-Up-Full.esm:900\n", text);
+        Assert.Contains("  FF000F00 (created)\n", text);
+        Assert.Contains("  1 more have a position, but their records don't say what they are\n", text);
+        Assert.Contains("  2 more are marked as deleted or disabled, so they aren't in the ship any more\n", text);
+        Assert.Contains("Statistics (before skills, crew and power settings)\n", text);
+        Assert.Contains("    mass                       120.5\n", text);
+        Assert.Contains("    top speed                  130\n", text);
+        Assert.Contains("    reverse speed              32 to 35\n", text);
+        Assert.Contains("The top speed is the slowest engine's", text);
+        Assert.Contains("weren't compared with the numbers the game shows", text);
+        foreach (string word in new[] { "price", "jump range", "mobility", "landing" }) Assert.DoesNotContain(word, text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The made-up game folder, with the plugin that holds the scaled object.</summary>
+    void Plugins()
+    {
+        ShipStatTests.Plugins(dir);
+        GameDataTests.WritePlugin(dir, "Made-Up-Full.esm", 0x1, ["Starfield.esm"]);
+    }
+
+    [Fact]
+    public void Ship_json_holds_the_same_ship()
+    {
+        Plugins();
+        var root = JsonDocument.Parse(Run("ship", Save(), "--ship", "ff000812", "--json", "--data", dir).Out).RootElement;
+        var ship = root.GetProperty("ship");
+        Assert.Equal("Twin", ship.GetProperty("name").GetString());
+        Assert.True(ship.GetProperty("owned").GetBoolean());
+        Assert.Equal(5, ship.GetProperty("parts").GetArrayLength());
+        Assert.Equal(3, ship.GetProperty("objects").GetArrayLength());
+        Assert.Equal(1, ship.GetProperty("unnamedObjects").GetInt32());
+        Assert.Equal(2, ship.GetProperty("removedObjects").GetInt32());
+        Assert.Equal(2, root.GetProperty("notes").GetArrayLength());        // what the values are, and the mixed engines
+    }
+
+    [Fact]
+    public void A_missing_plugin_is_named_with_what_is_incomplete()
+    {
+        Plugins();
+        File.Delete(Path.Combine(dir, "MadeUpLight0.esm"));
+        var (code, text, err) = Run("ship", Save(), "--ship", "FF000814", "--data", dir);
+        Assert.Equal(1, code);
+        Assert.Contains("Statistics", text);
+        Assert.Contains("the statistics are incomplete: 1 part(s) weren't found (1 from MadeUpLight0.esm)", err);
+    }
+
+    [Fact]
+    public void An_unknown_ship_and_a_name_two_ships_share_are_refused_with_the_IDs()
+    {
+        foreach (string command in new[] { "ship", "ship-files" })
+        {
+            string folder = Path.Combine(dir, "out");
+            string[] first = command == "ship" ? [] : [folder];
+            var (code, text, err) = Run(command, Save(), [.. first, "--ship", "TWIN"]);
+            Assert.Equal((2, ""), (code, text));
+            Assert.Contains("FF000812", err);
+            Assert.Contains("FF000813", err);
+            (code, text, err) = Run(command, Save(), [.. first, "--ship", "Nobody's Ship"]);
+            Assert.Equal((2, ""), (code, text));
+            Assert.Contains("Nobody's Ship", err);
+            Assert.Contains("fix: ", err);
+            Assert.False(Directory.Exists(folder));
+        }
+        var missing = Run("ship", Save());
+        Assert.Equal(2, missing.Code);
+        Assert.Contains("'ship' needs --ship", missing.Err);
+    }
+
+    [Fact]
+    public void A_ship_without_a_part_list_says_so()
+    {
+        var (code, text, err) = Run("ship", Save(), "--ship", "00000901");
+        Assert.Equal((0, ""), (code, err));
+        Assert.Contains("Parts           not in the save: a ship gets a part list of its own in the save when it is changed in the ship builder.", text);
+    }
+
+    [Fact]
+    public void Damaged_part_lists_end_with_a_message_and_damaged_cells_only_cost_the_objects()
+    {
+        var save = Save();
+        save.ShipLists = save.ShipLists![..^1];
+        var (code, _, err) = Run("ship", save, "--ship", "FF000812");
+        Assert.Equal(3, code);
+        Assert.StartsWith("error: ", err);
+
+        save = Save();
+        save.ShipCells = save.ShipCells![..40];
+        (code, string text, err) = Run("ship", save, "--ship", "FF000812");
+        Assert.Equal(1, code);
+        Assert.Contains("Parts           5 ", text);
+        Assert.Contains("the ships' interior cells can't be read, so no decorations are shown", err);
+    }
+
+    [Fact]
+    public void A_save_version_this_reader_does_not_know_is_refused()
+    {
+        string folder = Path.Combine(dir, "never made");
+        foreach (byte version in new byte[] { 140, 154 })
+            foreach (string[] args in new string[][] { ["ship", "--ship", "Twin"], ["ship-files", folder] })
+            {
+                var save = Save();
+                save.SaveVersion = version;
+                var (code, text, err) = Run(args[0], save, args[1..]);
+                Assert.Equal((3, ""), (code, text));
+                Assert.Contains($"{version}", err);
+                Assert.Contains("fix: ", err);
+            }
+        Assert.False(Directory.Exists(folder));
+    }
+
+    // ---- ship-files ----
+
+    [Fact]
+    public void Ship_files_writes_every_owned_ship_and_counts_the_rest()
+    {
+        string folder = Path.Combine(dir, "My Ships");
+        var (code, text, err) = Run("ship-files", Save(), folder);
+        Assert.Equal((1, "warning: 1 object(s) inside are made from something in no plugin the save lists, so they aren't in the files\n"), (code, err));
+        Assert.Equal(["Twin.ship.json", "_CON__.ship.json", "twin (2).ship.json"], Directory.GetFiles(folder).Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal));
+        Assert.Contains("  Twin.ship.json  5 parts, 2 objects inside (1 placed in decorating mode)\n", text);
+        Assert.Contains("Note: 1 more object(s) inside aren't in the files, because the save doesn't say what they are.\n", text);
+        string last = text.TrimEnd('\n').Split('\n')[^1];
+        Assert.Equal($"wrote 3 ship file(s) to {folder}; skipped 2: 1 with no part list of its own in the save, 1 that the player doesn't own", last);
+
+        byte[] bytes = File.ReadAllBytes(Path.Combine(folder, "Twin.ship.json"));
+        Assert.Equal((byte)'{', bytes[0]);                                       // no byte order mark
+        Assert.DoesNotContain((byte)'\r', bytes);
+        string json = System.Text.Encoding.UTF8.GetString(bytes);
+        Assert.DoesNotContain("FF000812", json);                                 // no number that only this save knows
+        Assert.DoesNotContain(".sfs", json);
+        var root = JsonDocument.Parse(json).RootElement;
+        Assert.Equal(["shipFile", "name", "designer", "madeBy", "gameVersion", "template", "weaponGroups", "parts", "decorations", "plugins"], root.EnumerateObject().Select(p => p.Name));
+        Assert.Equal((1, "Twin", "000900:Starfield.esm"), (root.GetProperty("shipFile").GetInt32(), root.GetProperty("name").GetString(), root.GetProperty("template").GetString()));
+        Assert.Equal("[1,null,null]", JsonSerializer.Serialize(root.GetProperty("weaponGroups")));
+        var part = root.GetProperty("parts")[0];
+        Assert.Equal((0, "000710:Starfield.esm"), (part.GetProperty("id").GetInt32(), part.GetProperty("part").GetString()));
+        Assert.Equal(JsonValueKind.Null, part.GetProperty("name").ValueKind);    // names need --data
+        Assert.Equal("[[0.1,0.2,0.3],null,[0.7,0.8,0.9]]", JsonSerializer.Serialize(part.GetProperty("paint")));
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("parts")[1].GetProperty("paint").ValueKind);
+        var items = root.GetProperty("decorations").EnumerateArray().ToList();
+        Assert.Equal(["000701:Starfield.esm", "000900:Made-Up-Full.esm"], items.Select(i => i.GetProperty("item").GetString()));
+        Assert.Equal([true, false], items.Select(i => i.GetProperty("placed").GetBoolean()));
+        Assert.Equal([1f, 1.5f], items.Select(i => i.GetProperty("scale").GetSingle()));
+        Assert.Equal(["Starfield.esm", "Made-Up-Full.esm"], root.GetProperty("plugins").EnumerateArray().Select(p => p.GetString()));
+    }
+
+    [Fact]
+    public void Ship_files_with_data_holds_the_parts_names()
+    {
+        Plugins();
+        string folder = Path.Combine(dir, "named");
+        Run("ship-files", Save(), folder, "--ship", "FF000812", "--data", dir);
+        var parts = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "Twin.ship.json"))).RootElement.GetProperty("parts");
+        Assert.Equal("Made-Up Cockpit", parts[0].GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public void Ship_files_never_overwrites_and_then_writes_nothing()
+    {
+        string folder = Path.Combine(dir, "taken");
+        Directory.CreateDirectory(folder);
+        string old = Path.Combine(folder, "TWIN (2).ship.json");
+        File.WriteAllText(old, "mine");
+        var (code, text, err) = Run("ship-files", Save(), folder);
+        Assert.Equal((2, ""), (code, text));
+        Assert.Contains("no file is ever overwritten", err);
+        Assert.Contains("fix: ", err);
+        Assert.Equal([old], Directory.GetFiles(folder));
+        Assert.Equal("mine", File.ReadAllText(old));
+    }
+
+    [Fact]
+    public void Ship_files_refuses_a_folder_that_is_a_file()
+    {
+        string file = Path.Combine(dir, "a file");
+        File.WriteAllText(file, "mine");
+        foreach (var (folder, exit) in new[] { (file, 2), (Path.Combine(file, "inside"), 3) })     // 3: found out while writing
+        {
+            var (code, text, err) = Run("ship-files", Save(), folder);
+            Assert.Equal((exit, ""), (code, text));
+            Assert.Contains("fix: ", err);
+        }
+        Assert.Equal("mine", File.ReadAllText(file));
+    }
+
+    [Fact]
+    public void A_part_created_during_play_keeps_the_ship_out_and_a_created_template_is_null()
+    {
+        var save = Save();
+        var odd = Ship(2, 0x813, "Odd", NoGroups, Part(1, 0x710, 0), Part(2, 0x999, 1));
+        var fine = Ship(2, 0x812, "Fine", NoGroups, Part(1, 0x710, 0));
+        new Writer().Id(2, 0x777).ToArray().CopyTo(fine, 6);                     // its template
+        save.ShipLists = Lists(odd, fine);
+        string folder = Path.Combine(dir, "odd");
+        var (code, text, err) = Run("ship-files", save, folder);
+        Assert.Equal(1, code);
+        Assert.Contains("\"Odd\" (FF000813 (created)) isn't written: 1 of its parts are in no plugin the save lists", err);
+        Assert.Contains("1 with a part list that can't be written (see the warning)", text);
+        var root = JsonDocument.Parse(File.ReadAllText(Assert.Single(Directory.GetFiles(folder)))).RootElement;
+        Assert.Equal(("Fine", JsonValueKind.Null), (root.GetProperty("name").GetString()!, root.GetProperty("template").ValueKind));
+    }
+
+    [Fact]
+    public void Redact_hides_ship_names_and_the_folder_on_the_screen()
+    {
+        string folder = Path.Combine(dir, "Private Folder");
+        var (code, text, err) = Run("ship-files", Save(), folder, "--redact");
+        Assert.Equal(1, code);
+        Assert.Contains("wrote 3 ship file(s) to (folder)", text);
+        foreach (string word in new[] { "Twin", "twin", "Private Folder" }) Assert.DoesNotContain(word, text + err);
+        Assert.DoesNotContain("Twin", Run("ship", Save(), "--ship", "Fine", "--redact").Err);
+        Assert.DoesNotContain("Twin", Run("ship", Save(), "--ship", "FF000812", "--redact").Out);
+    }
+
+    [Fact]
+    public void File_names_are_safe_and_never_the_same()
+    {
+        string cut = new('x', 200);
+        Assert.Equal(["ship", "ship (2)", "_nul.txt", "_COM1", "a_b_c", "x_y", "Dots", "e\u0301t", new string('x', 80), "SHIP (3)", "Ship (2) (2)"],
+            ShipFile.FileNames(["", " . ", "nul.txt", "COM1", "a/b\\c", "x\ny", "..Dots. .", "e\u0301t", cut, "SHIP", "Ship (2)"]).Select(n => n[..^ShipFile.Extension.Length]));
+    }
+}

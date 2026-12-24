@@ -18,7 +18,7 @@ public class PositionTests(Xunit.Abstractions.ITestOutputHelper output)
         return w.Bytes([1, 2, 3, 4, 5, 6, 7, 8, 9]).ToArray();
     }
 
-    static ChangeRecord Rec(byte[] data, byte type = 0, uint changeFlags = Positions.ChangeFlag, bool hasChangeFlags = true,
+    static ChangeRecord Rec(byte[] data, byte type = 0, uint changeFlags = 0x02000000, bool hasChangeFlags = true,
                             params FormRef[] refs) => new()
     {
         Index = 3, FormType = type, Form = Self, ChangeFlags = changeFlags, HasChangeFlags = hasChangeFlags,
@@ -72,6 +72,66 @@ public class PositionTests(Xunit.Abstractions.ITestOutputHelper output)
         var d = Block(0x08, 1, 2, 3);
         var e = Assert.Throws<InvalidDataException>(() => Positions.Decode(d, Rec(d, refs: [Cell, Self])));
         Assert.Contains("2 reference(s)", e.Message);
+        // With change flag 0x2 or 0x4 the record names one form before its own, so two are enough.
+        Assert.Equal(1, Positions.Decode(d, Rec(d, changeFlags: 0x80000002, refs: [Cell, Self])).X);
+        Assert.Contains("1 reference(s)", Assert.Throws<InvalidDataException>(() => Positions.Decode(d, Rec(d, changeFlags: 0x2, refs: [Cell]))).Message);
+    }
+
+    // FORMAT.md, "Reference positions": which records start with a position, and where the record's own form stands.
+    [Theory]
+    [InlineData(true, 0x80000000u, 2)]    // created and 0x8000 clear, whatever else is set
+    [InlineData(true, 0x00000006u, 2)]
+    [InlineData(true, 0x02008000u, 2)]
+    [InlineData(true, 0x00008008u, 2)]
+    [InlineData(true, 0x00008002u, 1)]
+    [InlineData(true, 0x00008004u, 1)]
+    [InlineData(true, 0x00008001u, null)]
+    [InlineData(false, 0x02000000u, 2)]
+    [InlineData(false, 0x0000000Au, 2)]
+    [InlineData(false, 0x00000002u, 1)]
+    [InlineData(false, 0x00008004u, 1)]
+    [InlineData(false, 0x80008000u, null)]
+    [InlineData(false, 0x00000011u, null)]
+    public void The_change_flags_say_whether_there_is_a_position_and_where_the_own_form_is(bool created, uint flags, int? own)
+    {
+        var self = created ? new FormRef { RefId = 0x800812, FormId = 0xFF000812, Plugin = "", LocalId = 0x812 } : Self;
+        var d = Block(0x08, 1, 2, 3);
+        ChangeRecord With(params FormRef[] refs) => new()
+        {
+            Form = self, ChangeFlags = flags, HasChangeFlags = true, References = refs, DataSize = d.Length,
+        };
+        var right = With(own == 1 ? [Cell, self, Other] : [Cell, Other, self]);
+        Assert.Equal(own != null, Positions.Applies(right));
+        if (own == null) return;
+        Assert.Equal((1f, 2f, 3f), (Positions.Decode(d, right).X, Positions.Decode(d, right).Y, Positions.Decode(d, right).Z));
+        var wrong = With(own == 1 ? [Cell, Other, self] : [Cell, self, Other]);
+        Assert.Contains("where a position record names itself", Assert.Throws<InvalidDataException>(() => Positions.Decode(d, wrong)).Message);
+    }
+
+    /// <summary>What follows the position, in the order the change flags ask for it.</summary>
+    [Theory]
+    [InlineData((byte)0x08, 0x02000011u)]
+    [InlineData((byte)0x00, 0x02000011u)]     // bits 3 and 4 clear: one more byte
+    [InlineData((byte)0x0F, 0x02000015u)]     // with a physics state
+    [InlineData((byte)0x10, 0x00000013u)]     // no two i16
+    [InlineData((byte)0x04, 0x00000014u)]     // no form flags
+    [InlineData((byte)0x08, 0x02000001u)]     // no scale
+    [InlineData((byte)0x08, 0x02000000u)]     // neither
+    public void The_form_flags_and_the_scale_follow_the_position(byte bits, uint flags)
+    {
+        var w = new Writer().U8(bits).F32(1).F32(2).F32(3);
+        for (int i = 0; i < 3; i++) if ((bits >> i & 1) != 0) w.F32(0.5f);
+        if ((bits & 0x18) == 0) w.U8(0xEE);
+        if ((flags & Positions.MovedFlags) != 0) w.U16(7).U16(8);
+        if ((flags & 4) != 0) w.U8(1).U32(2).Vsval(5).Bytes([1, 2, 3, 4, 5]);
+        if ((flags & 1) != 0) w.U32(0x428).U16(0);
+        if ((flags & 0x10) != 0) w.F32(1.5f);
+        var d = w.ToArray();
+        var r = Rec(d, changeFlags: flags, refs: (flags & Positions.MovedFlags) != 0 ? [Cell, Cell, Self] : [Cell, Self]);
+        Assert.Equal(((flags & 1) != 0 ? 0x428u : null, (flags & 0x10) != 0 ? 1.5f : (float?)null), Positions.After(d, r));
+        if ((flags & 0x11) == 0) return;
+        var cut = d[..^1];
+        Assert.Contains("what follows its position can't be read", Assert.Throws<InvalidDataException>(() => Positions.After(cut, Rec(cut, changeFlags: flags, refs: [.. r.References]))).Message);
     }
 
     [Fact]

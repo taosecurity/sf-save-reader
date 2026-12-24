@@ -39,7 +39,15 @@ const string Usage = """
                                         (the N biggest rows of each list, default 10, 0 = all; the rest summed)
       ships <file.sfs> [--data [DIR]] [--lang en] [--json]
                                         the ships the player owns, the home ship, and the template each was made from
-                                        (named with --data); how many scripted ship parts the whole save holds
+                                        (named with --data); the name and number of parts of each ship the save has a
+                                        part list for; how many scripted ship parts the whole save holds
+      ship <file.sfs> --ship NAME|ID [--data [DIR]] [--lang en] [--json]
+                                        one ship, by its name or form ID (as ships shows them): parts, paint, weapon
+                                        groups and the decorations inside; with --data also names and statistics
+      ship-files <file.sfs> <folder> [--ship NAME|ID] [--data [DIR]] [--lang en]
+                                        write a ship file (.ship.json: parts, paint, weapon groups, decorations) for
+                                        each owned ship the save has a part list for, or for one ship (never
+                                        overwrites); with --data the parts and items have names in it
       outposts <file.sfs> [--data [DIR]] [--lang en] [--json]
                                         the outpost beacons, and for each one its location, the objects linked to it
                                         by cell, and the 5 most common kinds (named with --data; --json lists all)
@@ -59,14 +67,17 @@ const string Usage = """
       --verbose                         write what the reader read and decided to stderr
       --log <file>                      write the same log to a file (created or replaced)
       --redact                          leave out the player name and the save's file name (it holds the
-                                        character ID and the player name) in the output and the log
+                                        character ID and the player name) in the output and the log, and the
+                                        names of ships (a ship file still holds its ship's name)
       --data [DIR]                      the game's Data folder, for the commands that show --data above (the others
                                         say that it does nothing there); with no folder (or "auto") it is looked for:
                                         STARFIELD_DATA, the Steam libraries, then X:\XboxGames\Starfield\Content\Data
       --help, --version
 
-    Change records (walk, records, quests, positions, size, ships, outposts, compare --quests and --plugin, dump --json) are read for save version 153 (Starfield 1.16.244) only.
+    Change records (walk, records, quests, positions, size, ships, ship, ship-files, outposts, compare --quests and --plugin, dump --json) are read for save version 153 (Starfield 1.16.244) only.
     """;
+
+const string NoPartList = "a ship gets a part list of its own in the save when it is changed in the ship builder. One without it has the parts of its template, which the save doesn't list.";
 
 // Names from a save or a plugin can hold control characters, line breaks or bidi marks: everything printed goes
 // through SafeText, which writes them as escapes. Only the help text and the JSON (whose serializer escapes them
@@ -140,7 +151,7 @@ Log($"{tool} on .NET {Environment.Version}, {System.Runtime.InteropServices.Runt
 // (a .sfs name, or any argument that is an existing file) is hidden wherever it could appear.
 // extract's output file doesn't exist yet when the command is logged, and its name is often the save's.
 bool IsFileArg(string a, int i) => i > 0 && !a.StartsWith("--")
-    && (a.EndsWith(".sfs", StringComparison.OrdinalIgnoreCase) || File.Exists(a) || (i == 2 && args[0].Equals("extract", StringComparison.OrdinalIgnoreCase)));
+    && (a.EndsWith(".sfs", StringComparison.OrdinalIgnoreCase) || File.Exists(a) || (i == 2 && args[0].ToLowerInvariant() is "extract" or "ship-files"));
 string Scrub(string text)
 {
     if (!redact) return text;
@@ -149,7 +160,9 @@ string Scrub(string text)
         if (!IsFileArg(args[i], i)) continue;
         string full;
         try { full = Path.GetFullPath(args[i]); } catch (Exception) { full = args[i]; }
-        foreach (var s in new[] { full, args[i], Path.GetFileName(args[i]) }.Where(s => s.Length > 0)
+        // The folder of ship-files can have a plain word as its name, so only its whole path is replaced.
+        bool folder = i == 2 && args[0].Equals("ship-files", StringComparison.OrdinalIgnoreCase);
+        foreach (var s in new[] { full, folder ? "" : args[i], folder ? "" : Path.GetFileName(args[i]) }.Where(s => s.Length > 0)
                                                                           .OrderByDescending(s => s.Length))
             text = text.Replace(s, "(save)", StringComparison.OrdinalIgnoreCase);
     }
@@ -160,7 +173,7 @@ string Scrub(string text)
 bool firstHidden = redact && args.Length > 0 && !IsCommand(args[0]) && !args[0].StartsWith("--");
 string first = args.Length == 0 ? "" : firstHidden ? "(save)" : args[0];
 const string HiddenCommand = "unknown command (save): --redact hides what was typed, because it may be a save's name";
-Log($"command: {string.Join(" ", args.Select((a, i) => i == 0 ? first :
+Log($"command: {string.Join(" ", args.Select((a, i) => i == 0 ? first : redact && args[i - 1] == "--ship" ? "(ship)" :
     redact && (IsFileArg(a, i) || !a.StartsWith("--") && args[i - 1] != "--data" && !TakesValue(args[i - 1])) ? "(save)" : a))}");
 
 if (args.Length < 2)
@@ -186,7 +199,7 @@ if (CheckOptions(args, redact) is var (usageError, usageFix))
 }
 
 string current = args[1]; // the file named in an error
-bool writing = false;     // extract has read the save: an error is about its output file
+bool writing = false;     // extract or ship-files has read the save: an error is about its output
 // With --redact, what stands for a save's path. compare reads several saves, so there the output's label comes first: "Good 2 (save)".
 string Hidden(string save)
 {
@@ -215,7 +228,7 @@ catch (Exception e) when (e is IOException or InvalidDataException or Unauthoriz
 {
     // --redact hides the save's name; an error about the --data folder names the folder, unless a save was given there by mistake.
     bool aboutData = current.StartsWith("--data") || current == Opt(args, "--data") && !IsFileArg(current, 1);
-    string where = writing ? $"extract {Scrub(args[2])}" : redact && !aboutData ? Hidden(current) : current;
+    string where = writing ? $"{args[0]} {(redact ? Scrub(Path.GetFullPath(args[2])) : args[2])}" : redact && !aboutData ? Hidden(current) : current;
     Console.Error.WriteLine($"error: {where}: {Scrub(e.Message)}");
     Console.Error.WriteLine($"fix: {Fix(e)}");
     Log($"error: {where}: {e.GetType().Name}: {Scrub(e.Message)}");
@@ -492,7 +505,12 @@ int Run()
             IReadOnlyDictionary<string, int>? scripts = null;
             try { scripts = PapyrusData.CountObjects(c.Inner, SaveTables.Read(c.Inner, g)!); }
             catch (InvalidDataException e) { notes.Add($"the scripted ship parts can't be counted: {e.Message}"); }
+            CustomShips? custom = null;
+            try { custom = CustomShips.Read(c.Inner, g, body); }
+            catch (InvalidDataException e) { notes.Add($"the ships' names and part lists can't be read: {e.Message}"); }
 
+            // A part list names the template too, also when the ship's own record doesn't.
+            ships = ships?.Select(s => s.Base == null && custom?.Find(s.Form.FormId)?.Template is { IsNull: false, IsCreated: false } t ? s with { Base = t } : s).ToList();
             game?.LoadMany((ships ?? []).SelectMany(s => s.Base is FormRef b ? new[] { s.Form, b } : [s.Form]));
             // The template: from the save for a created ship, from the plugin for a ship the plugin placed.
             var rows = (ships ?? []).Select(s =>
@@ -501,11 +519,12 @@ int Run()
                 string plugin = s.Base?.Plugin ?? placed?.BasePlugin ?? "";
                 uint local = s.Base?.LocalId ?? placed?.BaseLocalId ?? 0;
                 return (Ship: s, Name: placed?.EditorId ?? "", Plugin: plugin, Local: local,
-                        BaseName: plugin.Length == 0 ? "" : game?.Describe(game.Get(plugin, local)) ?? "");
+                        BaseName: plugin.Length == 0 ? "" : game?.Describe(game.Get(plugin, local)) ?? "", Custom: custom?.Find(s.Form.FormId));
             }).ToList();
             var parts = new[] { ("ArmillaryScript", "armillaries (part of a ship's grav drive)"), ("TrapPressurizedTankScript", "pressurized tanks") }
                 .Select(p => (Script: p.Item1, What: p.Item2, Objects: scripts?.GetValueOrDefault(p.Item1))).ToList();
             int owned = rows.Count(r => r.Ship.Owned);
+            int others = (custom?.Ships ?? []).Count(s => !rows.Any(r => r.Ship.Form.FormId == s.Form.FormId));
             Log($"ships: {(ships == null ? "not read" : $"{owned} owned, {rows.Count - owned} other")}, script types {scripts?.Count.ToString() ?? "not read"}");
 
             if (args.Contains("--json"))
@@ -518,7 +537,9 @@ int Run()
                         localId = $"{r.Ship.Form.LocalId:X}", editorId = r.Name, created = r.Ship.Form.IsCreated,
                         owned = r.Ship.Owned, homeShip = r.Ship.Home, previousHomeShip = r.Ship.PreviousHome,
                         template = r.Plugin.Length == 0 ? null : new { plugin = r.Plugin, localId = $"{r.Local:X}", name = r.BaseName },
+                        name = r.Custom == null ? null : ShipName(r.Custom), hasPartList = custom == null ? (bool?)null : r.Custom != null, partCount = r.Custom?.Parts.Count,
                     }),
+                    otherShipsWithPartList = custom == null ? (int?)null : others,
                     scriptedParts = scripts == null ? null : parts.Select(p => new { script = p.Script, objects = p.Objects }),
                     notes = ShipNotes(),
                 }, new JsonSerializerOptions { WriteIndented = true }));
@@ -529,11 +550,15 @@ int Run()
                 {
                     string roles = string.Join(", ", new[] { r.Ship.Home ? "home ship" : "", r.Ship.PreviousHome ? "previous home ship" : "",
                                                              r.Ship.Owned ? "" : "not in the list of owned ships" }.Where(x => x.Length > 0));
-                    Console.WriteLine($"  {r.Ship.Form}{(r.Name.Length > 0 ? $"  [{r.Name}]" : "")}{(roles.Length > 0 ? $"  ({roles})" : "")}");
+                    Console.WriteLine($"  {r.Ship.Form}{(r.Custom != null ? $"  \"{ShipName(r.Custom)}\"" : "")}{(r.Name.Length > 0 ? $"  [{r.Name}]" : "")}{(roles.Length > 0 ? $"  ({roles})" : "")}");
                     Console.WriteLine("    made from " + (r.Plugin.Length > 0 ? $"{r.Plugin}:{r.Local:X}{(r.BaseName.Length > 0 ? "  " + r.BaseName : "")}"
                         : r.Ship.Form.IsCreated ? "a template the save doesn't name"
                         : game == null ? "a template its plugin names (--data shows it)" : "a template that wasn't found in the Data folder"));
+                    if (custom != null)
+                        Console.WriteLine(r.Custom != null ? $"    {r.Custom.Parts.Count:N0} parts, in a part list of its own in the save" : "    no part list of its own in the save");
                 }
+                if (others > 0)
+                    Console.WriteLine($"Other ships with a part list of their own  {others:N0}, {(ships == null ? "whoever owns them" : "which the player doesn't own")}");
                 Console.WriteLine("Scripted ship parts in the whole save");
                 if (scripts == null) Console.WriteLine("  not read (see the warning)");
                 else foreach (var p in parts) Console.WriteLine($"  {p.Objects,9:N0}  {p.Script}: {p.What}");
@@ -543,6 +568,138 @@ int Run()
                 .Concat(MissingPlugins(rows.SelectMany(r => r.Ship.Base is FormRef b ? new[] { r.Ship.Form, b } : [r.Ship.Form]), game)).ToList();
             foreach (var w in warnings) Console.Error.WriteLine($"warning: {w}");
             return warnings.Count == 0 ? 0 : 1;
+        }
+        case "ship":
+        {
+            var (c, g) = Load(args[1]);
+            var body = ParseBody(c, g);
+            var custom = CustomShips.Read(c.Inner, g, body);
+            var notes = new List<string>();
+            IReadOnlyList<OwnedShip>? owned = null;
+            try { owned = OwnedShips.Read(c.Inner, body); }
+            catch (InvalidDataException e) { notes.Add($"the owned ships can't be read: {e.Message}"); }
+            if (PickShip(Opt(args, "--ship")!, custom, owned) is not FormRef form) return 2;
+            var ship = custom.Find(form.FormId);
+            var mine = owned?.FirstOrDefault(s => s.Form.FormId == form.FormId);
+            FormRef? cell = custom.Cells.TryGetValue(form.FormId, out var inside) ? inside : null;
+            if (custom.CellsProblem != null) notes.Add($"the ships' interior cells can't be read, so no decorations are shown: {custom.CellsProblem}");
+            var undecoded = new List<string>();
+            var objects = ShipObject.In(c.Inner, body, cell is FormRef ic ? new HashSet<uint> { ic.FormId } : [], undecoded).SelectMany(x => x).ToList();
+            notes.AddRange(undecoded.Select(p => $"an object in the ship can't be read: {p}"));
+            int removed = objects.Count(o => o.Removed);
+            var named = objects.Where(o => !o.Removed && o.Base != null).ToList();
+            int unnamed = objects.Count - removed - named.Count;
+
+            var game = Game(args);
+            ShipStats? stats = null;
+            var template = ship?.Template ?? mine?.Base;
+            var forms = (ship?.Parts ?? []).Select(p => p.Form).Concat(named.Select(o => o.Base!.Value)).Append(form).ToList();
+            if (template is FormRef tf) forms.Add(tf);
+            if (game != null)
+            {
+                game.LoadOrder = g.Plugins.Select(pl => (pl.Name, pl.Kind)).ToList();
+                if (ship != null) stats = new ShipStats(ship, game);
+                game.LoadMany(forms.DistinctBy(f => f.FormId).Concat((stats?.Weapons ?? []).Where(w => w.Weapon != null).Select(w => FormOf(w.Weapon!.Value))));
+                if (stats != null) notes.AddRange(StatWarnings(stats));
+            }
+            Log($"ship: {ship?.Parts.Count.ToString() ?? "no"} parts, {named.Count} objects that name what they are, {unnamed} that don't, {removed} removed, " +
+                $"statistics {(stats == null ? "not worked out" : "worked out")}");
+
+            var placed = game?.Get(form);
+            var view = new ShipView(form, ship, mine, owned != null, template is { IsCreated: false, IsNull: false } t ? new FormKey(t.Plugin, t.LocalId)
+                : placed is { BasePlugin.Length: > 0 } ? new FormKey(placed.BasePlugin, placed.BaseLocalId) : null, cell, named, unnamed, removed, stats);
+            if (args.Contains("--json"))
+                rawOut.WriteLine(JsonSerializer.Serialize(new { schemaVersion = SchemaVersion, tool, file = FileName(args[1]), ship = ShipJson(view, game), notes = StatNotes(stats) },
+                                                           new JsonSerializerOptions { WriteIndented = true }));
+            else PrintShip(view, game);
+            var warnings = g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []).Concat(notes).Concat(MissingPlugins(forms, game)).ToList();
+            foreach (var w in warnings) Console.Error.WriteLine($"warning: {w}");
+            return warnings.Count == 0 ? 0 : 1;
+        }
+        case "ship-files":
+        {
+            string folder = args[2];
+            if (OutPath.FolderProblem(folder) is string why)
+            {
+                Console.Error.WriteLine($"error: ship-files {(redact ? "(folder)" : folder)}: won't write there, because {why}");
+                Console.Error.WriteLine("fix: give ship-files the name of a folder, for example MyShips");
+                return 2;
+            }
+            var (c, g) = Load(args[1]);
+            var body = ParseBody(c, g);
+            var custom = CustomShips.Read(c.Inner, g, body);
+            string? wanted = Opt(args, "--ship");
+            var warnings = new List<string>();
+            List<CustomShip> chosen;
+            int noList = 0, notOwned = 0;
+            if (wanted != null)
+            {
+                IReadOnlyList<OwnedShip>? owned = null;
+                try { owned = OwnedShips.Read(c.Inner, body); }
+                catch (InvalidDataException e) { warnings.Add($"the owned ships can't be read: {e.Message}"); }
+                if (PickShip(wanted, custom, owned) is not FormRef form) return 2;
+                chosen = custom.Find(form.FormId) is { } one ? [one] : [];
+                noList = 1 - chosen.Count;
+            }
+            else
+            {
+                var owned = OwnedShips.Read(c.Inner, body).Where(s => s.Owned).Select(s => s.Form.FormId).ToHashSet();
+                chosen = custom.Ships.Where(s => owned.Contains(s.Form.FormId)).ToList();
+                noList = owned.Count - chosen.Count;
+                notOwned = custom.Ships.Count - chosen.Count;
+            }
+            var refused = chosen.Where(s => ShipFile.Problem(s) != null).ToList();
+            foreach (var s in refused) warnings.Add($"\"{ShipName(s)}\" ({s.Form}) isn't written: {ShipFile.Problem(s)}");
+            chosen = chosen.Except(refused).ToList();
+
+            // Every name is checked before the first file is written.
+            var files = ShipFile.FileNames(chosen.Select(s => s.Name));
+            foreach (string file in files)
+            {
+                string path = Path.Combine(folder, file);
+                string? problem = OutPath.Problem(path, [args[1]]) ?? (File.Exists(path) ? "that file is already there, and no file is ever overwritten" : null);
+                if (problem == null) continue;
+                Console.Error.WriteLine($"error: ship-files {(redact ? "(file)" : path)}: nothing was written, because {problem}");
+                Console.Error.WriteLine("fix: give ship-files a new or an empty folder");
+                return 2;
+            }
+
+            if (custom.CellsProblem != null) warnings.Add($"the ships' interior cells can't be read, so the files hold no decorations: {custom.CellsProblem}");
+            var cells = chosen.Where(s => custom.Cells.ContainsKey(s.Form.FormId)).ToDictionary(s => s.Form.FormId, s => custom.Cells[s.Form.FormId].FormId);
+            var undecoded = new List<string>();
+            var objects = ShipObject.In(c.Inner, body, cells.Values.ToHashSet(), undecoded);
+            warnings.AddRange(undecoded.Select(p => $"an object in a ship can't be read, so it isn't in the file: {p}"));
+            var decorations = chosen.Select(s => ShipFile.Decorations(cells.TryGetValue(s.Form.FormId, out uint cell) ? objects[cell] : [])).ToList();
+            // Nothing else can name an item that was created during play, so it stays out, and that is said.
+            int createdItems = cells.Values.Distinct().Sum(cell => objects[cell].Count(o => !o.Removed && o.Base != null)) - decorations.Sum(l => l.Count);
+            if (createdItems > 0) warnings.Add($"{createdItems:N0} object(s) inside are made from something in no plugin the save lists, so they aren't in the files");
+            var game = Game(args);
+            var forms = chosen.SelectMany(s => s.Parts.Select(p => p.Form)).Concat(decorations.SelectMany(l => l.Select(o => o.Base!.Value))).ToList();
+            game?.LoadMany(forms.DistinctBy(f => f.FormId));
+            Func<FormRef, string?>? name = game == null ? null : f => game.Get(f)?.Name is { Length: > 0 } n ? n : null;
+
+            writing = true;
+            if (chosen.Count > 0) Directory.CreateDirectory(folder);
+            for (int i = 0; i < chosen.Count; i++)
+            {
+                using (var fs = new FileStream(Path.Combine(folder, files[i]), FileMode.CreateNew, FileAccess.Write))
+                    fs.Write(System.Text.Encoding.UTF8.GetBytes(ShipFile.Text(chosen[i], decorations[i], g.CurrentGameVersion, tool, name)));
+                Console.WriteLine($"  {(redact ? "(file)" : files[i])}  {chosen[i].Parts.Count:N0} parts, {decorations[i].Count:N0} objects inside " +
+                                  $"({decorations[i].Count(o => o.Decoration):N0} placed in decorating mode)");
+            }
+            warnings.InsertRange(0, g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []));
+            warnings.AddRange(MissingPlugins(forms, game));
+            foreach (var w in warnings) Console.Error.WriteLine($"warning: {w}");
+            int unnamed = cells.Values.Distinct().Sum(cell => objects[cell].Count(o => !o.Removed && o.Base == null));
+            if (unnamed > 0) Console.WriteLine($"Note: {unnamed:N0} more object(s) inside aren't in the files, because the save doesn't say what they are.");
+            if (noList > 0) Console.WriteLine($"Note: {NoPartList} Opening such a ship in the ship builder and saving it there may give it one; that isn't tested.");
+            string[] skipped = [.. new[] { (noList, "with no part list of its own in the save"), (refused.Count, "with a part list that can't be written (see the warning)"),
+                                           (notOwned, "that the player doesn't own") }.Where(x => x.Item1 > 0).Select(x => $"{x.Item1:N0} {x.Item2}")];
+            string result = $"wrote {chosen.Count:N0} ship file(s) to {(redact ? "(folder)" : folder)}; skipped {noList + refused.Count + notOwned:N0}" +
+                            (skipped.Length == 0 ? "" : $": {string.Join(", ", skipped)}");
+            Console.WriteLine(result);
+            Log($"ship-files: {chosen.Count} written, {noList} with no part list, {refused.Count} refused, {notOwned} not owned");
+            return warnings.Count == 0 && chosen.Count > 0 ? 0 : 1;
         }
         case "outposts":
         {
@@ -841,6 +998,31 @@ int CompareRecords(string plugin, List<(string Label, string Path)> first, List<
     return warnings.Count > 0 ? 1 : 0;
 }
 
+// A ship's name is the player's own text, so --redact hides it like the player's name.
+string ShipName(CustomShip s) => redact ? "(redacted)" : s.Name;
+
+/// <summary>The one ship with this name (whatever its letter case) or form ID; null after an error that says why there isn't one.</summary>
+FormRef? PickShip(string wanted, CustomShips custom, IReadOnlyList<OwnedShip>? owned)
+{
+    var found = custom.Ships.Where(s => s.Name.Equals(wanted, StringComparison.OrdinalIgnoreCase)).Select(s => s.Form).ToList();
+    string hex = wanted.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? wanted[2..] : wanted;
+    if (found.Count == 0 && uint.TryParse(hex, System.Globalization.NumberStyles.AllowHexSpecifier, null, out uint id))
+        found = custom.Ships.Select(s => s.Form).Concat((owned ?? []).Select(s => s.Form)).Where(f => f.FormId == id).DistinctBy(f => f.FormId).ToList();
+    if (found.Count == 1) return found[0];
+    string shown = redact ? "(ship)" : $"\"{wanted}\"";
+    if (found.Count == 0)
+    {
+        Console.Error.WriteLine($"error: --ship {shown}: the save has no ship with that name or form ID");
+        Console.Error.WriteLine("fix: `sf-save-reader ships <file.sfs>` lists the ships with their names and form IDs; put a name with spaces in quotes");
+        return null;
+    }
+    Console.Error.WriteLine($"error: --ship {shown}: {found.Count} ships have that name");
+    foreach (var f in found)
+        Console.Error.WriteLine($"  {f}  {custom.Find(f.FormId)!.Parts.Count:N0} parts{(owned == null ? "" : owned.Any(s => s.Owned && s.Form.FormId == f.FormId) ? ", owned by the player" : ", not owned by the player")}");
+    Console.Error.WriteLine($"fix: give --ship the form ID instead, for example --ship {found[0].FormId:X8}");
+    return null;
+}
+
 string FileName(string path) => redact ? "(redacted)" : Path.GetFileName(path);
 
 string Fix(Exception e)
@@ -848,6 +1030,8 @@ string Fix(Exception e)
     string m = e.Message;
     return e switch
     {
+        _ when writing && args[0].Equals("ship-files", StringComparison.OrdinalIgnoreCase) =>
+            "give ship-files a new folder that you can write to and that has room; the files listed above, if any, are complete",
         _ when writing => "give extract an output file in a folder that exists, that you can write to and that has room for it",
         FileNotFoundException or DirectoryNotFoundException when current.StartsWith("--data") || m.Contains("--data") || m.Contains("Data folder") =>
             "give the game's Data folder with --data <folder> (Steam: ...\\steamapps\\common\\Starfield\\Data; " +
@@ -893,7 +1077,7 @@ static bool AsksForHelp(string[] a)
 }
 
 /// <summary>Whether an option is followed by a value. --data isn't listed: its folder is optional (`--data -h` asks for help).</summary>
-static bool TakesValue(string option) => option is "--log" or "--type" or "--plugin" or "--limit" or "--lang" or "--filter" or "--top";
+static bool TakesValue(string option) => option is "--log" or "--type" or "--plugin" or "--limit" or "--lang" or "--filter" or "--top" or "--ship";
 
 /// <summary>The --limit of records and positions; none, or 0, lists everything.</summary>
 static int Limit(string[] a) => Opt(a, "--limit") is string s && Number(s, "--limit") is > 0 and int n ? n : int.MaxValue;
@@ -974,6 +1158,8 @@ static (int files, string[] flags, string[] values) CommandSpec(string cmd) => c
     "size" => (1, ["--json"], ["--top"]),
     "ships" or "outposts" => (1, ["--json"], ["--lang"]),
     "compare" => (2, ["--quests"], ["--plugin", "--lang"]),
+    "ship" => (1, ["--json"], ["--ship", "--lang"]),
+    "ship-files" => (2, [], ["--ship", "--lang"]),
     "extract" => (2, [], []),
     _ => (0, [], []),
 };
@@ -988,7 +1174,7 @@ static (string Error, string? Fix)? CheckOptions(string[] a, bool redact)
     var spec = CommandSpec(cmd);
     if (spec.files == 0) return null;
     bool grouped = cmd == "compare" && Grouped(a);
-    string form = $"sf-save-reader {cmd} {(cmd == "compare" ? "<a.sfs> <b.sfs>" : cmd == "extract" ? "<file.sfs> <out.bin>" : "<file.sfs>")} [options]";
+    string form = $"sf-save-reader {cmd} {(cmd == "compare" ? "<a.sfs> <b.sfs>" : cmd == "extract" ? "<file.sfs> <out.bin>" : cmd == "ship-files" ? "<file.sfs> <folder>" : cmd == "ship" ? "<file.sfs> --ship NAME" : "<file.sfs>")} [options]";
     if (grouped)
     {
         const string usage = "sf-save-reader compare --good <saves> --bad <saves> --quests (or --plugin NAME)";
@@ -1018,7 +1204,7 @@ static (string Error, string? Fix)? CheckOptions(string[] a, bool redact)
     else if (a[1].StartsWith("--")) return ($"{a[1]} comes before the save file: {form}", null);
     // compare and extract read their two files from the first two places, so an option may not come between them.
     if (spec.files == 2 && (a.Length < 3 || a[2].StartsWith("--")))
-        return ($"'{cmd}' needs its two files right after the command: {form}", null);
+        return ($"'{cmd}' needs its {(cmd == "ship-files" ? "save file and folder" : "two files")} right after the command: {form}", null);
     int files = 0;
     for (int i = 1; i < a.Length; i++)
     {
@@ -1051,9 +1237,13 @@ static (string Error, string? Fix)? CheckOptions(string[] a, bool redact)
         // Created objects have no plugin, so an empty name would list them.
         if (s == "--plugin" && string.IsNullOrWhiteSpace(v))
             return ("--plugin needs a plugin's file name, for example --plugin MyMod.esm", "give the plugin's name after --plugin; `dump` lists a save's plugins");
+        if (s == "--ship" && string.IsNullOrWhiteSpace(v))
+            return ("--ship needs a ship's name or form ID", "give the name or form ID after --ship; `ships` lists them");
         if (s == "--lang" && !string.IsNullOrWhiteSpace(v) && !GameData.IsLanguageCode(v))
             return ($"--lang \"{v}\" isn't a language code; give one such as en, de or fr", "leave --lang out for English, or give a code such as de");
     }
+    if (cmd == "ship" && !a.Contains("--ship"))
+        return ($"'ship' needs --ship with a ship's name or form ID: {form}", "add --ship with the name or form ID; `ships` lists them");
     if (cmd == "compare" && a.Contains("--quests") && a.Contains("--plugin"))
         return ("compare takes --quests or --plugin, not both; run it once for each", "take out --quests or --plugin");
     if (cmd == "compare" && a.Contains("--lang") && !a.Contains("--quests") && !a.Contains("--plugin"))
@@ -1078,10 +1268,150 @@ static string AnglesText(float? x, float? y, float? z)
     return $"angles x {One(x)} y {One(y)} z {One(z)}";
 }
 
+/// <summary>The form of a plugin's record that no save names, for a lookup in the game's plugins.</summary>
+static FormRef FormOf(FormKey k) => new() { FormId = k.LocalId | 0x01000000, Plugin = k.Plugin, LocalId = k.LocalId };
+
+static string StatNumber(double v) => v.ToString("#,0.####");
+
+/// <summary>What makes a ship's statistics incomplete or doubtful.</summary>
+static List<string> StatWarnings(ShipStats s)
+{
+    var list = new List<string>();
+    if (s.NotFound.Count > 0)
+        list.Add($"the statistics are incomplete: {s.NotFound.Count} part(s) weren't found (" +
+                 string.Join(", ", s.NotFound.GroupBy(p => p.Form.IsNull || p.Form.IsCreated ? "in no plugin" : p.Form.Plugin, StringComparer.OrdinalIgnoreCase)
+                     .Select(x => $"{x.Count()} {(x.Key == "in no plugin" ? "" : "from ")}{x.Key}")) +
+                 "). Every sum and the class can be too low, a weapon group can miss some of its weapons, and the speeds leave out any engine among them");
+    foreach (var w in s.WeaponsNotFound) list.Add($"the weapon {w} wasn't found, so its group has no numbers");
+    if (s.CurveValues > 0) list.Add($"{s.CurveValues} of the parts' numbers name a curve table, which this reader doesn't apply, so the statistics can be off");
+    return list;
+}
+
+/// <summary>What the statistics are, and which plugins changed them.</summary>
+static string[] StatNotes(ShipStats? s)
+{
+    if (s == null) return [];
+    var notes = new List<string>
+    {
+        "the statistics are values before skills, crew and power settings. The weapon numbers come from the game's records and weren't compared with the numbers the game shows.",
+    };
+    if (s.All().Any(v => v.Kind.Rule != StatRule.Sum && v.Highest > v.Value))
+        notes.Add("the engines are of different kinds. The top speed is the slowest engine's; the other engine ratings are shown from the lowest to the highest, because which one counts isn't known.");
+    foreach (var x in s.Changed.GroupBy(c => (c.Record.ChangedBy, May: string.Join(" or ", c.Record.MayAlsoWin))))
+        notes.Add($"{x.Count()} kind(s) of part or weapon have numbers changed by {x.Key.ChangedBy}{(x.Key.May.Length > 0 ? $", a guess: {x.Key.May} may win instead" : "")}.");
+    return [.. notes];
+}
+
+// + 0.0: a small negative number rounds to -0.0, which becomes 0.
+static string PlaceText(float x, float y, float z) => string.Join("  ", new[] { ("x", x), ("y", y), ("z", z) }.Select(a => $"{a.Item1} {Math.Round(a.Item2, 2) + 0.0,7:F2}"));
+
+static string PaintText(ShipPart p) => p.Paint is not { } paint ? "default"
+    : string.Join(" ", paint.Select(c => c == null ? "-" : "#" + string.Concat(c.Select(v => $"{(int)Math.Round(Math.Clamp(v, 0, 1) * 255):X2}"))));
+
+object ShipJson(ShipView v, GameData? game)
+{
+    string Name(FormKey k) => game?.Get(k.Plugin, k.LocalId)?.Name ?? "";
+    object Item(FormRef f) => new { form = f.ToString(), plugin = f.Plugin, localId = $"{f.LocalId:X}", name = game?.Get(f)?.Name ?? "" };
+    return new
+    {
+        name = v.Ship == null ? null : ShipName(v.Ship), form = v.Form.ToString(), formId = $"{v.Form.FormId:X8}", plugin = v.Form.Plugin, localId = $"{v.Form.LocalId:X}",
+        owned = v.OwnedKnown ? v.Mine?.Owned ?? false : (bool?)null, homeShip = v.OwnedKnown ? v.Mine?.Home ?? false : (bool?)null,
+        template = v.Template is { } t ? new { plugin = t.Plugin, localId = $"{t.LocalId:X}", name = game?.Describe(game.Get(t.Plugin, t.LocalId)) ?? "" } : null,
+        hasPartList = v.Ship != null,
+        parts = v.Ship?.Parts.Select(p => new { id = p.Id, part = Item(p.Form), position = p.Position, rotation = p.Rotation, paint = p.Paint }),
+        weaponGroups = v.Ship?.WeaponGroups.Select((part, i) =>
+        {
+            var w = v.Stats?.Weapons.FirstOrDefault(x => x.Number == i + 1);
+            return new
+            {
+                part, parts = w?.Parts, weapon = w?.Weapon is { } k ? new { plugin = k.Plugin, localId = $"{k.LocalId:X}", name = Name(k) } : null, powerEach = w?.PowerEach,
+                damage = w?.Numbers?.Damage, shieldDamage = w?.Numbers == null ? null : Damage(w.Numbers, ShipStats.ShieldDamage),
+                emDamage = w?.Numbers == null ? null : Damage(w.Numbers, ShipStats.EmDamage),
+                firing = w?.Numbers == null ? null : Firing(w.Numbers), shotsPerSecond = w?.Numbers?.ShotsPerSecond,
+                burstCount = w?.Numbers is { FiringType: 1 } ? w.Numbers.BurstCount : null, burstDelay = w?.Numbers is { FiringType: 1 } ? w.Numbers.BurstDelay : null,
+                minRange = w?.Numbers?.MinRange, maxRange = w?.Numbers?.MaxRange, outOfRangeDamageMult = w?.Numbers?.OutOfRangeMult,
+                critDamageMult = w?.Numbers?.CritMult, magazine = w?.Numbers?.Magazine, rechargeTime = w?.Numbers?.RechargeTime, rechargeDelay = w?.Numbers?.RechargeDelay,
+            };
+        }),
+        interiorCell = v.Cell is FormRef c ? $"{c.FormId:X8}" : null,
+        objects = v.Objects.Select(o => new
+        {
+            formId = $"{o.Form.FormId:X8}", item = Item(o.Base!.Value), placed = o.Decoration, position = new[] { o.Position.X, o.Position.Y, o.Position.Z },
+            rotation = new[] { o.Position.AngleX ?? 0, o.Position.AngleY ?? 0, o.Position.AngleZ ?? 0 }, scale = o.Scale,
+        }),
+        unnamedObjects = v.Unnamed, removedObjects = v.Removed,
+        statistics = v.Stats is not { } s ? null : new
+        {
+            shipClass = s.Class, engines = s.Engines, partsNotFound = s.NotFound.Count,
+            values = s.All().ToDictionary(x => x.Kind.Key, x => x.Kind.Rule == StatRule.EngineRange
+                ? (object)new { lowest = Math.Round(x.Value, 4), highest = Math.Round(x.Highest, 4) } : Math.Round(x.Value, 4)),
+        },
+    };
+}
+
+static uint? Damage(WeaponNumbers w, uint type) => w.DamageTypes.TryGetValue(new("Starfield.esm", type), out uint v) ? v : null;
+static string? Firing(WeaponNumbers w) => w.FiringType switch { 0 => "single", 1 => "burst", 2 => "automatic", _ => null };
+
+void PrintShip(ShipView v, GameData? game)
+{
+    string Named(FormRef f) => f.IsNull ? "(no form)" : f.IsCreated ? $"{f}" : $"{f.Plugin}:{f.LocalId:X}{(game?.Describe(f) is { Length: > 0 } n ? "  " + n : "")}";
+    string Key(FormKey k) => $"{k}{(game?.Describe(game.Get(k.Plugin, k.LocalId)) is { Length: > 0 } n ? "  " + n : "")}";
+    string owner = !v.OwnedKnown ? "whether the player owns it isn't known (see the warning)"
+        : v.Mine is { Owned: true } ? v.Mine.Home ? "owned by the player, the home ship" : "owned by the player" : "not owned by the player";
+    Console.WriteLine($"Ship            {(v.Ship == null ? "" : $"\"{ShipName(v.Ship)}\"  ")}{v.Form}, {owner}");
+    Console.WriteLine($"Made from       {(v.Template is { } t ? Key(t) : "a template the save doesn't name")}");
+    if (v.Ship == null) Console.WriteLine($"Parts           not in the save: {NoPartList}");
+    else
+    {
+        Console.WriteLine($"Parts           {v.Ship.Parts.Count:N0} (number, position, angles in degrees, paint, part)");
+        foreach (var p in v.Ship.Parts)
+            Console.WriteLine($"  {p.Id,3}  {PlaceText(p.Position[0], p.Position[1], p.Position[2])}  {AnglesText(p.Rotation[0], p.Rotation[1], p.Rotation[2])}  " +
+                              $"paint {PaintText(p)}  {Named(p.Form)}");
+        Console.WriteLine("Weapon groups");
+        for (int i = 0; i < v.Ship.WeaponGroups.Count; i++)
+        {
+            int? part = v.Ship.WeaponGroups[i];
+            Console.WriteLine($"  {i + 1}  {(part is int n ? $"part {n}, {Named(v.Ship.Parts[n].Form)}" : "empty")}");
+            if (v.Stats?.Weapons.FirstOrDefault(w => w.Number == i + 1) is not { Weapon: not null } g) continue;
+            Console.WriteLine($"     {g.Parts.Count:N0} on the ship (parts {string.Join(", ", g.Parts)}){(g.PowerEach is double pw ? $", power {StatNumber(pw)} each, {StatNumber(pw * g.Parts.Count)} in all" : "")}");
+            if (g.Numbers is not { } w) continue;
+            string One(string label, double? value) => value is double x ? $"{label} {StatNumber(x)}" : "";
+            Console.WriteLine("     each: " + string.Join(", ", new[]
+            {
+                One("hull damage", w.Damage), One("shield damage", Damage(w, ShipStats.ShieldDamage)), One("EM damage", Damage(w, ShipStats.EmDamage)),
+                Firing(w) is string f ? $"{f}{(w.FiringType == 1 ? $" of {w.BurstCount}" : "")}" : "", One("shots per second", w.ShotsPerSecond),
+                w.MinRange is float a && w.MaxRange is float b ? $"range {StatNumber(a)} to {StatNumber(b)}" : "", One("critical hit x", w.CritMult), One("magazine", w.Magazine is 0 ? null : w.Magazine),
+            }.Where(x => x.Length > 0)));
+        }
+    }
+    int decorations = v.Objects.Count(o => o.Decoration);
+    Console.WriteLine($"Objects inside  {(v.Cell == null ? "not known: the save names no interior cell for the ship" : $"{v.Objects.Count:N0} that the save names{(v.Objects.Count == 0 ? "" : $", {decorations:N0} of them placed in decorating mode")}")}");
+    foreach (var o in v.Objects.OrderByDescending(o => o.Decoration))
+        Console.WriteLine($"  {(o.Decoration ? "placed" : "other "),-6}  {PlaceText(o.Position.X, o.Position.Y, o.Position.Z)}  " +
+                          $"{AnglesText(o.Position.AngleX ?? 0, o.Position.AngleY ?? 0, o.Position.AngleZ ?? 0)}{(o.Scale == 1 ? "" : $"  scale {o.Scale:F2}")}  {Named(o.Base!.Value)}");
+    if (v.Unnamed > 0) Console.WriteLine($"  {v.Unnamed:N0} more have a position, but their records don't say what they are");
+    if (v.Removed > 0) Console.WriteLine($"  {v.Removed:N0} more are marked as deleted or disabled, so they aren't in the ship any more");
+    if (v.Stats is { } s)
+    {
+        Console.WriteLine("Statistics (before skills, crew and power settings)");
+        foreach (var heading in s.All().GroupBy(x => x.Kind.Heading))
+        {
+            Console.WriteLine($"  {heading.Key}");
+            if (heading.Key == "Core") Console.WriteLine($"    {"class",-26} {s.Class ?? "none of the parts has one"}");
+            if (heading.Key == "Movement") Console.WriteLine($"    {"engines",-26} {s.Engines:N0}");
+            foreach (var x in heading)
+                Console.WriteLine($"    {x.Kind.Label,-26} {StatNumber(x.Value)}{(x.Kind.Rule == StatRule.EngineRange && x.Highest > x.Value ? $" to {StatNumber(x.Highest)}" : "")}");
+        }
+        foreach (var w in StatWarnings(s)) Console.WriteLine($"  {char.ToUpperInvariant(w[0])}{w[1..]}.");
+    }
+    else if (v.Ship != null) Console.WriteLine("Statistics      need --data (the game's Data folder)");
+    foreach (var n in StatNotes(v.Stats)) Console.WriteLine($"Note: {n}");
+}
+
 /// <summary>What the output of ships can't say, printed with every run.</summary>
 static string[] ShipNotes() =>
 [
-    "no field is known that says whether a ship was changed in the ship builder. The template is what the ship was made from, not the parts it has now.",
+    NoPartList,
     "the part counts cover every place the save keeps these scripts for: other people's ships too, and some places that aren't ships. This reader can't tell which ship a part belongs to.",
 ];
 
@@ -1251,6 +1581,12 @@ void PrintDump(string file, SfsContainer c, SaveGame g)
     foreach (var w in g.Warnings)
         Console.WriteLine($"WARNING         {w}");
 }
+
+/// <summary>What the ship command shows. <paramref name="Ship"/> is null for a ship the save has no part list for;
+/// <paramref name="Objects"/> are the ones whose record says what they are, <paramref name="Unnamed"/> counts the ones
+/// whose record doesn't, and <paramref name="Removed"/> the ones that are deleted or disabled.</summary>
+sealed record ShipView(FormRef Form, CustomShip? Ship, OwnedShip? Mine, bool OwnedKnown, FormKey? Template, FormRef? Cell,
+                       IReadOnlyList<ShipObject> Objects, int Unnamed, int Removed, ShipStats? Stats);
 
 /// <summary>A write to the screen output failed. An IOException still, so that extract keeps its own words for it.</summary>
 sealed class ScreenException(IOException e) : IOException(e.Message, e);

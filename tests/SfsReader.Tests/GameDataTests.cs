@@ -15,12 +15,12 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
 
     // ---- made-up plugin writer ----
 
-    static byte[] Sub(string type, byte[] data) =>
+    internal static byte[] Sub(string type, byte[] data) =>
         new Writer().Ascii(type).U16((ushort)data.Length).Bytes(data).ToArray();
-    static byte[] Z(string s) => [.. Encoding.UTF8.GetBytes(s), 0];
-    static byte[] U32(uint v) => BitConverter.GetBytes(v);
+    internal static byte[] Z(string s) => [.. Encoding.UTF8.GetBytes(s), 0];
+    internal static byte[] U32(uint v) => BitConverter.GetBytes(v);
 
-    static byte[] Record(string type, uint formId, byte[] body, bool compress = false, uint flags = 0)
+    internal static byte[] Record(string type, uint formId, byte[] body, bool compress = false, uint flags = 0)
     {
         if (compress)
         {
@@ -32,13 +32,15 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
         return new Writer().Ascii(type).U32((uint)body.Length).U32(flags).U32(formId).U32(0).U16(0).U16(0).Bytes(body).ToArray();
     }
 
-    static byte[] Group(string label, params byte[][] records)
+    internal static byte[] Group(string label, params byte[][] records)
     {
         var inner = records.SelectMany(r => r).ToArray();
         return new Writer().Ascii("GRUP").U32((uint)(24 + inner.Length)).Ascii(label).U32(0).U32(0).U32(0).Bytes(inner).ToArray();
     }
 
-    void Plugin(string name, uint flags, string[] masters, params byte[][] groups)
+    void Plugin(string name, uint flags, string[] masters, params byte[][] groups) => WritePlugin(dir, name, flags, masters, groups);
+
+    internal static void WritePlugin(string dir, string name, uint flags, string[] masters, params byte[][] groups)
     {
         var hdr = new Writer().Bytes(Sub("HEDR", new byte[12]));
         foreach (var m in masters) hdr.Bytes(Sub("MAST", Z(m))).Bytes(Sub("DATA", new byte[8]));

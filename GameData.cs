@@ -41,7 +41,7 @@ public sealed record Placement(float X, float Y, float Z, float AngleX, float An
 /// <param name="dataDir">The game's Data folder.</param>
 /// <param name="language">The language of names in localized plugins.</param>
 /// <param name="mastersDir">Optional: see <see cref="MastersDir"/>.</param>
-public sealed class GameData(string dataDir, string language = "en", string? mastersDir = null)
+public sealed partial class GameData(string dataDir, string language = "en", string? mastersDir = null)
 {
     public string DataDir { get; } = dataDir;
     /// <summary>A second folder, looked in only for a plugin's master that <see cref="DataDir"/> lacks, and only to read
@@ -535,7 +535,7 @@ public sealed class GameData(string dataDir, string language = "en", string? mas
         if (targets.Count == 0) return;
         var origins = targets.Keys.Select(k => k.Plugin).ToHashSet();
         var winners = new Dictionary<(string, uint), List<(string Plugin, Placement Where)>>();   // every overrider of a reference, in list order
-        var masterSets = new Dictionary<string, HashSet<string>>();
+        var overriders = new OverrideOrder(order);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         int scanned = 0;
         foreach (var (p, _) in order)
@@ -549,7 +549,7 @@ public sealed class GameData(string dataDir, string language = "en", string? mas
             {
                 var masters = ReadHeader(PluginPath(p)).Masters.Select(m => m.ToLowerInvariant()).ToHashSet();
                 mine = origins.Where(masters.Contains).ToHashSet();
-                masterSets[p.ToLowerInvariant()] = masters;
+                overriders.Masters[p.ToLowerInvariant()] = masters;
             }
             catch (Exception e) when (IsDamage(e))
             {
@@ -567,37 +567,56 @@ public sealed class GameData(string dataDir, string language = "en", string? mas
                 Warn($"{p}: can't read its records for overrides ({e.Message})");
             }
         }
+        foreach (var (key, list) in winners)
+        {
+            var (w, rivals) = overriders.Pick(list, c => c.Plugin);
+            var r = targets[key];
+            asked[r.Plugin][r.LocalId] = r with { Placed = w.Where, PlacedFrom = w.Plugin, PlacedMayAlsoWin = rivals };
+        }
+        Log?.Invoke($"overrides: {scanned} plugin(s) read, {winners.Count} of {targets.Count} placed reference(s) overridden, {clock.ElapsedMilliseconds} ms");
+    }
+
+    /// <summary>Picks the winning override of a form from the save's plugin list and the plugins' master lists.</summary>
+    sealed class OverrideOrder
+    {
+        /// <summary>Each plugin's masters (names in lower case), filled in as the plugins' headers are read.</summary>
+        public Dictionary<string, HashSet<string>> Masters { get; } = [];
+        readonly Dictionary<string, string> prevSameKind = [];
+        readonly Dictionary<(string, string), bool> known = [];
+
         // The save's list groups full, light and medium plugins, so it orders plugins only within a kind: each plugin
         // loads after the one of its own kind listed before it, and after its masters. The kind is the save's own, not
         // the plugin's header now: a plugin made light or medium since the save is still in the save's full group.
-        var prevSameKind = new Dictionary<string, string>();
-        var lastOfKind = new Dictionary<string, string>();
-        foreach (var (p, kind) in order)
+        public OverrideOrder(IReadOnlyList<(string Name, string Kind)> order)
         {
-            string k = p.ToLowerInvariant();
-            if (lastOfKind.TryGetValue(kind, out var prev) && prev != k) prevSameKind[k] = prev;
-            lastOfKind[kind] = k;
+            var lastOfKind = new Dictionary<string, string>();
+            foreach (var (p, kind) in order)
+            {
+                string k = p.ToLowerInvariant();
+                if (lastOfKind.TryGetValue(kind, out var prev) && prev != k) prevSameKind[k] = prev;
+                lastOfKind[kind] = k;
+            }
         }
-        var known = new Dictionary<(string, string), bool>();
-        bool Before(string a, string b) => known.TryGetValue((a, b), out bool v) ? v : known[(a, b)] = LoadsBefore(a, b, masterSets, prevSameKind);
-        foreach (var (key, list) in winners)
+
+        bool Before(string a, string b) => known.TryGetValue((a, b), out bool v) ? v : known[(a, b)] = LoadsBefore(a, b, Masters, prevSameKind);
+
+        /// <summary>The winner of these overriders (in the order of the save's list), and the other plugins that may win
+        /// instead. Call it when <see cref="Masters"/> is complete.</summary>
+        public (T Winner, List<string> Rivals) Pick<T>(List<T> list, Func<T, string> plugin)
         {
             // A plugin that another overrider lists as a master loses to it, whatever their places in the save's list.
             // Of the rest, one that certainly loads before another (through master lists and the order within a kind)
             // loses too. One left wins for certain; with more (unrelated plugins of different kinds) the last in the
             // list is shown and the others are named as possible winners.
-            var left = list.Where(c => !list.Any(d => DependsOn(d.Plugin.ToLowerInvariant(), c.Plugin.ToLowerInvariant(), masterSets))).ToList();
+            var left = list.Where(c => !list.Any(d => DependsOn(plugin(d).ToLowerInvariant(), plugin(c).ToLowerInvariant(), Masters))).ToList();
             var free = left.Where(c => !left.Any(d =>
             {
-                string a = c.Plugin.ToLowerInvariant(), b = d.Plugin.ToLowerInvariant();
+                string a = plugin(c).ToLowerInvariant(), b = plugin(d).ToLowerInvariant();
                 return a != b && Before(a, b) && !Before(b, a);
             })).ToList();
             var w = (free.Count > 0 ? free : left.Count > 0 ? left : list)[^1];
-            var rivals = free.Where(c => !c.Plugin.Equals(w.Plugin, StringComparison.OrdinalIgnoreCase)).Select(c => c.Plugin).ToList();
-            var r = targets[key];
-            asked[r.Plugin][r.LocalId] = r with { Placed = w.Where, PlacedFrom = w.Plugin, PlacedMayAlsoWin = rivals };
+            return (w, free.Where(c => !plugin(c).Equals(plugin(w), StringComparison.OrdinalIgnoreCase)).Select(plugin).ToList());
         }
-        Log?.Invoke($"overrides: {scanned} plugin(s) read, {winners.Count} of {targets.Count} placed reference(s) overridden, {clock.ElapsedMilliseconds} ms");
     }
 
     /// <summary>Whether <paramref name="plugin"/> lists <paramref name="other"/> as a master, directly or through other

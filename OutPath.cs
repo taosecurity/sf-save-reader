@@ -29,9 +29,7 @@ public static class OutPath
         string name = Path.GetFileName(path);
         if (name.Length == 0) return "it names a folder";
         if (name.EndsWith('.') || name.EndsWith(' ')) return "the name ends in a dot or a space (Windows drops them, so it could name another file)";
-        // Refused on every system, so one output name means the same thing everywhere (the shared out-paths test set).
-        if (path.IndexOf(':', Path.IsPathRooted(path) && path.Length > 1 && path[1] == ':' ? 2 : 0) >= 0)
-            return "the name holds a colon (on Windows that writes a hidden stream into another file)";
+        if (HasColon(path)) return "the name holds a colon (on Windows that writes a hidden stream into another file)";
         if (GameFile(name) is string bad) return bad;
         string full;
         try { full = Path.GetFullPath(path); }
@@ -58,6 +56,20 @@ public static class OutPath
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return null;
+    }
+
+    // Refused on every system, so one output name means the same thing everywhere (the shared out-paths test set).
+    static bool HasColon(string path) => path.IndexOf(':', Path.IsPathRooted(path) && path.Length > 1 && path[1] == ':' ? 2 : 0) >= 0;
+
+    /// <summary>Why files must not be written into the folder <paramref name="path"/> names, or null when they may be. The
+    /// folder doesn't have to be there yet.</summary>
+    public static string? FolderProblem(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return "the name is empty";
+        path = StripLongPrefix(path);
+        if (HasColon(path)) return "the name holds a colon (on Windows that writes a hidden stream into another file)";
+        if (File.Exists(path)) return "it is a file, not a folder";
+        return Directory.Exists(path) ? null : GameFile(Path.GetFileName(path));
     }
 
     /// <summary>On Windows, a long-path prefix on a drive or UNC path (\\?\C:\x, \\?\UNC\server\share\x) names the same

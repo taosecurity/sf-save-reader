@@ -9,7 +9,7 @@ public class ShipTests(Xunit.Abstractions.ITestOutputHelper output)
     const uint ShipQuest = 0x174A2;
 
     /// <summary>A quest record holding these aliases: (alias ID, refid kind, payload).</summary>
-    static byte[] QuestRecord(uint quest, params (uint Id, uint Kind, uint Payload)[] aliases)
+    internal static byte[] QuestRecord(uint quest, params (uint Id, uint Kind, uint Payload)[] aliases)
     {
         var data = new Writer().U8(0).U16(0).U32((uint)aliases.Length);
         foreach (var a in aliases) data.U32(a.Id).U8(0);
@@ -21,7 +21,7 @@ public class ShipTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     /// <summary>A created ship's record; its base is named only when change flag 0x8000 is clear.</summary>
-    static byte[] CreatedShip(uint id, uint template, uint changeFlags = 0x80000001) =>
+    internal static byte[] CreatedShip(uint id, uint template, uint changeFlags = 0x80000001) =>
         new Writer().U8(0x0A).Ref(2, id).U32(changeFlags).Vsval(3).Ref(1, 0x800).Ref(1, template).Ref(2, id).ToArray();
 
     /// <summary>Made-up script data: the strings, one script type and one struct type, then the script objects (type, handle kind).</summary>
@@ -73,16 +73,17 @@ public class ShipTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal("", err);
         var lines = text.Replace("\r", "").Split('\n');
         Assert.Equal("Owned ships     3", lines[0]);
+        const string none = "    no part list of its own in the save";
         Assert.Equal(
         [
-            "  00000901 Starfield.esm:901", "    made from a template its plugin names (--data shows it)",
-            "  FF000812 (created)  (home ship)", "    made from Starfield.esm:900",
-            "  FF000813 (created)", "    made from a template the save doesn't name",
-            "  FF000814 (created)  (previous home ship, not in the list of owned ships)", "    made from Starfield.esm:902",
-        ], lines[1..9]);
+            "  00000901 Starfield.esm:901", "    made from a template its plugin names (--data shows it)", none,
+            "  FF000812 (created)  (home ship)", "    made from Starfield.esm:900", none,
+            "  FF000813 (created)", "    made from a template the save doesn't name", none,
+            "  FF000814 (created)  (previous home ship, not in the list of owned ships)", "    made from Starfield.esm:902", none,
+        ], lines[1..13]);
         Assert.Contains("          2  ArmillaryScript", text);
         Assert.Contains("          3  TrapPressurizedTankScript", text);
-        Assert.Contains("whether a ship was changed in the ship builder", text);
+        Assert.Contains("a ship gets a part list of its own in the save when it is changed in the ship builder", text);
         Assert.Contains("which ship a part belongs to", text);
         Assert.DoesNotContain("999", text);
         Assert.DoesNotContain("777", text);

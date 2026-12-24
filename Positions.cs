@@ -16,12 +16,18 @@ public sealed record RefPosition(FormRef Cell, byte Flags, float X, float Y, flo
 /// <summary>Reads the position block of placed-reference (save type 0) and actor (save type 1) change records.</summary>
 public static class Positions
 {
-    /// <summary>The change flag that says the record holds a position block.</summary>
-    public const uint ChangeFlag = 0x02000000;
+    /// <summary>The change flags that make the record name two forms before its own; either one means a position block.</summary>
+    public const uint MovedFlags = 0x02000008;
+    /// <summary>The change flags that make the record name only the cell before its own form; either one means a position block.</summary>
+    public const uint PlacedFlags = 0x6;
 
-    /// <summary>Whether the record holds a position block: save type 0 or 1, with change flag 0x02000000 stored.</summary>
+    /// <summary>Whether the record starts as a created reference that names its base object does. Those always hold a position block.</summary>
+    static bool Created(ChangeRecord r) => r.Form.IsCreated && (r.ChangeFlags & BaseObject.NoBaseFlag) == 0;
+
+    /// <summary>Whether the record holds a position block: save type 0 or 1, and created during play with change flag
+    /// 0x8000 clear, or with one of <see cref="MovedFlags"/> or <see cref="PlacedFlags"/> set.</summary>
     public static bool Applies(ChangeRecord r) =>
-        r.FormType is 0 or 1 && r.HasChangeFlags && (r.ChangeFlags & ChangeFlag) != 0;
+        r.FormType is 0 or 1 && (Created(r) || (r.ChangeFlags & (MovedFlags | PlacedFlags)) != 0);
 
     /// <summary>Decodes the position block at the start of the record's data.</summary>
     /// <param name="d">The decompressed save data (<see cref="SfsContainer.Inner"/>).</param>
@@ -31,8 +37,12 @@ public static class Positions
     {
         if (!Applies(r))
             throw new InvalidDataException($"{r.Form}: not a position record (save type {r.FormType}, change flags 0x{r.ChangeFlags:X8})");
-        if (r.References.Count < 3)
-            throw new InvalidDataException($"{r.Form}: {r.References.Count} reference(s); a position record has at least 3");
+        // The references before the record's own form: the cell, and with these flags one more.
+        int own = Created(r) || (r.ChangeFlags & MovedFlags) != 0 ? 2 : 1;
+        if (r.References.Count <= own)
+            throw new InvalidDataException($"{r.Form}: {r.References.Count} reference(s); a position record with change flags 0x{r.ChangeFlags:X8} has at least {own + 1}");
+        if (r.References[own].FormId != r.Form.FormId)
+            throw new InvalidDataException($"{r.Form}: reference {own + 1} of its record is {r.References[own]}, where a position record names itself");
         if (r.DataOffset < 0 || r.DataSize < 0 || r.DataOffset + r.DataSize > d.LongLength)
             throw new InvalidDataException($"{r.Form}: its data runs past the end of the save data");
         if (r.DataSize < 13)
@@ -51,6 +61,34 @@ public static class Positions
         float? ay = (flags & 2) != 0 ? F() : null;
         float? az = (flags & 4) != 0 ? F() : null;
         return new RefPosition(r.References[0], flags, x, y, z, ax, ay, az);
+    }
+
+    /// <summary>The form flags and the scale (1 = normal) that follow the position; null for one the record doesn't hold.</summary>
+    /// <param name="d">The decompressed save data (<see cref="SfsContainer.Inner"/>).</param>
+    /// <exception cref="InvalidDataException">As for <see cref="Decode"/>, or the record's data ends before them.</exception>
+    public static (uint? FormFlags, float? Scale) After(byte[] d, ChangeRecord r)
+    {
+        var p = Decode(d, r);
+        if ((r.ChangeFlags & 0x11) == 0) return (null, null);
+        uint? formFlags = null;
+        try
+        {
+            var cur = new SaveBody.Cursor(d, r.DataOffset + p.BytesUsed, r.DataOffset + r.DataSize);
+            if ((p.Flags & 0x18) == 0) cur.U8();
+            if (!Created(r) && (r.ChangeFlags & MovedFlags) != 0) cur.U32();   // two i16
+            if ((r.ChangeFlags & 0x4) != 0)                                    // the physics state
+            {
+                cur.Skip(5, "physics state");
+                cur.Skip(cur.Vsval(), "physics state");
+            }
+            if ((r.ChangeFlags & 0x1) != 0)
+            {
+                formFlags = cur.U32();
+                cur.U16();
+            }
+            return (formFlags, (r.ChangeFlags & 0x10) != 0 ? cur.F32() : null);
+        }
+        catch (InvalidDataException e) { throw new InvalidDataException($"{r.Form}: what follows its position can't be read: {e.Message}", e); }
     }
 
     /// <summary>Radians to degrees, for output (the Creation Kit shows angles in degrees).</summary>

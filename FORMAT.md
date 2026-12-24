@@ -1,6 +1,6 @@
 # Starfield save format (.sfs)
 
-This file describes how a Starfield save is laid out, for anyone writing a reader. It covers Starfield 1.16.244 (save version 153, engine version 27): the container, the header, the plugin list, the change forms, the quest state inside quest records, the global data entries and the tables at the end of the save. It holds format descriptions only. No game code, pseudocode or disassembly is in it.
+This file describes how a Starfield save is laid out, for anyone writing a reader. It covers Starfield 1.16.244 (save version 153, engine version 27): the container, the header, the plugin list, the change forms, the quest state inside quest records, positions, ships and outposts, the global data entries and the tables at the end of the save. It holds format descriptions only. No game code, pseudocode or disassembly is in it.
 
 Each fact carries a tag that says where it came from:
 
@@ -141,9 +141,9 @@ What some types hold:
 | Type | Holds | Source |
 |---|---|---|
 | 1 | misc stats | `[class name]` |
-| 4 | the galaxy's component data | `[class name]` |
+| 4 | the galaxy's component data: ship templates and the ships changed in the ship builder (see "Ships changed in the ship builder") | `[class name]`, `[code 0x1418222F0]` |
 | 5 | the instanced forms database, a store of forms made as instances | `[code 0x14132BF40]`, `[class name]` |
-| 6 | the galaxy storage (stars and planets) | `[code 0x141822570]`, `[class name]` |
+| 6 | the galaxy storage (stars and planets): a row of component lists, one of which links ships to their cells (see "From a ship to its interior") | `[code 0x141822570]`, `[class name]` |
 | 7 | the planet manager's data | `[code 0x1418B1EB0]` |
 | 8 | the global variables | `[class name]` |
 | 15 | the input enable layers | `[code 0x1418237F0]` |
@@ -372,27 +372,44 @@ In the alias list, an alias that holds several forms has one entry for each form
 | 18 | `PlayerShips` | every ship the player owns, one entry each |
 | 19 | `PreviousHomeShip` | the home ship before that one |
 
-Each entry is the ship's reference: one that a plugin placed (the Frontier is Starfield.esm 0003F7E8), or one created during play. The template a created ship was made from is its base object (see "The base object of a created reference"); for a placed ship it is in the plugin. Ship templates are GBFM records. A ship changed in the ship builder isn't marked in any field we know.
+Each entry is the ship's reference: one that a plugin placed (the Frontier is Starfield.esm 0003F7E8), or one created during play. The template a created ship was made from is its base object (see "The base object of a created reference"); for a placed ship it is in the plugin. Ship templates are GBFM records. A ship changed in the ship builder has a part list of its own in global data entry 4 (see "Ships changed in the ship builder"). This file first said that no field we know marks such a ship (corrected 2026-12-24).
 
 `[file]`: in five of our own save-version-153 saves from four characters the quest's record decodes exactly and alias 18 holds 11, 5, 4, 3 and 1 ships. The home ship is among them in all five. In one save the previous home ship isn't, and its record names no template.
 
-## Reference positions (save types 0 and 1, change flag 0x02000000)
+## Reference positions (save types 0 and 1)
 
-Placed objects (save type 0, REFR) and actors (save type 1, ACHR) whose change flags include 0x02000000 hold where the save puts them. Added 2026-12-10 from our own saves and the game's own plugins only; no engine code was read for it.
+The records of placed objects (save type 0, REFR) and actors (save type 1, ACHR) can hold where the save puts them. Added 2026-12-10 from our own saves and the game's own plugins. Corrected 2026-12-24 from the game's save and load code: this section first gave change flag 0x02000000 as the only sign of a position, and more records have one.
 
-**References.** The first reference is the cell the object is in (in a few records a worldspace). The third is the record's own form. The second is usually the same as the first. When it differs, it is the base object for a created reference whose change flags leave out 0x8000 (see "The base object of a created reference"), and otherwise most often another cell or a worldspace.
+**Which records.** The start of a record depends on its form ID and its change flags, tested in this order `[code 0x141832F00]`, `[code 0x141835610]`:
 
-**Data.** The data starts with the position block, whatever other change flags are set:
+| Condition | References first | Data first |
+|---|---|---|
+| created during play, and 0x8000 clear | the cell, **the base object** | position block |
+| 0x02000000 or 0x8 set | the cell, another form | position block, then two i16 |
+| 0x2 or 0x4 set | the cell | position block |
+| 0x8000 set | the cell | nothing |
+| none of these | none | nothing |
+
+The next reference is the record's own form. In a few records the first reference is a worldspace, not a cell. The "another form" of the second row is usually the same as the first reference, and otherwise most often another cell or a worldspace.
+
+**The position block** `[code 0x141835C20]`:
 
 | Bytes | Field |
 |---|---|
-| 1 | flags: bit 0 = an x angle follows, bit 1 = a y angle, bit 2 = a z angle. Bits 3 and 4 are about what comes after the block (see below); bits 5 to 7 were never seen. |
+| 1 | flags: bit 0 = an x angle follows, bit 1 = a y angle, bit 2 = a z angle. Bits 3 and 4 = the last byte of the block is left out. Bits 5 to 7 were never seen. |
 | 12 | x, y, z: little-endian floats, in the same units as a plugin's placed position |
-| 4 each | the angles the flags name, in the order x, y, z: little-endian floats, in radians |
+| 4 each | the angles the flags name, in the order x, y, z: little-endian floats, in radians. An angle the save leaves out is 0. |
+| 1 | only when bits 3 and 4 are both clear; not identified |
 
-An angle the save leaves out is 0. After the block, a record with flag bit 3 or 4 set has 4 more bytes, and every record has more data after that. None of it is identified, so a reader should use only the block. The 22-byte and 26-byte records with change flags exactly 0x02000000 are the block with no angle or with the z angle, then those 4 bytes, then 5 more. A record that also has change flag 0x1 (28 bytes or more) holds the same block first.
+**After the block** (and the two i16, where the table has them), in this order:
 
-`[file]`: in 11 of our own save-version-153 saves, all 350,989 such records have a flags byte between 0x00 and 0x17, every stored angle is between -π and 2π, and in every record the third reference is the record's own form. Checked against the plugins:
+- with change flag 0x4, the physics state: 1 byte, a u32, a VSVAL size and that many bytes;
+- with 0x1, 6 bytes of form data: u32 form flags, then a u16 `[code 0x1405DF980]`;
+- with 0x10, the **scale**: a float, 1 = normal `[code 0x140B29700]`. Without 0x10 the save holds no scale for the reference.
+
+More data can follow, which isn't identified.
+
+`[file]`: in 15 of our own save-version-153 saves from 14 characters, all 2,247,128 records of save types 0 and 1 have their own form exactly where the table puts it, and every scale read for an object is a sensible number. In 11 saves the wider rule finds 453,136 positions where change flag 0x02000000 alone finds 183,602, and those 183,602 are read the same. In 11 saves, all 350,989 records with 0x02000000 have a flags byte between 0x00 and 0x17, and every stored angle is between -π and 2π. Checked against the plugins:
 
 - References the save keeps at their placed spot: in two of those saves, 352 references from the Shattered Space plugin have the saved x, y and z within 0.01 of the plugin's DATA position. Every angle the save stores matches the plugin's angle about the same axis (x: 19 of 19, y: 14 of 14, z: 269 of 269), and each angle the save leaves out is 0 in the plugin.
 - First references: the 25 different first references of those records that belong to the Shattered Space plugin are 24 CELL records and 1 WRLD.
@@ -414,6 +431,136 @@ Don't use the rule on a reference a plugin placed. When its second reference dif
 - Looked up in the plugins, every one of those 139,989 second references is something the game can place, and none is a cell or a worldspace: all 28,982 actors name an NPC_ record, all 1,536 hazards a HAZD record, and the 109,471 objects name furniture, statics, items, leveled lists, pack-ins, ship templates (GBFM) and the like.
 - **737,831 created records of these types have the flag set**, so the rule gives no base for them: 71% to 95% of them, depending on the save.
 - References a plugin placed, with their own form third: the second reference is never the base object the plugin gives them (0 of 23,326). When it differs from the first, it is a worldspace or a cell in most records.
+
+## Ships changed in the ship builder (global data type 4)
+
+Added 2026-12-24, with the three sections after it, from the game's save and load code and our own saves.
+
+**How to get to a ship.** Global data entry 4 holds each changed ship's name, template, parts and colors. Alias 18 of `SQ_PlayerShip` says which ships the player owns (see "The player's ships"). Entry 6 links each ship to its interior cell, and the change records whose first reference is that cell are the objects inside.
+
+### IDs in entries 4 and 6
+
+Both entries are a row of lists of the game's component database `[code 0x1418237F0]`, `[code 0x141822570]`. In them a form is a **u32 that holds a refid value**: the same 24-bit value as a 3-byte refid (see "Refids"), but little-endian and with a top byte of 0 `[code 0x14186BD40]`, `[code 0x14186BC80]`, `[code 0x1418599A0]`. 0 means no form. Below, **ID** means this field.
+
+A list is a u32 row count, then the rows. A row starts with the ID of the thing it belongs to and a u16, which is 0 in every row of entry 4 `[file]`.
+
+### List 1: ship templates
+
+Entry 4 holds two lists, one after the other, and nothing else `[code 0x141824020]`, `[code 0x1418222F0]`, `[code 0x14182DFC0]`. The first is SpaceshipTemplate `[class name]`, `[code 0x142166930]` (writer), `[code 0x142166C50]` (loader). A u32 count, then for each ship:
+
+| Type | Field |
+|---|---|
+| ID | the ship's reference |
+| u16 | 0 |
+| ID | a ship template (a GBFM form). For a ship that is also in list 2, it is the created base form that list 2 names (8 of 8) `[file]`. |
+| u64 | pair count |
+| 2 × ID each | pairs of forms, meaning not identified |
+
+It holds ships of every kind, not only the player's (3,317 rows in one save). A reader needs it only to find where list 2 starts.
+
+### List 2: the changed ships
+
+CustomShipComponent `[class name]`, `[code 0x1412FA330]`, `[code 0x1412F7300]` (writer), `[code 0x1412FA590]`, `[code 0x1412F6D70]` (loader). A u32 count, then for each ship:
+
+| Type | Field |
+|---|---|
+| ID | the ship's reference |
+| u16 | 0 |
+| ID | the template the ship was made from (a GBFM form) |
+| ID | the ship's own base form, created during play. It has no change record: the loader makes it again from the template under this form ID `[code 0x1412F9490]`. |
+| u32 | 3, the number of weapon groups |
+| 3 × u32 | the weapon groups: the number of a part, or 0xFFFFFFFF for an empty group (BGSSpaceshipWeaponBinding `[class name]`) |
+| u32 | part count |
+| 72 bytes each | the parts (next table) |
+| u32 + bytes | the ship's name: a u32 byte count, then UTF-8 text with no terminator `[code 0x140654F90]` |
+| i32 | an index into a keyword list of the game, or -1 for none `[code 0x1412F69C0]`. Always -1 in our saves. |
+
+The values are taken from the ship as it is when the game is saved `[code 0x1412F69C0]`, `[code 0x1412F6B80]`. The loader drops a ship that has no parts `[code 0x1412F8830]`.
+
+**A part (72 bytes)** `[code 0x1412F7300]`, `[code 0x1412F9C60]`, `[code 0x1412F9CE0]`:
+
+| Type | Field |
+|---|---|
+| ID | the part's base form |
+| 3 × f32 | position x, y, z |
+| 3 × f32 | rotation about x, y, z, in radians |
+| u32 | color mask |
+| u32 | 3, the number of colors |
+| 9 × f32 | three colors: red, green and blue of the first, then of the second, then of the third |
+
+**The part number isn't stored.** The loader numbers the parts 0, 1, 2 and so on in the order of the list `[code 0x1412F7080]`, `[code 0x14045DCA0]`, and the weapon groups use those numbers. A part whose form is gone (its plugin was removed) is skipped without using a number `[code 0x1412F7080]`, so in the game the numbers after it move down by one.
+
+**Colors.** Each value is a float from 0 to 1. The mask says which of the three colors the part has of its own: bit 0 the first, bit 1 the second, bit 2 the third. For a clear bit the game looks for that color in the part's named color row instead `[code 0x14093E430]`, `[code 0x142145E20]`. So 0 means default paint, and 7 means that all three are set. All eight values from 0 to 7 occur `[file]`. A ship part row in a plugin's GBFM record (BODV, 40 bytes) holds the same 9 floats and then the same mask `[code 0x14045B9F0]`, `[file]`. A plugin's part can also have extra, named color rows, which the save doesn't hold.
+
+`[file]`: in 534 of our own save-version-153 saves from 14 characters, the two lists use every byte of the entry. They hold 754 ships with 40,451 parts (many saves are of the same character, so the same ship is counted again).
+
+- Every color whose mask bit is clear is stored as 0, 0, 0. In 15 of those saves, from all 14 characters, no color whose bit is set is black (1,426 set, 1,745 clear).
+- Every weapon group is empty or the number of a part in the list.
+- One ship was compared with an export of the same ship made in the game 13 months earlier: 48 of 49 parts have the same form, number, position, rotation, mask and colors in the same order, with one constant height difference of 0.438. The last part was swapped since. The weapon groups are the same. That ship has no third color, so the comparison says nothing about it.
+
+### Which ships are in the list
+
+| The ship is | What it means |
+|---|---|
+| in alias 18 and in list 2 | The player owns it, and the save holds its name, parts and colors. |
+| in alias 18 only | The save holds no part list for it. It has the parts of its template, which are in the plugin. |
+| in list 2 only | A ship with a part list of its own that the player doesn't own when the game is saved. Why it is there isn't known. |
+
+So neither list can stand in for the other. Whether the ship builder is the only thing that puts a ship in list 2 isn't proven.
+
+`[file]`: in the 534 saves, 526 owned ships are in list 2, 1,898 aren't, and 228 ships in list 2 aren't owned. Ships created during play and ships a plugin placed can both be in it. Wherever the record of a ship in list 2 names a base object, it is the template that list 2 names (638 of 638).
+
+## From a ship to its interior (global data type 6)
+
+Entry 6 is a row of component lists too `[code 0x141822570]`. The 21st, SpaceshipLinkedCell `[class name]`, links a ship to its cells `[code 0x1409271A0]` (list), `[code 0x140921300]` (row). The lists carry no length, so a reader has to walk the 20 before it. Each is a u32 count, then rows of ID, u16 and the body below. In this table a string is a **u32** byte count, then the bytes.
+
+| List | Body of a row | Source |
+|---|---|---|
+| 1 | string | `[code 0x1424B5AA0]` |
+| 2 | ID, 12 bytes | `[code 0x14140E8C0]` |
+| 3 | string, 25 bytes | `[code 0x14140EB70]` |
+| 4 | 1 byte | `[code 0x14140EE40]` |
+| 5 | 4 bytes | `[code 0x14140F0B0]` |
+| 6 | string, 1 byte | `[code 0x14140F320]` |
+| 7 | 4 bytes | `[code 0x14140F5A0]` |
+| 8 | ID | `[code 0x14140F810]` |
+| 9 | ID | `[code 0x14140FA80]` |
+| 10 | ID, ID | `[code 0x14140FCF0]` |
+| 11 | the row is ID, ID, u16, then 16 bytes, ID | `[code 0x14140FF80]` |
+| 12 | nothing | `[code 0x141410220]` |
+| 13 | 25 bytes | `[code 0x141410470]` |
+| 14 | ID | `[code 0x141410770]` |
+| 15 | 60 bytes | `[code 0x1414109E0]` |
+| 16 | 12 bytes | `[code 0x141410C60]` |
+| 17 | 5 strings, 4 bytes | `[code 0x141410EE0]` |
+| 18 | u32 flags, u16, u32, u32 count, that many IDs. If flag 8 is set: u64 count, then for each ID, 2 bytes, u64 count, that many IDs. Then u64 count and 12 bytes each. | `[code 0x141411190]`, `[code 0x142337790]` |
+| 19 | the row is ID, ID, u16, with no body | `[code 0x1414113F0]` |
+| 20 | ID, ID, string, 6 bytes | `[code 0x140964470]` |
+| 21 | the ship cells (next table) | `[code 0x1409271A0]` |
+
+A row of list 21:
+
+| Type | Field |
+|---|---|
+| ID | the ship's reference |
+| u16 | not identified |
+| ID | **the ship's interior cell** |
+| ID, ID | two more IDs, each a form or 0, not identified |
+| ID | a second cell of the ship, not identified |
+| ID, ID | the same two for the second cell |
+| u8 | 1 if two more IDs follow, else 0 |
+
+The interior cell is a cell created during play, or a cell of the plugin when the ship has no copy of its own. What lists 1 to 20 mean, and the lists after the 21st, aren't identified.
+
+`[file]`: in the 534 saves, every ship in alias 18 and every ship in list 2 of entry 4 has a row. In 15 of them, all 30 items placed in decorating mode aboard a ship are in the first cell, and none is in the second.
+
+## Objects inside a ship
+
+An object inside a ship is a placed object (save type 0) whose first reference is the ship's interior cell. Its record holds its position, rotation and scale (see "Reference positions"), and names what it is only when change flag 0x8000 is clear (see "The base object of a created reference"). Most objects in a ship have the flag set.
+
+- **Placed in decorating mode:** the record has the keyword `WorkshopItemKeyword` (Starfield.esm 00054BA6) among its references. An item the player only dropped or moved doesn't have it, and nothing we know tells it from an item the game put there.
+- **Not there any more:** an object that was removed can keep its record. Its form flags (after the position block, with change flag 0x1) then have 0x20 or 0x800 set. In a plugin's record header these bits mean deleted and initially disabled `[public doc: xEdit]`. `[file]`: in 35 saves of 14 characters, 25 of the 3,948 objects that name what they are in changed ships have one or both. None of the 67 placed in decorating mode do.
+- **The ship's space and the cell's space are the same.** An object's position uses the same axes, units and zero point as the part positions in entry 4. `[file]`: in the ship that was compared with its export, two decorations differ from the export by the same height as the parts, 0.438, and by nothing else. In 15 saves, 17 objects have the x and y of a part of the ship they are in. Compared with the parts of another ship in the same save, none of 251 objects do.
 
 ## Outposts
 
@@ -441,10 +588,10 @@ The links below are pairs in a record's reference list: a Starfield.esm keyword 
 
 ## Not in this file
 
-- What the global data entries hold, beyond their layout, the owners named above and the script (Papyrus) data up to the running scripts.
-- The data inside records of other types (inventories, the parts a ship is built from), and of placed objects beyond the position block.
+- What the global data entries hold, beyond their layout, the owners named above, the ships in entries 4 and 6, and the script (Papyrus) data up to the running scripts.
+- The data inside records of other types (inventories), a ship's own record (its damage and fuel), and what follows the scale in the record of a placed object.
 - The 8 bytes of the slot `[1]` section, and what the procedural instance keys hold beyond their kind.
 
 ## Credits
 
-GhidraSQL v0.0.8 (Elias Bachaalany) was used read-only to query the Ghidra project. Engine form-type names and the name of extra data type 0xEF: CommonLibSF. Container and header field names: StarfieldSaveTool (insomnious). VSVAL and refid scheme for the older games: UESP.
+GhidraSQL v0.0.8 (Elias Bachaalany) was used read-only to query the Ghidra project. Engine form-type names and the name of extra data type 0xEF: CommonLibSF. Container and header field names: StarfieldSaveTool (insomnious). The names of the deleted and initially disabled form flags: xEdit. VSVAL and refid scheme for the older games: UESP.

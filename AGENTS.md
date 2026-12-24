@@ -34,7 +34,7 @@ The program is then `bin\Release\net10.0\sf-save-reader.exe`. The commands below
 sf-save-reader --version
 ```
 
-Expected output: `sf-save-reader 0.7.2`, exit code 0.
+Expected output: `sf-save-reader 0.8.0`, exit code 0.
 
 To run the fragment tests (made-up data only, no saves needed): `dotnet test tests\SfsReader.Tests -c Release` (expect all tests passed).
 

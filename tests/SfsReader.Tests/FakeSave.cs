@@ -31,6 +31,9 @@ sealed class FakeSave
     /// <summary>The script data (global data type 1001) to write instead of the empty one in <see cref="Entries"/>.</summary>
     public byte[]? ScriptData;
 
+    /// <summary>The data of global data types 4 (the ships' part lists) and 6 (their cells); null = no such entry.</summary>
+    public byte[]? ShipLists, ShipCells;
+
     /// <summary>The made-up global data entries: (table 1, 2 or 3, the entry's bytes). Types 0 and 2 get their
     /// file positions filled in when the tail is written.</summary>
     static readonly (int Table, byte[] Bytes)[] Entries =
@@ -83,6 +86,12 @@ sealed class FakeSave
                 if (type == 2) procSlot = w.Length + 4;
                 w.Bytes(bytes);
                 slots[5 + n]++;                       // slots [6], [7], [8]: entries in global data 1, 2, 3
+            }
+            foreach (var (type, data) in new[] { (4u, ShipLists), (6u, ShipCells) })
+            {
+                if (n != 1 || data == null) continue;
+                w.U32(type).U32((uint)data.Length).Bytes(data);
+                slots[6]++;
             }
         }
         slots[2] = (uint)w.Length; // global data 1
@@ -160,6 +169,10 @@ sealed class Writer
         ms.WriteByte((byte)(v >> 16)); ms.WriteByte((byte)(v >> 8)); ms.WriteByte((byte)v);
         return this;
     }
+    /// <summary>A form in the ships' lists: the same refid value as a u32, little-endian.</summary>
+    public Writer Id(uint kind, uint payload) => U32(kind << 22 | payload);
+    /// <summary>A u32 byte count and the text.</summary>
+    public Writer Str32(string s) { var b = Encoding.UTF8.GetBytes(s); return U32((uint)b.Length).Bytes(b); }
     /// <summary>A VSVAL in the smallest size the writer uses.</summary>
     public Writer Vsval(uint v)
     {
