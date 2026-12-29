@@ -494,6 +494,7 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
                 Ship(2, 0x813, "Tin Heron", none, CustomShipTests.Part(0, 2, 0), CustomShipTests.Part(0, 3, 1)),
                 Ship(2, 0x820, "Sold One", none, CustomShipTests.Part(1, 0x710, 0))),
             ShipCells = Cells(1, (2, 0x812, 2, Cell, true), (2, 0x813, 2, OtherCell, false)),
+            Fleet = Fleet(1, (2, 0x812), (2, 0x812), (1, 0x901), (2, 0x813)),
         };
     }
 

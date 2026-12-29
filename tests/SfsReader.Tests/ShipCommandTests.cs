@@ -38,6 +38,7 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
                 Ship(2, 0x814, "..\\CON:\u202E", NoGroups, Part(0, 2, 0), Part(0, 3, 1)),
                 Ship(2, 0x820, "Sold One", NoGroups, Part(1, 0x710, 0))),
             ShipCells = Cells(1, (2, 0x812, 2, Cell, true), (2, 0x813, 2, OtherCell, false)),
+            Fleet = Fleet(1, (2, 0x812), (2, 0x812), (1, 0x901), (2, 0x813), (2, 0x814)),
         };
     }
 
@@ -234,7 +235,7 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
     public void A_home_ship_that_is_not_owned_is_still_called_the_home_ship()
     {
         var save = Save();
-        save.Records[0] = ShipTests.QuestRecord(0x174A2, (16, 2, 0x813), (18, 2, 0x812));
+        save.Fleet = Fleet(1, (2, 0x813), (2, 0x812));
         Assert.Contains("(created), not owned by the player, the home ship\n", Run("ship", save, "--ship", "FF000813").Out);
     }
 
@@ -603,7 +604,7 @@ public sealed class ShipCommandTests(Xunit.Abstractions.ITestOutputHelper output
     public void Ship_files_says_when_the_player_owns_no_ship()
     {
         var save = Save();
-        save.Records[0] = ShipTests.QuestRecord(0x174A2, (16, 2, 0x812));
+        save.Fleet = Fleet(1, (2, 0x812));
         var (code, text, _) = Run("ship-files", save, Path.Combine(dir, "none"));
         Assert.Equal(1, code);
         Assert.Contains("Note: the player owns no ship in this save.\n", text);

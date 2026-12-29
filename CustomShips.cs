@@ -23,7 +23,8 @@ public sealed record ShipPart(int Id, FormRef Form, IReadOnlyList<float> Positio
 public sealed record CustomShip(FormRef Form, FormRef Template, IReadOnlyList<int?> WeaponGroups, IReadOnlyList<ShipPart> Parts, string Name);
 
 /// <summary>
-/// The ships the save keeps a part list for (global data type 4) and each ship's interior cell (type 6). Written from
+/// The ships the save keeps a part list for (global data type 4), and from type 6 each ship's interior cell and the list
+/// of the player's ships. Written from
 /// FORMAT.md; it covers save version 153. Every count is checked against the bytes left before anything is read for it.
 /// </summary>
 public sealed class CustomShips
@@ -42,8 +43,7 @@ public sealed class CustomShips
     /// <exception cref="InvalidDataException">The part lists are damaged or laid out in another way.</exception>
     public static CustomShips Read(byte[] d, SaveGame g, SaveBody body)
     {
-        var section = g.Sections.Single(s => s.Name == "global data 1");
-        var entries = SaveTables.Walk(d, section.Offset, section.Offset + section.Size, g.GlobalData1Count, "global data 1");
+        var entries = Entries(d, g);
         var ids = new Ids(new SaveBody.PluginTable(g), body.FormIds);
         // The game leaves out a type that has nothing to save.
         var ships = Entry(entries, 4) is (long at, long end) ? ReadShips(new SaveBody.Cursor(d, at, end), end, ids) : [];
@@ -53,6 +53,38 @@ public sealed class CustomShips
             return new CustomShips { Ships = ships, Cells = cells };
         }
         catch (InvalidDataException e) { return new CustomShips { Ships = ships, CellsProblem = e.Message }; }
+    }
+
+    /// <summary>The home ship (a null form when there is none) and the ships of one owner, from the game's own list
+    /// (FORMAT.md, "The player's ships").</summary>
+    /// <exception cref="InvalidDataException">The owner has no list, or the lists are damaged or laid out in another way.</exception>
+    internal static (FormRef Home, List<FormRef> Ships) ReadFleet(byte[] d, SaveGame g, SaveBody body, uint owner)
+    {
+        var ids = new Ids(new SaveBody.PluginTable(g), body.FormIds);
+        if (Entry(Entries(d, g), 6) is (long at, long end))
+        {
+            var cur = new SaveBody.Cursor(d, at, end);
+            SkipLists(ref cur, end, 1, 27);
+            int rows = Count(cur.U32(), 22, ref cur, end, "owners of ships");
+            for (int i = 0; i < rows; i++)
+            {
+                var who = ids.Form(ref cur);
+                cur.U16();
+                var home = ids.Form(ref cur);
+                var ships = new List<FormRef>();
+                for (int n = Count(cur.U32(), 4, ref cur, end, "owned ships"); n > 0; n--) ships.Add(ids.Form(ref cur));
+                if (who.FormId == owner) return (home, ships);
+                Skip(ref cur, 1, 0, 0);                                                       // an outpost beacon
+                Skip(ref cur, Count(cur.U32(), 4, ref cur, end, "crew members"), 0, 0);
+            }
+        }
+        throw new InvalidDataException("the save has no list of the player's ships");
+    }
+
+    static IReadOnlyList<GlobalDataEntry> Entries(byte[] d, SaveGame g)
+    {
+        var section = g.Sections.Single(s => s.Name == "global data 1");
+        return SaveTables.Walk(d, section.Offset, section.Offset + section.Size, g.GlobalData1Count, "global data 1");
     }
 
     /// <summary>Where the data of the entry with this type starts (after the type and the length) and ends.</summary>
@@ -144,8 +176,31 @@ public sealed class CustomShips
     /// before it are walked (FORMAT.md, "From a ship to its interior").</summary>
     static Dictionary<uint, FormRef> ReadCells(SaveBody.Cursor cur, long end, Ids ids)
     {
-        for (int list = 1; list <= 20; list++)
+        SkipLists(ref cur, end, 1, 20);
+        var cells = new Dictionary<uint, FormRef>();
+        int ships = Count(cur.U32(), 31, ref cur, end, "ship cells");
+        for (int i = 0; i < ships; i++)
         {
+            var ship = ids.Form(ref cur);
+            cur.U16();
+            var inside = ids.Form(ref cur);
+            Skip(ref cur, 5, 0, 0);
+            MoreIds(ref cur);
+            if (!inside.IsNull) cells.TryAdd(ship.FormId, inside);
+        }
+        return cells;
+    }
+
+    /// <summary>Walks the component lists of global data type 6 with these numbers (FORMAT.md has each one's rows).</summary>
+    static void SkipLists(ref SaveBody.Cursor cur, long end, int first, int last)
+    {
+        for (int list = first; list <= last; list++)
+        {
+            if (list == 27)                                        // no count: a row starts with an ID, and a 0 ends the list
+            {
+                while (Ids.Raw(ref cur) != 0) { Skip(ref cur, 1, 0, 8); Skip(ref cur, 1, 0, 17); }
+                continue;
+            }
             int rows = Count(cur.U32(), 6, ref cur, end, $"rows in component list {list}");
             for (int i = 0; i < rows; i++)
             {
@@ -169,29 +224,11 @@ public sealed class CustomShips
                     case 17: Skip(ref cur, 0, 5, 4); break;
                     case 18: Hierarchy(ref cur); break;
                     case 20: Skip(ref cur, 2, 1, 6); break;
+                    case 21: Skip(ref cur, 6, 0, 0); MoreIds(ref cur); break;
+                    case 25: Skip(ref cur, 3, 0, 0); Skip(ref cur, 2 * Count(cur.U64(), 8, ref cur, end, "pairs of form references"), 0, 0); break;
+                    case 26: Skip(ref cur, 1, 0, 0); break;
                 }
             }
-        }
-        var cells = new Dictionary<uint, FormRef>();
-        int ships = Count(cur.U32(), 31, ref cur, end, "ship cells");
-        for (int i = 0; i < ships; i++)
-        {
-            var ship = ids.Form(ref cur);
-            cur.U16();
-            var inside = ids.Form(ref cur);
-            Skip(ref cur, 5, 0, 0);
-            byte more = cur.U8();
-            if (more > 1) throw new InvalidDataException($"ship cell flag {more} at 0x{cur.Pos - 1:X}, where this reader knows 0 and 1");
-            if (more == 1) Skip(ref cur, 2, 0, 0);
-            if (!inside.IsNull) cells.TryAdd(ship.FormId, inside);
-        }
-        return cells;
-
-        static void Skip(ref SaveBody.Cursor cur, int idCount, int strings, int bytes)
-        {
-            for (int i = 0; i < idCount; i++) Ids.Raw(ref cur);
-            for (int i = 0; i < strings; i++) cur.Skip(cur.U32(), "string");
-            cur.Skip(bytes, "component");
         }
 
         void Hierarchy(ref SaveBody.Cursor cur)
@@ -210,6 +247,21 @@ public sealed class CustomShips
             }
             cur.Skip(12L * Count(cur.U64(), 12, ref cur, end, "component values"), "component values");
         }
+    }
+
+    static void Skip(ref SaveBody.Cursor cur, int idCount, int strings, int bytes)
+    {
+        for (int i = 0; i < idCount; i++) Ids.Raw(ref cur);
+        for (int i = 0; i < strings; i++) cur.Skip(cur.U32(), "string");
+        cur.Skip(bytes, "component");
+    }
+
+    /// <summary>The end of a ship cell's row: a flag, and two more IDs when it is set.</summary>
+    static void MoreIds(ref SaveBody.Cursor cur)
+    {
+        byte more = cur.U8();
+        if (more > 1) throw new InvalidDataException($"ship cell flag {more} at 0x{cur.Pos - 1:X}, where this reader knows 0 and 1");
+        if (more == 1) Skip(ref cur, 2, 0, 0);
     }
 }
 

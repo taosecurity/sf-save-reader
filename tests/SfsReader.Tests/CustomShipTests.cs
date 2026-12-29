@@ -60,7 +60,30 @@ public class CustomShipTests
             w.Id(c.Kind, c.Ship).U16(1).Id(c.CellKind, c.Cell).Id(0, 0).Id(c.CellKind, c.Cell).Id(1, 0xC00).Id(0, 0).Id(0, 0).U8(c.More ? (byte)1 : (byte)0);
             if (c.More) w.Id(1, 5).Id(1, 6);
         }
-        return w.U32(0x77).ToArray();     // the lists after it aren't read
+        return w.U32(0x77).ToArray();     // the lists after it aren't read for the cells
+    }
+
+    /// <summary>Type 6 from list 22 on: six lists with <paramref name="rows"/> rows each, then the ships of another owner and the player's.</summary>
+    internal static byte[] Fleet(int rows, (uint Kind, uint Id) home, params (uint Kind, uint Id)[] ships)
+    {
+        var w = new Writer();
+        for (int list = 22; list <= 27; list++)
+        {
+            if (list != 27) w.U32((uint)rows);
+            for (int i = 0; i < rows; i++)
+            {
+                w.Id(1, 0x10);
+                if (list == 27) w.Id(0, 0).U32(uint.MaxValue).U32(2).Id(1, 5).U8(1).Bytes(new byte[16]);
+                else w.U16(1);
+                if (list == 25) w.Id(1, 5).Id(0, 0).Id(1, 6).U64(2).Id(1, 7).Id(1, 8).Id(1, 9).Id(0, 0);
+                if (list == 26) w.Id(1, 5);
+            }
+        }
+        w.U32(0);                                                  // the end of list 27
+        w.U32(2).Id(2, 0xD00).U16(0).Id(2, 0xD01).U32(1).Id(2, 0xD01).Id(1, 5).U32(2).Id(1, 6).Id(1, 7);
+        w.Id(1, 0x14).U16(0).Id(home.Kind, home.Id).U32((uint)ships.Length);
+        foreach (var s in ships) w.Id(s.Kind, s.Id);
+        return w.Id(0, 0).U32(0).U32(0x77).ToArray();              // the lists after it aren't read
     }
 
     static CustomShips Read(byte[]? lists, byte[]? cells = null)

@@ -35,6 +35,10 @@ sealed class FakeSave
     /// <summary>The data of global data types 4 (the ships' part lists) and 6 (their cells); null = no such entry.</summary>
     public byte[]? ShipLists, ShipCells;
 
+    /// <summary>What follows the ship cells in type 6: the lists up to the game's list of the player's ships
+    /// (<see cref="CustomShipTests.Fleet"/>). Null leaves <see cref="ShipCells"/> as it is.</summary>
+    public byte[]? Fleet;
+
     /// <summary>The made-up global data entries: (table 1, 2 or 3, the entry's bytes). Types 0 and 2 get their
     /// file positions filled in when the tail is written.</summary>
     static readonly (int Table, byte[] Bytes)[] Entries =
@@ -88,7 +92,7 @@ sealed class FakeSave
                 w.Bytes(bytes);
                 slots[5 + n]++;                       // slots [6], [7], [8]: entries in global data 1, 2, 3
             }
-            foreach (var (type, data) in new[] { (4u, ShipLists), (6u, ShipCells) })
+            foreach (var (type, data) in new[] { (4u, ShipLists), (6u, Fleet == null ? ShipCells : [.. (ShipCells ?? CustomShipTests.Cells(0))[..^4], .. Fleet]) })
             {
                 if (n != 1 || data == null) continue;
                 w.U32(type).U32((uint)data.Length).Bytes(data);

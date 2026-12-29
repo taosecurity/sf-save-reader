@@ -40,8 +40,9 @@ const string Usage = """
                                         (the N biggest rows of each list, default 10, 0 = all; the rest summed)
       ships <file.sfs> [--data [DIR]] [--lang en] [--json]
                                         the ships the player owns, the home ship, and the template each was made from
-                                        (named with --data); the name and number of parts of each ship the save has a
-                                        part list for, other people's too; how many scripted ship parts the whole save holds
+                                        (named with --data); a ship that only the ship quest still lists; the name and number
+                                        of parts of each ship the save has a part list for, other people's too; how many
+                                        scripted ship parts the whole save holds
       ship <file.sfs> --ship NAME|ID [--data [DIR]] [--lang en] [--json]
                                         one ship, by its name or form ID (as ships shows them): parts, paint, weapon
                                         groups and the objects inside; with --data also names and statistics,
@@ -81,6 +82,7 @@ const string Usage = """
     Change records (walk, records, quests, positions, size, ships, ship, ship-files, outposts, compare --quests and --plugin, dump --json) are read for save version 153 (seen from Starfield 1.16.236 on) only.
     """;
 
+const string ListsDiffer = "the save has two lists of the player's ships, and here they differ. The game's own list, which its View Ships menu shows, says what the player owns. The quest SQ_PlayerShip keeps a second list. The player doesn't have a ship that only the quest lists, and does have one that the quest doesn't list.";
 const string NoPartList = "a ship gets a part list of its own in the save when it is changed in the ship builder. One without it has the parts of its template, which the save doesn't list.";
 
 // Names from a save or a plugin can hold control characters, line breaks or bidi marks: everything printed goes
@@ -518,7 +520,7 @@ int Run()
             var notes = new List<string>();
             // Each part that can't be read is a warning, and the other one is still shown.
             IReadOnlyList<OwnedShip>? ships = null;
-            try { ships = OwnedShips.Read(c.Inner, body); }
+            try { ships = OwnedShips.Read(c.Inner, g, body, notes); }
             catch (InvalidDataException e) { notes.Add($"the owned ships can't be read: {e.Message}"); }
             IReadOnlyDictionary<string, int>? scripts = null;
             try { scripts = PapyrusData.CountObjects(c.Inner, SaveTables.Read(c.Inner, g)!); }
@@ -542,6 +544,15 @@ int Run()
             var parts = new[] { ("ArmillaryScript", "armillaries (part of a ship's grav drive)"), ("TrapPressurizedTankScript", "pressurized tanks") }
                 .Select(p => (Script: p.Item1, What: p.Item2, Objects: scripts?.GetValueOrDefault(p.Item1))).ToList();
             int owned = rows.Count(r => r.Ship.Owned);
+            // Which lists a ship is in, when they don't agree.
+            static string Lists(OwnedShip s) => (s.Owned, s.InQuestList) switch
+            {
+                (false, true) => "not owned: only in the ship quest's list",
+                (true, false) => "not in the ship quest's list",
+                (false, _) => "not owned",
+                _ => "",
+            };
+            string[] shipNotes = [.. ShipNotes(), .. rows.Any(r => r.Ship.InQuestList is bool q && q != r.Ship.Owned) ? new[] { ListsDiffer } : []];
             var others = (custom?.Ships ?? []).Where(s => !rows.Any(r => r.Ship.Form.FormId == s.Form.FormId)).ToList();
             Log($"ships: {(ships == null ? "not read" : $"{owned} owned, {rows.Count - owned} other")}, script types {scripts?.Count.ToString() ?? "not read"}");
 
@@ -553,14 +564,14 @@ int Run()
                     {
                         form = r.Ship.Form.ToString(), formId = $"{r.Ship.Form.FormId:X8}", plugin = r.Ship.Form.Plugin,
                         localId = $"{r.Ship.Form.LocalId:X}", editorId = r.Name, created = r.Ship.Form.IsCreated,
-                        owned = r.Ship.Owned, homeShip = r.Ship.Home, previousHomeShip = r.Ship.PreviousHome,
+                        owned = r.Ship.Owned, inQuestList = r.Ship.InQuestList, homeShip = r.Ship.Home, previousHomeShip = r.Ship.PreviousHome,
                         template = r.Plugin.Length == 0 ? null : new { plugin = r.Plugin, localId = $"{r.Local:X}", name = r.BaseName },
                         name = r.Custom == null ? null : ShipName(r.Custom), hasPartList = custom == null ? (bool?)null : r.Custom != null, partCount = r.Custom?.Parts.Count,
                     }),
                     otherShipsWithPartList = custom == null ? (int?)null : others.Count,
                     otherShips = custom == null ? null : others.Select(s => new { form = s.Form.ToString(), formId = $"{s.Form.FormId:X8}", name = ShipName(s), partCount = s.Parts.Count }),
                     scriptedParts = scripts == null ? null : parts.Select(p => new { script = p.Script, objects = p.Objects }),
-                    notes = ShipNotes(),
+                    notes = shipNotes,
                 }, new JsonSerializerOptions { WriteIndented = true }));
             else
             {
@@ -568,7 +579,7 @@ int Run()
                 foreach (var r in rows)
                 {
                     string roles = string.Join(", ", new[] { r.Ship.Home ? "home ship" : "", r.Ship.PreviousHome ? "previous home ship" : "",
-                                                             r.Ship.Owned ? "" : "not in the list of owned ships" }.Where(x => x.Length > 0));
+                                                             Lists(r.Ship) }.Where(x => x.Length > 0));
                     Console.WriteLine($"  {r.Ship.Form}{(r.Custom != null ? $"  \"{ShipName(r.Custom)}\"" : "")}{(r.Name.Length > 0 ? $"  [{r.Name}]" : "")}{(roles.Length > 0 ? $"  ({roles})" : "")}");
                     Console.WriteLine("    made from " + (r.Plugin.Length > 0 ? $"{r.Plugin}:{r.Local:X}{(r.BaseName.Length > 0 ? "  " + r.BaseName : "")}" : NoTemplate(r.Ship.Form, game)));
                     if (custom != null)
@@ -580,7 +591,7 @@ int Run()
                 Console.WriteLine("Scripted ship parts in the whole save");
                 if (scripts == null) Console.WriteLine("  not read (see the warning)");
                 else foreach (var p in parts) Console.WriteLine($"  {p.Objects,9:N0}  {p.Script}: {p.What}");
-                foreach (var n in ShipNotes()) Console.WriteLine($"Note: {n}");
+                foreach (var n in shipNotes) Console.WriteLine($"Note: {n}");
             }
             var warnings = g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []).Concat(notes)
                 .Concat(MissingPlugins(rows.SelectMany(r => r.Ship.Base is FormRef b ? new[] { r.Ship.Form, b } : [r.Ship.Form]), game)).ToList();
@@ -594,7 +605,7 @@ int Run()
             var custom = CustomShips.Read(c.Inner, g, body);
             var notes = new List<string>();
             IReadOnlyList<OwnedShip>? owned = null;
-            try { owned = OwnedShips.Read(c.Inner, body); }
+            try { owned = OwnedShips.Read(c.Inner, g, body, []); }
             catch (InvalidDataException e) { notes.Add($"the owned ships can't be read: {e.Message}"); }
             if (PickShip(Opt(args, "--ship")!, custom, owned) is not FormRef form) return 2;
             var ship = custom.Find(form.FormId);
@@ -662,7 +673,7 @@ int Run()
             if (wanted != null)
             {
                 IReadOnlyList<OwnedShip>? owned = null;
-                try { owned = OwnedShips.Read(c.Inner, body); }
+                try { owned = OwnedShips.Read(c.Inner, g, body, []); }
                 catch (InvalidDataException e) { warnings.Add($"the owned ships can't be read: {e.Message}"); }
                 if (PickShip(wanted, custom, owned) is not FormRef form) return 2;
                 chosen = custom.Find(form.FormId) is { } one ? [one] : [];
@@ -670,7 +681,7 @@ int Run()
             }
             else
             {
-                var owned = OwnedShips.Read(c.Inner, body).Where(s => s.Owned).Select(s => s.Form.FormId).ToHashSet();
+                var owned = OwnedShips.Read(c.Inner, g, body, []).Where(s => s.Owned).Select(s => s.Form.FormId).ToHashSet();
                 chosen = custom.Ships.Where(s => owned.Contains(s.Form.FormId)).ToList();
                 noList = owned.Count - chosen.Count;
                 ownsNone = owned.Count == 0;

@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace SfsReader.Tests;
 
-/// <summary>The ships command on made-up saves: the owned ships (FORMAT.md, "The player's ships") and the count of
+/// <summary>The ships command on made-up saves: the game's and the ship quest's list (FORMAT.md, "The player's ships") and the count of
 /// scripted ship parts (FORMAT.md, "The script (Papyrus) data"). Every ship, template and script count is invented.</summary>
 public class ShipTests(Xunit.Abstractions.ITestOutputHelper output)
 {
@@ -56,6 +56,7 @@ public class ShipTests(Xunit.Abstractions.ITestOutputHelper output)
             CreatedShip(0x812, 0x900), CreatedShip(0x813, 0x800, 0x80008000), CreatedShip(0x814, 0x902),
         ],
         ScriptData = ScriptData(Scripts, (0, 0), (1, 0), (1, 3), (1, 0), (2, 0), (0, 0)),
+        Fleet = CustomShipTests.Fleet(1, (2, 0x812), (1, 0x901), (2, 0x812), (2, 0x813)),
     };
 
     (int Code, string Out, string Err) Run(FakeSave save, params string[] options)
@@ -79,12 +80,13 @@ public class ShipTests(Xunit.Abstractions.ITestOutputHelper output)
             "  00000901 Starfield.esm:901", "    made from a template its plugin names (--data shows it)", none,
             "  FF000812 (created)  (home ship)", "    made from Starfield.esm:900", none,
             "  FF000813 (created)", "    made from a template the save doesn't name", none,
-            "  FF000814 (created)  (previous home ship, not in the list of owned ships)", "    made from Starfield.esm:902", none,
+            "  FF000814 (created)  (previous home ship, not owned)", "    made from Starfield.esm:902", none,
         ], lines[1..13]);
         Assert.Contains("          2  ArmillaryScript", text);
         Assert.Contains("          3  TrapPressurizedTankScript", text);
         Assert.Contains("a ship gets a part list of its own in the save when it is changed in the ship builder", text);
         Assert.Contains("which ship a scripted part belongs to", text);
+        Assert.DoesNotContain("two lists", text);
         Assert.DoesNotContain("999", text);
         Assert.DoesNotContain("777", text);
     }
@@ -99,6 +101,7 @@ public class ShipTests(Xunit.Abstractions.ITestOutputHelper output)
         var ships = root.GetProperty("ships").EnumerateArray().ToList();
         Assert.Equal(["00000901", "FF000812", "FF000813", "FF000814"], ships.Select(s => s.GetProperty("formId").GetString()));
         Assert.Equal([true, true, true, false], ships.Select(s => s.GetProperty("owned").GetBoolean()));
+        Assert.Equal([true, true, true, false], ships.Select(s => s.GetProperty("inQuestList").GetBoolean()));
         Assert.Equal([false, true, false, false], ships.Select(s => s.GetProperty("homeShip").GetBoolean()));
         Assert.Equal([false, false, false, true], ships.Select(s => s.GetProperty("previousHomeShip").GetBoolean()));
         Assert.Equal("900", ships[1].GetProperty("template").GetProperty("localId").GetString());
@@ -107,18 +110,69 @@ public class ShipTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(2, root.GetProperty("notes").GetArrayLength());
     }
 
+    /// <summary>The game's list has 813 but not 901, the quest's the other way round, and the home ship is the game's.</summary>
     [Fact]
-    public void Without_the_ship_quest_the_parts_are_still_counted()
+    public void A_ship_in_only_one_of_the_two_lists_is_marked()
+    {
+        var save = Save();
+        save.Records[1] = QuestRecord(ShipQuest, (16, 2, 0x812), (18, 1, 0x901), (18, 2, 0x812), (19, 1, 0x901));
+        save.Fleet = CustomShipTests.Fleet(2, (2, 0x813), (2, 0x813), (2, 0x812));
+        var (code, text, err) = Run(save);
+        Assert.Equal((0, ""), (code, err));
+        var lines = text.Replace("\r", "").Split('\n');
+        Assert.Equal("Owned ships     2", lines[0]);
+        Assert.Equal(
+        [
+            "  FF000813 (created)  (home ship, not in the ship quest's list)", "  FF000812 (created)",
+            "  00000901 Starfield.esm:901  (previous home ship, not owned: only in the ship quest's list)",
+        ], new[] { lines[1], lines[4], lines[7] });
+        Assert.Contains("Note: the save has two lists of the player's ships, and here they differ.", text);
+
+        var root = JsonDocument.Parse(Run(save, "--json").Out).RootElement;
+        var ships = root.GetProperty("ships").EnumerateArray().ToList();
+        Assert.Equal([true, true, false], ships.Select(s => s.GetProperty("owned").GetBoolean()));
+        Assert.Equal([false, true, true], ships.Select(s => s.GetProperty("inQuestList").GetBoolean()));
+        Assert.Equal(3, root.GetProperty("notes").GetArrayLength());
+    }
+
+    [Fact]
+    public void Without_the_ship_quest_the_owned_ships_are_still_listed()
     {
         var save = Save();
         save.Records.RemoveAt(1);
         save.Groups = [(8, 1), (0, 3)];
         var (code, text, err) = Run(save);
         Assert.Equal(1, code);
+        Assert.Contains("Owned ships     3", text);
+        Assert.Contains("  FF000812 (created)  (home ship)", text);
+        Assert.DoesNotContain("quest's list", text);
+        Assert.Contains("warning: the ship quest's list can't be read, so a ship that only the quest has isn't shown: the save has no record of the quest", err);
+        Assert.Contains("\"inQuestList\": null", Run(save, "--json").Out);
+    }
+
+    [Fact]
+    public void Without_the_games_list_the_parts_are_still_counted()
+    {
+        var save = Save();
+        save.Fleet = null;
+        var (code, text, err) = Run(save);
+        Assert.Equal(1, code);
         Assert.Contains("Owned ships     not read (see the warning)", text);
-        Assert.Contains("warning: the owned ships can't be read: the save has no record of the quest", err);
+        Assert.Contains("warning: the owned ships can't be read: the save has no list of the player's ships", err);
         Assert.Contains("          2  ArmillaryScript", text);
         Assert.Contains("\"ships\": null", Run(save, "--json").Out);
+    }
+
+    [Fact]
+    public void A_ship_list_that_is_cut_off_is_an_error_not_a_shorter_list()
+    {
+        byte[] whole = CustomShipTests.Fleet(1, (2, 0x812), (1, 0x901), (2, 0x812));
+        for (int n = 0; n < whole.Length - 12; n++)                // 12: what follows the player's ships
+        {
+            var d = new FakeSave { Fleet = whole[..n] }.Build();
+            var g = SaveGame.Parse(d);
+            Assert.Throws<InvalidDataException>(() => OwnedShips.Read(d, g, SaveBody.Parse(d, g), []));
+        }
     }
 
     [Fact]

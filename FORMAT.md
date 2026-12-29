@@ -362,14 +362,29 @@ Status rules from the Papyrus functions: enabled + pending = starting; enabled =
 
 ### The player's ships
 
-The quest `SQ_PlayerShip` (Starfield.esm, form 000174A2) keeps the player's ships in its aliases. Added 2026-12-21 from our own saves and the game's own plugins only; no engine code was read for it.
+**A save has two lists of the player's ships, and they can differ** (corrected 2026-12-29: this file first knew only the quest's list, and called every ship in it owned).
+
+- **The game's own list** is the 28th component list of global data entry 6, in the row whose owner is the player, 00000014 (see "The lists after the ship cells"). It says which ships the player has: the View Ships menu shows it `[code 0x1413E4430]`, `[code 0x1413EC0D0]`, and so does the menu of a ship services technician `[code 0x1413E4640]`. It also names the home ship.
+- **The ship quest's list** is in the aliases of `SQ_PlayerShip` (below). The game's scripts keep it.
+
+Buying and selling a ship change both lists. The script functions `Game.AddPlayerOwnedShip` and `Game.RemovePlayerOwnedShip` change only the game's `[code 0x14130BF70]`, `[code 0x14130C360]`.
+
+| The ship is | What it means |
+|---|---|
+| in both lists | The player owns it. |
+| only in the quest's | The player doesn't have it any more, and the quest wasn't told. |
+| only in the game's | The player has it, and the quest wasn't told. |
+
+`[file]`: in 24 of our own save-version-153 saves the lists are the same in 19. In 3 of the other 5 the quest still lists 0017E6EC, the prototype ship that the quest "The Best There Is" takes back. In 4 the game's list has one ship more. In all 24 both name the same home ship. The change record of a ship agrees with the game's list: in 16 of these saves it has the reference pair (none), 00000014 for exactly the ships in that list (45 of 45 ships).
+
+**The quest `SQ_PlayerShip`** (Starfield.esm, form 000174A2) keeps its list in its aliases. Added 2026-12-21 from our own saves and the game's own plugins only.
 
 In the alias list, an alias that holds several forms has one entry for each form, with the same alias ID in each. Three aliases name ships:
 
 | Alias ID | Name in the plugin | Holds |
 |---|---|---|
 | 16 | `HomeShip` | the home ship |
-| 18 | `PlayerShips` | every ship the player owns, one entry each |
+| 18 | `PlayerShips` | the quest's list of the player's ships, one entry each |
 | 19 | `PreviousHomeShip` | the home ship before that one |
 
 Each entry is the ship's reference: one that a plugin placed (the Frontier is Starfield.esm 0003F7E8), or one created during play. The template a created ship was made from is its base object (see "The base object of a created reference"); for a placed ship it is in the plugin. Ship templates are GBFM records. A ship changed in the ship builder has a part list of its own in global data entry 4 (see "Ships changed in the ship builder"). This file first said that no field we know marks such a ship (corrected 2026-12-24).
@@ -436,7 +451,7 @@ Don't use the rule on a reference a plugin placed. When its second reference dif
 
 Added 2026-12-24, with the two sections after it, from the game's save and load code and our own saves.
 
-**How to get to a ship.** Global data entry 4 holds each changed ship's name, template, parts and colors. Alias 18 of `SQ_PlayerShip` says which ships the player owns (see "The player's ships"). Entry 6 links each ship to its interior cell, and the change records whose first reference is that cell are the objects inside.
+**How to get to a ship.** Global data entry 4 holds each changed ship's name, template, parts and colors. Entry 6 says which ships the player owns (see "The player's ships"), and it links each ship to its interior cell, and the change records whose first reference is that cell are the objects inside.
 
 ### IDs in entries 4 and 6
 
@@ -502,13 +517,13 @@ The values are taken from the ship as it is when the game is saved `[code 0x1412
 
 | The ship is | What it means |
 |---|---|
-| in alias 18 and in list 2 | The player owns it, and the save holds its name, parts and colors. |
-| in alias 18 only | The save holds no part list for it. It has the parts of its template, which are in the plugin. |
-| in list 2 only | A ship with a part list of its own that the player doesn't own when the game is saved. Why it is there isn't known. |
+| owned and in list 2 | The save holds its name, parts and colors. |
+| owned and not in list 2 | The save holds no part list for it. It has the parts of its template, which are in the plugin. |
+| in list 2 and not owned | A ship with a part list of its own that the player doesn't own when the game is saved. Why it is there isn't known. |
 
-So neither list can stand in for the other. Whether the ship builder is the only thing that puts a ship in list 2 isn't proven.
+So list 2 can't stand in for the list of owned ships. Whether the ship builder is the only thing that puts a ship in list 2 isn't proven.
 
-`[file]`: in the 534 saves, 526 owned ships are in list 2, 1,898 aren't, and 228 ships in list 2 aren't owned. Ships created during play and ships a plugin placed can both be in it. Wherever the record of a ship in list 2 names a base object, it is the template that list 2 names (638 of 638).
+`[file]`: in the 534 saves, 526 of the ships in alias 18 of `SQ_PlayerShip` are in list 2, 1,898 aren't, and 228 ships in list 2 aren't in alias 18. (Counted before we knew the game's own list.) Ships created during play and ships a plugin placed can both be in it. Wherever the record of a ship in list 2 names a base object, it is the template that list 2 names (638 of 638).
 
 ## From a ship to its interior (global data type 6)
 
@@ -550,9 +565,62 @@ A row of list 21:
 | ID, ID | the same two for the second cell |
 | u8 | 1 if two more IDs follow, else 0 |
 
-The interior cell is a cell created during play, or a cell of the plugin when the ship has no copy of its own. What lists 1 to 20 mean, and the lists after the 21st, aren't identified.
+The interior cell is a cell created during play, or a cell of the plugin when the ship has no copy of its own. What lists 1 to 20 mean isn't identified.
 
 `[file]`: in the 534 saves, every ship in alias 18 and every ship in list 2 of entry 4 has a row. In 15 of them, all 30 items placed in decorating mode aboard a ship are in the first cell, and none is in the second.
+
+### The lists after the ship cells
+
+Added 2026-12-29. The game writes 43 lists in this order `[code 0x141822570]`, and they fill the entry. The table is written like the one above; names are `[class name]`. Three things break the pattern: list 27 has no row count, a single u32 that belongs to no list stands before list 32, and list 38 has a part whose length is in the data.
+
+| List | Name | Body of a row | Source |
+|---|---|---|---|
+| 22 | PendingLandingEvent | nothing | `[code 0x140927400]` |
+| 23 | PendingRampEvent | nothing | `[code 0x140927640]` |
+| 24 | PendingDestructionEvent | nothing | `[code 0x140927880]` |
+| 25 | CTWorldspaceCloneInfo | ID, ID, ID, u64 count, that many pairs of IDs | `[code 0x140BC3F60]` |
+| 26 | PendingDialogueOnEndEvent | ID | `[code 0x140D4ABE0]` |
+| 27 | not known | **no row count and no u16.** A row is ID, ID, 8 bytes, ID, 17 bytes. A u32 of 0 where the next row's first ID would be ends the list. | `[code 0x140AD5F20]` |
+| 28 | ShipManagementComponent | **the ships of an owner** (next table) | `[code 0x14130FBA0]`, `[code 0x14130CE90]` |
+| 29 | BGSActivityTrackerComponent | activities (below) | `[code 0x140602E00]`, `[code 0x1406009E0]` |
+| 30 | ScannableComponent | u8, ID, ID | `[code 0x141309660]` |
+| 31 | SpaceshipWeaponBindingComponent | 3 u32 | `[code 0x141310970]` |
+| | *(the single u32)* | | `[code 0x141822570]` |
+| 32 | not known | 96 bytes | `[code 0x1414143F0]` |
+| 33 | not known | 88 bytes | `[code 0x1414145B0]` |
+| 34 | not known | 180 bytes | `[code 0x141414790]` |
+| 35 | not known | 88 bytes, 4 IDs | `[code 0x141414A50]` |
+| 36 | not known | u32 count, that many IDs | `[code 0x141414C90]` |
+| 37 | WorkshopItemColorComponent | u8, u32 count, 12 bytes each | `[code 0x141327000]` |
+| 38 | UnloadedComponent of DisplayCaseComponent | u32 size. If it isn't 0: that many bytes, u16 count, 3 bytes (a refid) each | `[code 0x141303D30]`, `[code 0x14067D050]` |
+| 39 | DisplayCaseComponent | u8, u16 count, then for each: u16 count, that many IDs | `[code 0x141303FA0]`, `[code 0x1412FD300]` |
+| 40 | CalculatedPackinData | u16 count, that many IDs | `[code 0x14182CEA0]` |
+| 41 | SpaceshipEffectsComponent | u32 count, then for each: u32 count, that many u32, 3 u32 | `[code 0x14214CC50]` |
+| 42 | VehicleRuntimeComponent | 34 bytes, u16 count, then for each u32 and 4 IDs, then u8 | `[code 0x1421A08E0]`, `[code 0x14131BED0]` |
+| 43 | VehicleManagementComponent | ID, u8, u64 count, then for each ID, u32, u32 count and 12 bytes each, then u32 | `[code 0x1413127E0]`, `[code 0x141311330]` |
+
+A row of list 28:
+
+| Type | Field |
+|---|---|
+| ID | the owner: 00000014 is the player. Others can own ships too, and have rows of their own |
+| u16 | not identified |
+| ID | the home ship, or 0 |
+| u32, IDs | the number of owned ships, then the ships |
+| ID | the outpost beacon last used for crew, or 0 |
+| u32, IDs | the number of crew members without a post, then the crew members |
+
+A row of list 29 is ID, u16, then a u16 number of groups. A group is an ID, a u16, a u16 number of activities, the activities, and twice a u32 count with that many IDs. An activity is 12 bytes, its type's name as a string, a part that depends on the type, a u32 and a u8:
+
+| Type of activity | The part in between |
+|---|---|
+| Apply Magic Effect | u32 count, IDs, u32 count, then for each a u16 and an ID |
+| Actor Value, Sprint | 9 bytes |
+| Build Workshop Item, Player Pickpocket | twice u32 count, IDs |
+| Consume, Craft, Harvest, LootContainer, Barter, Dock Ship, Land Planet, Lose Enemy, ShipBuilder, ShipCollection, Scan Surface | u32 count, IDs |
+| Bleedout, Research Completed, Cripple Limb, Destroy Ship, Grav Jump, Kill, Location Discovered, Lockpick, Produce, Reload Weapon, Scan Planet, Speech Challenge, Take Actor Damage, Take Hit Damage | nothing |
+
+`[file]`: 39 saves of version 153 read to the last byte of the entry this way. Lists 2, 3, 5 to 10, 16, 17, 23, 24 and 37 have no row in any of them, and 5 of the 30 activity types don't occur, so those rest on the code alone.
 
 ## Objects inside a ship
 
@@ -588,10 +656,10 @@ The links below are pairs in a record's reference list: a Starfield.esm keyword 
 
 ## Not in this file
 
-- What the global data entries hold, beyond their layout, the owners named above, the ships in entries 4 and 6, and the script (Papyrus) data up to the running scripts.
+- What the global data entries hold, beyond their layout, the owners named above, entry 4, the lists of entry 6 that are named above, and the script (Papyrus) data up to the running scripts.
 - The data inside records of other types (inventories), a ship's own record (its damage and fuel), and what follows the scale in the record of a placed object.
 - The 8 bytes of the slot `[1]` section, and what the procedural instance keys hold beyond their kind.
 
 ## Credits
 
-GhidraSQL v0.0.8, and v0.0.9 for the ships (Elias Bachaalany), was used read-only to query the Ghidra project. Engine form-type names and the name of extra data type 0xEF: CommonLibSF. Container and header field names: StarfieldSaveTool (insomnious). The names of the deleted and initially disabled form flags, and where ship part (GBFM) and weapon (WEAP) records keep the values the library reads for ship statistics: xEdit's public definitions. The same for enchantments (ENCH), magic effects (MGEF), form lists (FLST) and game settings (GMST): the public definitions of xEdit and Mutagen. VSVAL and refid scheme for the older games: UESP.
+GhidraSQL v0.0.8, and v0.0.9 for the ships (Elias Bachaalany), was used read-only to query the Ghidra project. Engine form-type names and the name of extra data type 0xEF: CommonLibSF. Container and header field names: StarfieldSaveTool (insomnious). The names of the deleted and initially disabled form flags, and where ship part (GBFM) and weapon (WEAP) records keep the values the library reads for ship statistics: xEdit's public definitions. The same for enchantments (ENCH), magic effects (MGEF), form lists (FLST) and game settings (GMST): the public definitions of xEdit and Mutagen. VSVAL and refid scheme for the older games: UESP. The public source of ReSaver Plus pointed us to the game's own list of ships in entry 6; the layout here was read from the game's code.

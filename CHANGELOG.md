@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- **`ships`, `ship` and `ship-files` could be wrong about which ships the player owns.** They read the list that the quest `SQ_PlayerShip` keeps. The game has a list of its own, the one its View Ships menu shows, and the two can differ. sf-save-reader now goes by the game's list. In 5 of 24 of our own saves from 2026 the lists differ: the prototype ship of the quest "The Best There Is" showed as owned after the quest took it back, and some ships the player has were left out. `ship-files` now writes those ships too, when they have a part list.
+- If the ship quest can't be read, `ships` still lists the owned ships.
+
+### What's new
+
+- `ships` marks a ship that is in only one of the two lists, and a note says what that means. `ships --json` has the new field `inQuestList`. `owned` keeps its name and now follows the game's list.
+
+### Library
+
+- `OwnedShips.Read` also takes the `SaveGame` and a list for problems, and `OwnedShip` has the new field `InQuestList`. A ship in the result isn't always owned: check `Owned`. `OwnedShips.HomeShip` is gone, because the home ship now comes from the game's list.
+- FORMAT.md describes the second list of ships and all 43 component lists of global data type 6.
+
 ## 0.9.0 (2026-12-24)
 
 ### What's new
