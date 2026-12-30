@@ -26,7 +26,7 @@ The two new lines of `dump`, for a save with a large mod list:
 
 ### Limits
 
-- `items` shows what the player carries, not containers, the ship's cargo or companions. An item that was changed or renamed has the name of its record.
+- `items` shows what the player carries, not containers, the ship's cargo or companions. Each item has the name of its record, and the game can show a longer one (`Modified Calibrated Eon` is `Eon` here).
 - As with the other commands that read records, `items` needs a save of version 153.
 
 ### For programs
