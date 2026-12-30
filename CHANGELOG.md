@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 (2026-12-29)
 
 ### Fixes
 
@@ -10,6 +10,20 @@
 ### What's new
 
 - `ships` marks a ship that is in only one of the two lists, and a note says what that means. `ships --json` has the new field `inQuestList`. `owned` keeps its name and now follows the game's list.
+
+### Example
+
+The owned ships of a made-up save whose two lists differ, shortened:
+
+    > sf-save-reader ships MadeUp.sfs
+    Owned ships     2
+      FF000813 (created)  (home ship, not in the ship quest's list)
+    ...
+      FF000812 (created)
+    ...
+      00000901 Starfield.esm:901  (previous home ship, not owned: only in the ship quest's list)
+    ...
+    Note: the save has two lists of the player's ships, and here they differ. ...
 
 ### Library
 
