@@ -74,15 +74,18 @@ After the header come `[file]`, `[code 0x141814220]` (the writer starts with the
 
 1. u8: number of full plugins, then that many plugin entries.
 2. u16: number of light plugins, then that many plugin entries.
-3. For save versions 109 and above: u32 number of medium plugins, then that many plugin entries `[file]`. StarfieldSaveTool reads this list only from version 122, but every archive save of versions 109, 110, 111 and 119 has it (193 saves; in version 119 it holds `SFBGS006.esm`). Version 107 and earlier don't have it; no version-108 save has been seen.
+3. For save versions 108 and above: u32 number of medium plugins, then that many plugin entries `[file]`, `[code 0x141813760]`. StarfieldSaveTool reads this list only from version 122, but every archive save of versions 109, 110, 111 and 119 has it (193 saves; in version 119 it holds `SFBGS006.esm`). Version 107 and earlier don't have it. No version-108 save has been seen: that it starts there is what the game's reader does.
 4. For save versions 109 and above (seen in 109-111, 119, 122, 140, 143 and 153; absent in 107 and earlier): a u16, meaning unknown. It is 1 in every sample except one version-122 save (game 1.12.36), where it is 4 `[file]`. StarfieldSaveTool's layout doesn't have it. A reader can tell it's there because the location table starts 2 bytes later than the plugin entries end.
 
 A plugin entry is:
 
 - string: file name (for example `Starfield.esm`);
 - for save versions 140 and above: a u8 "has extra" flag. If it's nonzero, the **Creation block** follows: string Creation name, string Creation ID, string flags, and a u8 (achievement-friendly).
-- for save versions 122 to 139: no flag byte. The Creation block follows every plugin **except** the official ones of that time: `Starfield.esm`, `Constellation.esm`, `OldMars.esm`, `BlueprintShips-Starfield.esm`, `SFBGS003.esm`, `SFBGS006.esm`, `SFBGS007.esm` and `SFBGS008.esm` `[public doc: StarfieldSaveTool]`, `[file]`. Checked on that version-122 save (3 mods, 4 mod plugins): with this rule the list ends exactly where the plugin-info size says, and the location table after it reads cleanly. Without it, the first mod plugin's block is read as the next plugin's name, which gave the old misread of 4,101 plugins. The mod plugins' blocks there hold an empty Creation name and ID and a 6-byte flags string.
-- below save version 122: the file name only.
+- for save versions 120 to 139: no flag byte. The Creation block follows every plugin **except** the official ones. In version 120 the block has no achievement-friendly byte; that byte starts at version 121 `[code 0x141812E80]`. No save of version 120 or 121 has been seen.
+- which plugins are official in versions 120 to 139: StarfieldSaveTool names `Starfield.esm`, `Constellation.esm`, `OldMars.esm`, `BlueprintShips-Starfield.esm`, `SFBGS003.esm`, `SFBGS006.esm`, `SFBGS007.esm` and `SFBGS008.esm` `[public doc: StarfieldSaveTool]`, `[file]`. The game (1.16.244) also takes `ShatteredSpace.esm`, `SFBGS050.esm`, `SFBGS004.esm`, `SFBGS00D.esm`, `SFBGS047.esm`, `TestData.esm`, `BlueprintShips`, `BlueprintShips-TestData.esm`, and a name whose part after its first `-` is one of the DLC or update files, such as `BlueprintShips-SFBGS050.esm` `[code 0x140425850]`. Both rules give the same answer on all 10 version-122 saves we have. StarfieldSaveTool's rule was checked on a version-122 save with mods (3 mods, 4 mod plugins): with this rule the list ends exactly where the plugin-info size says, and the location table after it reads cleanly. Without it, the first mod plugin's block is read as the next plugin's name, which gave the old misread of 4,101 plugins. The mod plugins' blocks there hold an empty Creation name and ID and a 6-byte flags string.
+- below save version 120: the file name only.
+
+sf-save-reader 0.11.0 still reads the medium list from version 109 and the Creation block from version 122, so it can list the plugins of a save of version 108, 120 or 121 wrongly.
 
 The location table starts at (offset after the padding u16) + plugin-info size `[file]`.
 

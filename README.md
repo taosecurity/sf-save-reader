@@ -129,7 +129,7 @@ The program is then `bin\Release\net10.0\sf-save-reader.exe`.
 
 ## What it reads
 
-- **Every save version:** the container, the header (player name, level, location, play time, game version) and the plugin list (full, medium and light plugins, with each Creation's name).
+- **Every save version:** the container, the header (player name, level, location, play time, game version) and the plugin list (full, medium and light plugins, with each Creation's name; see Limits for versions 108, 120 and 121).
 - **Save version 153 only (seen from Starfield 1.16.236 on, and in 1.16.244):** the change records, the quest state, the ships, the outposts and the player's items. This release reads change records for save version 153 only. For older saves `dump` shows the header and plugin list, `size` shows the sections, and `walk`, `records`, `quests`, `positions`, `ships`, `ship`, `ship-files`, `outposts`, `items` and `compare` with `--quests` or `--plugin` refuse the save (exit code 3). Load an old save in the current game and save again to get a version-153 save.
 - A save version newer than 153 is refused, because its layout may have changed. Look for a newer release then.
 - A quest with no done stage has no current stage: the text output shows `stage -` and the JSON shows `"stage": null`.
@@ -706,6 +706,7 @@ var game = new GameData(@"C:\...\Starfield\Data") { Log = Console.Error.WriteLin
 - A ship file can't be loaded into the game. sf-save-reader writes it and never changes a save.
 - `outposts` counts are a floor, and the save doesn't show which planet an outpost is on.
 - Change records, quests, ships, outposts and items: save version 153 only (above).
+- The plugin list of a save of version 108, 120 or 121 can come out wrong: the game's code shows that these versions store it a little differently than sf-save-reader expects. We have no save of these versions to test with.
 - A save whose header claims more than 8 times the file's own size in save data is refused as damaged (real saves unpack to under 3.5 times).
 - It doesn't run the game's scripts, so "running" may still be "starting" for a quest that just began (FORMAT.md, "Quest state").
 - `dump --json` on a damaged version-153 save prints the header and plugin list with `body` null and a warning in `save.Warnings`, and ends with exit code 1.
