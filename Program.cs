@@ -54,6 +54,9 @@ const string Usage = """
       outposts <file.sfs> [--data [DIR]] [--lang en] [--json]
                                         the outpost beacons, and for each one its location, the objects linked to it
                                         by cell, and the 5 most common kinds (named with --data; --json lists all)
+      items <file.sfs> [--data [DIR]] [--lang en] [--filter TEXT] [--json]
+                                        the player's credits, and each item the player carries: how many, whether it is
+                                        equipped, and its favorite slot (named with --data)
       compare <a.sfs> <b.sfs> [--quests [--data [DIR]] [--lang en]]
                                         header fields, plugins and sections that differ between two saves;
                                         with --quests, the quests that differ instead: running in one save only,
@@ -79,7 +82,7 @@ const string Usage = """
                                         STARFIELD_DATA, the Steam libraries, then X:\XboxGames\Starfield\Content\Data
       --help, --version
 
-    Change records (walk, records, quests, positions, size, ships, ship, ship-files, outposts, compare --quests and --plugin, dump --json) are read for save version 153 (seen from Starfield 1.16.236 on) only.
+    Change records (walk, records, quests, positions, size, ships, ship, ship-files, outposts, items, compare --quests and --plugin, dump --json) are read for save version 153 (seen from Starfield 1.16.236 on) only.
     """;
 
 const string ListsDiffer = "the save has two lists of the player's ships, and here they differ. The game's own list, which its View Ships menu shows, says what the player owns. The quest SQ_PlayerShip keeps a second list. The player doesn't have a ship that only the quest lists, and does have one that the quest doesn't list.";
@@ -747,6 +750,50 @@ int Run()
             Log($"ship-files: {chosen.Count} written, {noList} with no part list, {refused.Count} refused, {notOwned} not owned");
             return warnings.Count == 0 && chosen.Count > 0 ? 0 : 1;
         }
+        case "items":
+        {
+            var (c, g) = Load(args[1]);
+            var body = ParseBody(c, g);
+            var game = Game(args);
+            var inventory = Inventory.OfPlayer(c.Inner, body);
+            long credits = inventory.Where(r => Inventory.IsCredits(r.Item)).Sum(r => r.Count);
+            // An item can have several rows (a stolen and a bought one, say): one line for each item.
+            var items = inventory.Where(r => !Inventory.IsCredits(r.Item)).GroupBy(r => r.Item.FormId)
+                .Select(x => (Item: x.First().Item, Count: x.Sum(r => r.Count), Equipped: x.Any(r => r.Equipped),
+                              Favorites: x.Select(r => r.Favorite).OfType<int>().Order().ToList())).ToList();
+            game?.LoadMany(items.Select(i => i.Item));
+            string? filter = Opt(args, "--filter");
+            var rows = items.Select(i => (i.Item, i.Count, i.Equipped, i.Favorites, Name: game?.Describe(i.Item) ?? ""))
+                .Where(i => filter == null || $"{i.Item} {i.Name}".Contains(filter, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ThenBy(i => i.Item.FormId).ToList();
+            Log($"items: {inventory.Count} rows, {items.Count} items besides credits, {rows.Count} shown");
+
+            if (args.Contains("--json"))
+                rawOut.WriteLine(JsonSerializer.Serialize(new
+                {
+                    schemaVersion = SchemaVersion, tool, file = FileName(args[1]), credits,
+                    items = rows.Select(i => new
+                    {
+                        form = i.Item.ToString(), formId = $"{i.Item.FormId:X8}", plugin = i.Item.Plugin, localId = $"{i.Item.LocalId:X}",
+                        name = i.Name, count = i.Count, equipped = i.Equipped, favoriteSlots = i.Favorites,
+                    }),
+                    notes = ItemNotes(),
+                }, new JsonSerializerOptions { WriteIndented = true }));
+            else
+            {
+                Console.WriteLine($"Credits         {credits:N0}");
+                Console.WriteLine($"Items           {(filter == null ? "" : $"{rows.Count:N0} shown of ")}{items.Count:N0} different");
+                foreach (var i in rows)
+                {
+                    string marks = string.Join(", ", (i.Equipped ? new[] { "equipped" } : []).Concat(i.Favorites.Select(f => $"favorite slot {f}")));
+                    Console.WriteLine($"  {i.Count,9:N0}  {i.Item}{(i.Name.Length > 0 ? "  " + i.Name : "")}{(marks.Length > 0 ? $"  ({marks})" : "")}");
+                }
+                foreach (var n in ItemNotes()) Console.WriteLine($"Note: {n}");
+            }
+            var warnings = g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []).Concat(MissingPlugins(rows.Select(i => i.Item), game)).ToList();
+            foreach (var w in warnings) Console.Error.WriteLine($"warning: {w}");
+            return warnings.Count == 0 ? 0 : 1;
+        }
         case "outposts":
         {
             var (c, g) = Load(args[1]);
@@ -1091,6 +1138,8 @@ string Fix(Exception e)
             "this file is not a Starfield save, or a damaged one; try another save, or copy it again from the game's Saves folder",
         InvalidDataException when m.Contains("newer than this reader") =>
             "look for a newer sf-save-reader release; this one knows saves up to Starfield 1.16.244",
+        InvalidDataException when m.StartsWith("the player's inventory") && m.Contains("doesn't know") =>
+            "look for a newer sf-save-reader release, or report the kind at https://github.com/taosecurity/sf-save-reader/issues; the other commands still read this save",
         InvalidDataException when m.StartsWith("save version") && m.Contains("isn't supported") =>
             $"{tool} reads change records for save version {string.Join(", ", SaveBody.SupportedSaveVersions)} (seen from Starfield 1.16.236 on) only; `dump` still shows " +
             "the header and plugin list of older saves. Load the save in the current game and save again to update it",
@@ -1213,6 +1262,7 @@ static (int files, string[] flags, string[] values) CommandSpec(string cmd) => c
     "positions" => (1, ["--json", "--placed"], ["--plugin", "--filter", "--limit", "--lang"]),
     "size" => (1, ["--json"], ["--top"]),
     "ships" or "outposts" => (1, ["--json"], ["--lang"]),
+    "items" => (1, ["--json"], ["--lang", "--filter"]),
     "compare" => (2, ["--quests"], ["--plugin", "--lang"]),
     "ship" => (1, ["--json"], ["--ship", "--lang"]),
     "ship-files" => (2, [], ["--ship", "--lang"]),
@@ -1550,6 +1600,10 @@ static string[] ShipNotes() =>
     NoPartList,
     "the counts of scripted ship parts cover every place the save keeps these scripts for: other people's ships too, and some places that aren't ships. This reader can't tell which ship a scripted part belongs to.",
 ];
+
+/// <summary>What the output of items can't say, printed with every run.</summary>
+static string[] ItemNotes() =>
+    ["the list is the player's whole inventory, so it can hold items that the game's inventory screen doesn't show. An item that has been changed or renamed is listed under the name of its record."];
 
 /// <summary>What the output of outposts can't say, printed with every run.</summary>
 static string[] OutpostNotes() =>
