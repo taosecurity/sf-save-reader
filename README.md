@@ -396,7 +396,7 @@ Note: ...
 - It is the player's whole inventory in the save, which may not be exactly what the game's inventory screen shows. What is in containers, in the ship's cargo or with a companion isn't listed.
 - Items of the same kind are one line, also when the game keeps them apart. Two Cutters with different modifications count as 2.
 - Each item has the name of its record. The game can show a longer name, because it adds words to the names of weapons, spacesuits and packs: its `Modified Calibrated Eon` is `Eon` here, and its `Constellation Pack` is `Constellation`. A name that you gave an item isn't shown, and its modifications aren't listed.
-- The favorite slots are numbered from 0 to 11, as in the save.
+- The favorite slots are numbered from 0 to 11, as in the save. These aren't the keys that the game's quick menu shows: a Med Pack in slot 9 was at the key `0` there, the tenth place.
 
 ### Is the save modded? The two lines in `dump`
 
