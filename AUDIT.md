@@ -2,6 +2,19 @@
 
 Backfilled on 2026-12-04 from our review notes; each review ran on the date in its heading.
 
+## Release review of 0.11.0 (2026-12-29)
+
+- Both reviews covered the whole release diff, 949a85d to 2c7915b: `/code-review high`, set to show older bugs and nits too, and `/security-review`.
+- Two rounds. Round 1 of the code review had 9 findings, 2 of them blocking: `items --data --filter` gave no warning about missing plugins, and one new test failed on Linux because its made-up save had no player. The security review had 2, 1 of them blocking: PRIVACY.md didn't say that the output can hold items and credits. No vulnerability.
+- Round 2 checked only the fixes, up to 6595111. No fault in the code blocks. Two untrue sentences, in README.md and PRIVACY.md, were corrected after it, and documents need no further round.
+- Left as they are:
+  - A player's record whose physics state names references is refused. None of our saves has one.
+  - Every failure to read the inventory gets the advice to look for a newer release, also for a damaged save.
+  - The advice for a record without an inventory has no test of its own.
+- Checked on real saves: 48 saves give the same rows, stacks, flags and favorite slots as a second reader (2,582 rows), all 1,011 archived saves of version 153 are read, and 64 runs of 8 older commands print the same as 0.10.0, apart from the two new lines of `dump`.
+- Every new sentence of the docs was checked against the program by someone who didn't write it.
+- `/simplify` ran, because the release changes 359 lines of code: one shared reader for what follows a position, and three small cleanups.
+
 ## Release review of 0.10.0 (2026-12-29)
 
 - Both reviews covered the whole release diff, `v0.9.0`'s public commit 4517b33 to 72c169e: `/code-review high`, set to show older bugs and nits too, and `/security-review`.
