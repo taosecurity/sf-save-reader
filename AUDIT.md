@@ -2,6 +2,18 @@
 
 Backfilled on 2026-12-04 from our review notes; each review ran on the date in its heading.
 
+## Release review of 0.10.0 (2026-12-29)
+
+- Both reviews covered the whole release diff, `v0.9.0`'s public commit 4517b33 to 72c169e: `/code-review high`, set to show older bugs and nits too, and `/security-review`.
+- One round. The code review had 7 findings, 1 of them blocking: a sentence in AGENTS.md that still said the list of the player's ships isn't read. The security review had 6, none blocking, and no vulnerability.
+- The fix changed only README.md and AGENTS.md, which now also name one more cause of exit code 3, so no second round was needed.
+- Left as they are, all seen only on made-up or damaged saves:
+  - When the game's list can't be read, the ship quest's list isn't shown in its place, because that list can be wrong.
+  - When the ship quest can't be read, `previousHomeShip` is `false` in the JSON output, not unknown, and `ship` and `ship-files --ship` don't give that reason for a ship they can't find.
+  - A home ship that the game names but doesn't list as owned would be marked as only in the ship quest's list. A home ship that only the quest names isn't shown.
+- Checked on 32 real saves against a second reader written for this check: the owned ships, the home ship and the quest's list agree in all 31 of version 153, and the older one is refused.
+- `/simplify` was skipped: the release changes under 300 lines of code.
+
 ## Release review of 0.9.0 (2026-12-24)
 
 - Both reviews covered the whole release diff, `v0.8.0..73c0485`. `/code-review high` was set to show older bugs and nits too, and both ran in every round.
