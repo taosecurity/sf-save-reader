@@ -53,6 +53,7 @@ public class ReleaseFilesTests
     // README's "JSON output" section names the top-level data key of every command's --json output.
     [Theory]
     [InlineData("save")]       // dump --json
+    [InlineData("modded")]     // dump --json
     [InlineData("body")]       // dump --json
     [InlineData("records")]    // records --json
     [InlineData("quests")]     // quests --json
@@ -61,6 +62,7 @@ public class ReleaseFilesTests
     [InlineData("ships")]      // ships --json
     [InlineData("ship")]       // ship --json
     [InlineData("outposts")]   // outposts --json
+    [InlineData("items")]      // items --json
     public void The_readme_names_each_json_data_key(string key)
     {
         string text = File.ReadAllText(Repo("README.md"));

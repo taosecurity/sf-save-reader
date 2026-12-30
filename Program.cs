@@ -299,7 +299,8 @@ int Run()
                 var node = JsonSerializer.SerializeToNode(new
                 {
                     schemaVersion = SchemaVersion, tool,
-                    file = FileName(args[1]), container = Describe(c), save = g,
+                    file = FileName(args[1]), container = Describe(c),
+                    modded = new { fileNameMark = ModdedMark.OfFileName(args[1]), pluginsNotOfficial = ModdedMark.NotOfficial(g.Plugins) }, save = g,
                     body = body == null ? null : new
                     {
                         formIds = body.FormIds.Length, typeGroups = body.TypeGroups, changeFormsEnd = body.ChangeFormsEnd,
@@ -310,7 +311,7 @@ int Run()
                 rawOut.WriteLine(node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
                 return g.Warnings.Count + (body?.Warnings.Count ?? 0) == 0 ? 0 : 1;
             }
-            PrintDump(FileName(args[1]), c, g);
+            PrintDump(FileName(args[1]), ModdedMark.OfFileName(args[1]), c, g);
             return g.Warnings.Count == 0 ? 0 : 1;
         }
         case "records":
@@ -1745,7 +1746,7 @@ static object Describe(SfsContainer c) => new
     Chunks = c.ChunkSizes.Length, c.StoredChunks, c.FileSize, c.DataEnd,
 };
 
-void PrintDump(string file, SfsContainer c, SaveGame g)
+void PrintDump(string file, bool? moddedMark, SfsContainer c, SaveGame g)
 {
     Console.WriteLine($"File            {file}");
     Console.WriteLine($"Container       BCPS v{c.Version}, {c.Compression.Trim()} x{c.ChunkSizes.Length} chunks of {c.ChunkSize:N0}" +
@@ -1761,6 +1762,14 @@ void PrintDump(string file, SfsContainer c, SaveGame g)
     Console.WriteLine($"Game version    {g.CurrentGameVersion} (created {g.CreatedGameVersion})");
     Console.WriteLine($"Plugins         {g.Plugins.Count} ({g.Plugins.Count(p => p.Kind == "full")} full, " +
                       $"{g.Plugins.Count(p => p.Kind == "light")} light, {g.Plugins.Count(p => p.Kind == "medium")} medium)");
+    int notOfficial = ModdedMark.NotOfficial(g.Plugins);
+    Console.WriteLine($"Not official    {notOfficial} plugin{(notOfficial == 1 ? " that doesn't" : "s that don't")} come with the game, its updates or its DLC");
+    Console.WriteLine($"Modded mark     {moddedMark switch
+    {
+        true => "yes: the M in the file name says that the game counted this session as modded when it saved",
+        false => "no: the file name has no M (a save with mods can have none, so go by the plugins)",
+        null => "can't tell: the file name isn't one the game gives a save",
+    }}");
     foreach (var p in g.Plugins)
         Console.WriteLine($"  {p.Kind,-6} {p.Name}{(p.HasExtra && !string.IsNullOrEmpty(p.CreationName) ? $"  [{p.CreationName}]" : "")}");
     Console.WriteLine($"After plugins   unknown u16 = {g.PostPluginUnknown?.ToString() ?? "(absent)"}");

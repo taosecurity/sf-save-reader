@@ -107,6 +107,7 @@ public class LeftoverTests(Xunit.Abstractions.ITestOutputHelper output)
     [InlineData("positions")]
     [InlineData("ships")]
     [InlineData("outposts")]
+    [InlineData("items")]
     [InlineData("compare")]
     [InlineData("compare", "--quests")]
     public void A_command_that_cannot_write_its_screen_output_says_so_and_does_not_blame_the_save(string command, string? option = null)
