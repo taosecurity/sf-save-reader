@@ -12,7 +12,7 @@ Backfilled on 2026-12-04 from our review notes; each review ran on the date in i
   - Every failure to read the inventory gets the advice to look for a newer release, also for a damaged save.
   - The advice for a record without an inventory has no test of its own.
 - Checked on real saves: 48 saves give the same rows, stacks, flags and favorite slots as a second reader (2,582 rows), all 1,011 archived saves of version 153 are read, and 64 runs of 8 older commands print the same as 0.10.0, apart from the two new lines of `dump`.
-- Every new sentence of the docs was checked against the program by someone who didn't write it.
+- The new sentences of the docs were checked against the program by someone who didn't write them. The sentences corrected after that were checked against the program by the session that wrote them.
 - `/simplify` ran, because the release changes 359 lines of code: one shared reader for what follows a position, and three small cleanups.
 
 ## Release review of 0.10.0 (2026-12-29)
