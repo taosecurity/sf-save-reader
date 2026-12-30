@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace SfsReader;
 
 /// <summary>One row of an inventory. An item can have more than one row, for example a stolen and a bought one.</summary>
@@ -19,15 +21,13 @@ public sealed record InventoryRow(FormRef Item, IReadOnlyList<int> Stacks, uint 
 /// the save names: everything in front of it in the player's record has to be read exactly.</summary>
 public static class Inventory
 {
-    /// <summary>The credits item: its plugin and form number.</summary>
-    public const string CreditsPlugin = "Starfield.esm";
-    public const uint CreditsLocalId = 0xF;
     /// <summary>The stored favorite slot of an item that has none.</summary>
     public const byte NoFavorite = 0xFE;
 
-    const uint PhysicsFlag = 0x4, FormFlag = 0x1, ScaleFlag = 0x10, ActorExtraFlags = 0xA6071B40, InventoryFlags = 0x08000020;
+    const uint FormFlag = 0x1, ScaleFlag = 0x10, ActorExtraFlags = 0xA6071B40, InventoryFlags = 0x08000020;
 
-    public static bool IsCredits(FormRef f) => f.LocalId == CreditsLocalId && CreditsPlugin.Equals(f.Plugin, StringComparison.OrdinalIgnoreCase);
+    /// <summary>Whether the item is the credits, Starfield.esm:F.</summary>
+    public static bool IsCredits(FormRef f) => f.LocalId == 0xF && f.Plugin.Equals("Starfield.esm", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The rows of the player's inventory, in the save's order, credits included.</summary>
     /// <param name="inner">The decompressed save data (<see cref="SfsContainer.Inner"/>).</param>
@@ -94,20 +94,18 @@ public static class Inventory
         void Start()
         {
             uint cf = r.ChangeFlags;
+            byte? position = null;
             if (Positions.Applies(r))
             {
                 var p = Positions.Decode(d, r);
-                bool moved = (cf & Positions.MovedFlags) != 0;
-                Skip(p.BytesUsed + ((p.Flags & 0x18) == 0 ? 1 : 0) + (moved ? 4 : 0));
-                Forms(moved ? 2 : 1);
+                position = p.Flags;
+                Skip(p.BytesUsed);
+                Forms((cf & Positions.MovedFlags) != 0 ? 2 : 1);
             }
             else if ((cf & BaseObject.NoBaseFlag) != 0) Forms(1);
-            if ((cf & PhysicsFlag) != 0)
-            {
-                byte version = cur.U8();
-                if (version > 3) { Forms(cur.U16()); Strings(cur.U16()); }
-                Skip(cur.Vsval());
-            }
+            var physics = Positions.SkipBehind(ref cur, r, position);
+            Forms(physics.References);
+            Strings(physics.Strings);
             uint actor = cur.U32();
             Skip(4 + ((actor & 1) != 0 ? 4 : 0) + ((actor & 2) != 0 ? 1 : 0) + 5);
             var self = Form();
@@ -191,11 +189,9 @@ public static class Inventory
         void Caster()
         {
             byte f = cur.U8();
-            int Set(int bit) => (f & bit) != 0 ? 1 : 0;
-            Forms(Set(0x02) + Set(0x10));
-            Skip(4 * (Set(0x01) + Set(0x04) + Set(0x08) + Set(0x20)));
-            f = cur.U8();
-            Forms(Set(0x01) + Set(0x02));
+            Forms(BitOperations.PopCount(f & 0x12u));
+            Skip(4 * BitOperations.PopCount(f & 0x2Du));
+            Forms(BitOperations.PopCount(cur.U8() & 3u));
         }
 
         /// <summary>The end of kind 0x6B: a list whose entries hold two strings each, and what follows it.</summary>
@@ -252,7 +248,7 @@ public static class Inventory
         void DisplayName()
         {
             byte flags = cur.U8();
-            Forms((flags & 1) + (flags >> 1 & 1) + (flags >> 2 & 1));
+            Forms(BitOperations.PopCount(flags & 7u));
             if ((flags & 8) != 0)
                 if ((flags & 0x80) != 0) cur.Vsval(); else Skip(4);
             if ((flags & 0x10) != 0) Skip(2);

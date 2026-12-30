@@ -123,7 +123,7 @@ public class PositionTests(Xunit.Abstractions.ITestOutputHelper output)
         for (int i = 0; i < 3; i++) if ((bits >> i & 1) != 0) w.F32(0.5f);
         if ((bits & 0x18) == 0) w.U8(0xEE);
         if ((flags & Positions.MovedFlags) != 0) w.U16(7).U16(8);
-        if ((flags & 4) != 0) w.U8(1).U32(2).Vsval(5).Bytes([1, 2, 3, 4, 5]);
+        if ((flags & 4) != 0) w.U8(153).U16(1).U16(1).Vsval(5).Bytes([1, 2, 3, 4, 5]);
         if ((flags & 1) != 0) w.U32(0x428).U16(0);
         if ((flags & 0x10) != 0) w.F32(1.5f);
         var d = w.ToArray();

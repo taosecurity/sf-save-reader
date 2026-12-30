@@ -758,14 +758,13 @@ int Run()
             var game = Game(args);
             var inventory = Inventory.OfPlayer(c.Inner, body);
             long credits = inventory.Where(r => Inventory.IsCredits(r.Item)).Sum(r => r.Count);
+            game?.LoadMany(inventory.Select(r => r.Item));
             // An item can have several rows (a stolen and a bought one, say): one line for each item.
             var items = inventory.Where(r => !Inventory.IsCredits(r.Item)).GroupBy(r => r.Item.FormId)
-                .Select(x => (Item: x.First().Item, Count: x.Sum(r => r.Count), Equipped: x.Any(r => r.Equipped),
-                              Favorites: x.Select(r => r.Favorite).OfType<int>().Order().ToList())).ToList();
-            game?.LoadMany(items.Select(i => i.Item));
+                .Select(x => (x.First().Item, Count: x.Sum(r => r.Count), Equipped: x.Any(r => r.Equipped),
+                              Favorites: x.Select(r => r.Favorite).OfType<int>().Order().ToList(), Name: game?.Describe(x.First().Item) ?? "")).ToList();
             string? filter = Opt(args, "--filter");
-            var rows = items.Select(i => (i.Item, i.Count, i.Equipped, i.Favorites, Name: game?.Describe(i.Item) ?? ""))
-                .Where(i => filter == null || $"{i.Item} {i.Name}".Contains(filter, StringComparison.OrdinalIgnoreCase))
+            var rows = items.Where(i => filter == null || $"{i.Item} {i.Name}".Contains(filter, StringComparison.OrdinalIgnoreCase))
                 .OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ThenBy(i => i.Item.FormId).ToList();
             Log($"items: {inventory.Count} rows, {items.Count} items besides credits, {rows.Count} shown");
 
@@ -1139,8 +1138,8 @@ string Fix(Exception e)
             "this file is not a Starfield save, or a damaged one; try another save, or copy it again from the game's Saves folder",
         InvalidDataException when m.Contains("newer than this reader") =>
             "look for a newer sf-save-reader release; this one knows saves up to Starfield 1.16.244",
-        InvalidDataException when m.StartsWith("the player's inventory") && m.Contains("doesn't know") =>
-            "look for a newer sf-save-reader release, or report the kind at https://github.com/taosecurity/sf-save-reader/issues; the other commands still read this save",
+        InvalidDataException when m.StartsWith("the player's ") && m.Contains("doesn't know") =>
+            "look for a newer sf-save-reader release, or report the message at https://github.com/taosecurity/sf-save-reader/issues; the other commands still read this save",
         InvalidDataException when m.StartsWith("save version") && m.Contains("isn't supported") =>
             $"{tool} reads change records for save version {string.Join(", ", SaveBody.SupportedSaveVersions)} (seen from Starfield 1.16.236 on) only; `dump` still shows " +
             "the header and plugin list of older saves. Load the save in the current game and save again to update it",

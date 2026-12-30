@@ -63,6 +63,20 @@ public static class Positions
         return new RefPosition(r.References[0], flags, x, y, z, ax, ay, az);
     }
 
+    /// <summary>Moves past what can stand between the position's angles and the rest of the record: the block's last byte, two i16
+    /// and the physics state.</summary>
+    /// <param name="flags">The position block's flags; null for a record without one.</param>
+    /// <returns>How many of the record's references and strings the physics state names.</returns>
+    internal static (int References, int Strings) SkipBehind(ref SaveBody.Cursor cur, ChangeRecord r, byte? flags)
+    {
+        if (flags is { } f && (f & 0x18) == 0) cur.U8();
+        if (!Created(r) && (r.ChangeFlags & MovedFlags) != 0) cur.U32();   // two i16
+        if ((r.ChangeFlags & 0x4) == 0) return (0, 0);
+        var named = cur.U8() > 3 ? (cur.U16(), cur.U16()) : ((ushort)0, (ushort)0);   // the first byte is a version
+        cur.Skip(cur.Vsval(), "physics state");
+        return named;
+    }
+
     /// <summary>The form flags and the scale (1 = normal) that follow the position; null for one the record doesn't hold.</summary>
     /// <param name="d">The decompressed save data (<see cref="SfsContainer.Inner"/>).</param>
     /// <exception cref="InvalidDataException">As for <see cref="Decode"/>, or the record's data ends before them.</exception>
@@ -74,13 +88,7 @@ public static class Positions
         try
         {
             var cur = new SaveBody.Cursor(d, r.DataOffset + p.BytesUsed, r.DataOffset + r.DataSize);
-            if ((p.Flags & 0x18) == 0) cur.U8();
-            if (!Created(r) && (r.ChangeFlags & MovedFlags) != 0) cur.U32();   // two i16
-            if ((r.ChangeFlags & 0x4) != 0)                                    // the physics state
-            {
-                cur.Skip(5, "physics state");
-                cur.Skip(cur.Vsval(), "physics state");
-            }
+            SkipBehind(ref cur, r, p.Flags);
             if ((r.ChangeFlags & 0x1) != 0)
             {
                 formFlags = cur.U32();
