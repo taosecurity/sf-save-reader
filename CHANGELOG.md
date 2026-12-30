@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.11.0 (not released yet)
+
+### What's new
+
+- **`items` lists the player's credits and items:** how many of each, what is equipped, and the favorite slots. `--data` adds the names, `--filter` keeps some of the items, and `--json` writes the data.
+- **`dump` has two lines about mods.** One counts the plugins that don't come with the game, its updates or its DLC. The other says whether the game wrote its modded mark, a letter `M`, into the save's file name. The two can differ, and the README says why.
+
+### Example
+
+The items of a save of a level-8 character, shortened:
+
+    > sf-save-reader items "Save4_....sfs" --data
+    Credits         87,650
+    Items           50 different
+            156  002BAE3F Starfield.esm:2BAE3F  1.5kV LZR Cartridge  [AmmoLaserSmall]
+    ...
+              2  00016758 Starfield.esm:16758  Cutter  [Cutter]  (favorite slot 10)
+    ...
+
+The two new lines of `dump`, for a save with a large mod list:
+
+    Not official    157 plugins that don't come with the game, its updates or its DLC
+    Modded mark     yes: the M in the file name says that the game counted this session as modded when it saved
+
+### Limits
+
+- `items` shows what the player carries, not containers, the ship's cargo or companions. An item that was changed or renamed has the name of its record.
+- As with the other commands that read records, `items` needs a save of version 153.
+
+### For programs
+
+- `dump --json` has the new field `modded`, with `fileNameMark` and `pluginsNotOfficial`.
+
+### Library
+
+- New: `Inventory.OfPlayer` and `ModdedMark`.
+
 ## 0.10.0 (2026-12-29)
 
 ### Fixes

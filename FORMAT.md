@@ -1,6 +1,6 @@
 # Starfield save format (.sfs)
 
-This file describes how a Starfield save is laid out, for anyone writing a reader. It covers save version 153 (engine version 27), which Starfield writes from 1.16.236 on, as far as we have seen. The code addresses are from 1.16.244. It describes the container, the header, the plugin list, the change forms, the quest state inside quest records, positions, ships and outposts, the global data entries and the tables at the end of the save. It holds format descriptions only. No game code, pseudocode or disassembly is in it.
+This file describes how a Starfield save is laid out, for anyone writing a reader. It covers save version 153 (engine version 27), which Starfield writes from 1.16.236 on, as far as we have seen. The code addresses are from 1.16.244. It describes the container, the header, the plugin list, the change forms, the quest state inside quest records, positions, ships, outposts and the player's inventory, the file name's modded mark, the global data entries and the tables at the end of the save. It holds format descriptions only. No game code, pseudocode or disassembly is in it.
 
 Each fact carries a tag that says where it came from:
 
@@ -418,7 +418,7 @@ The next reference is the record's own form. In a few records the first referenc
 
 **After the block** (and the two i16, where the table has them), in this order:
 
-- with change flag 0x4, the physics state: 1 byte, a u32, a VSVAL size and that many bytes;
+- with change flag 0x4, the physics state: a version byte; when that is above 3, a u16 count of references and a u16 count of strings (the record's next ones); then a VSVAL size and that many bytes `[code 0x140B75360, 0x141867200]`;
 - with 0x1, 6 bytes of form data: u32 form flags, then a u16 `[code 0x1405DF980]`;
 - with 0x10, the **scale**: a float, 1 = normal `[code 0x140B29700]`. Without 0x10 the save holds no scale for the reference.
 
@@ -654,12 +654,109 @@ The links below are pairs in a record's reference list: a Starfield.esm keyword 
 - 11 of the 23 beacons have linked objects, 7 to 1,264 each and 4,258 in all, in one to five cells. Every linked object is a created reference that names its base object, and none names two beacons.
 - One save has three more outpost locations, each with a different quest keyword of SFBGS050.esm.
 
+## The player's inventory
+
+Added 2026-12-29. The player is the actor record (save type 1) of form 00000014. Change flag 0x20 or 0x08000000 says that the record holds an inventory. The inventory has no place that the save names: everything in front of it has to be read exactly.
+
+References and strings take no data bytes. "A reference" and "a string" below mean the next entry of the record's reference list or string list, and a missing one is the entry 0.
+
+**The order** `[code 0x140B29700, 0x141916B30, 0x141832F00, 0x141832FD0]`:
+
+1. The position block and what follows it, up to the physics state, as in "Reference positions".
+2. The actor's fixed part: u32 flags; 4 bytes; with flag bit 0, 4 bytes; with bit 1, 1 byte; then 5 bytes. The meaning isn't identified.
+3. The record's own form, 1 reference. A reader can check here that it isn't lost.
+4. With change flag 0x1, the 6 bytes of form data, and with 0x10, the scale.
+5. With any of the change flags 0xA6071B40, a list of extra data (below).
+6. The inventory.
+
+**The inventory** `[code 0x1406447C0, 0x140641180]`: a VSVAL count of rows, and for each row:
+
+| Field | Meaning |
+|---|---|
+| 1 reference | the item |
+| VSVAL | how many stacks |
+| for each stack | a list of extra data, then a u32: how many items |
+| u32 | flags. Any of bits 0 to 2 = equipped `[code 0x140B66510]` |
+| u8 | the favorite slot, 0 to 11, or 0xFE for none |
+
+An item can have more than one row, so its number is the sum of all its rows and stacks. Credits are the item 0000000F of Starfield.esm.
+
+**A list of extra data** `[code 0x14051EA30]` is a VSVAL count, and for each entry a kind byte and what that kind holds. Nothing gives an entry's size, so a reader has to know the kind. "A list" has a VSVAL count in front unless the table says something else. Kinds are in hex:
+
+| Kinds | What each holds |
+|---|---|
+| 1B 3A FD | nothing |
+| 20 42 45 5F 62 6A 7E 86 88 8F 99 A0 C0 C1 D1 D2 | 1 reference |
+| 1A | 2 references |
+| 1D 46 4A 50 98 | 1 byte |
+| 15 | 2 bytes |
+| 21 23 25 26 2A 2C 2D 4F 54 57 64 9C B4 B9 C5 CF D9 DD | 4 bytes |
+| 24 72 AB | 8 bytes |
+| AF | 24 bytes |
+| 22 | a VSVAL whose third bit is the sign, so the value starts at bit 3 |
+| 36 B7 | 1 reference, 1 byte |
+| 97 9B | 1 reference, 2 bytes |
+| 3B 53 92 D8 | 1 reference, 4 bytes |
+| 28 | 1 reference, 6 bytes |
+| 7B BD | 1 reference, 9 bytes |
+| 29 | 1 reference, 25 bytes |
+| A8 | 1 reference, 64 bytes |
+| 1F | 2 references, 1 byte (the owner) |
+| 17 | 2 references, 7 bytes |
+| 16 | 2 references, 16 bytes |
+| 7C | 2 references, 32 bytes |
+| DA | 5 references, 5 bytes |
+| B3 C4 E2 | a list: 1 reference for each entry |
+| 19 84 | a list: 1 reference and 1 byte |
+| 80 CB | a list: 1 reference and 4 bytes |
+| 69 | a list: 1 reference and 8 bytes |
+| 71 | a list: 1 reference and 9 bytes |
+| 4C | a list: 2 references and 1 byte |
+| E7 | a list: 2 references and 4 bytes |
+| C2 | a list: 4 bytes |
+| 32 | a list: 8 bytes |
+| E6 | a list with a u32 count: 5 bytes |
+| AA EE | a list with a u32 count: 1 reference and 4 bytes |
+| BE CA | a list: 1 string for each entry |
+| 0C | a list of references, then a list of bytes |
+| 2F | a flags byte: bits 0, 2, 3 and 5 = 4 bytes each, bits 1 and 4 = a reference each. Then a second flags byte: bits 0 and 1 = a reference each |
+| 33 | what is attached to an item: a flags byte. Bit 0: 2 bytes. Bit 1: a count n, then 3 bits for each entry, packed into bytes, then n references, then 1 byte for each of an entry's first two bits that is set |
+| 41 | a list: a flags byte, and with bit 0 a float |
+| 56 | a list of 1 reference and 1 byte, then 2 references and 2 bytes |
+| 6B | 2 references, 9 bytes, then a list with 2 strings, 4 references and 44 bytes for each entry, then 7 references and 39 bytes |
+| 7F | 2 references, 16 bytes, then a list of 4 references and 25 bytes |
+| 95 | a list: a reference, and unless it is empty a u16, and unless that is 0xFFFF 40 more bytes. After the list, 4 bytes |
+| 96 | the text shown for an item: a flags byte. Bits 0 to 2: a reference each. Bit 3: a count, a VSVAL when bit 7 is set and else 4 bytes. Bit 4: 2 bytes. With bits 1 to 3 all clear: a string. Bit 5: a list of a string and 4 bytes. Bit 6: a list of a string and a reference |
+| BF | actor values, two lists. Each has a count n, then bits packed into bytes, then n references, then a float for each bit that is set. The first list has 1 bit for each entry, the second has 3 |
+| DE | a list: a reference, then a list of 8 bytes |
+| E3 E5 | a list with a u32 count: a reference, 6 bytes, then a list of references |
+| EA | 1 byte, and a reference when it is 0 |
+| EB | 1 byte, then a list of 5 bytes |
+
+These are all the kinds that a stack can hold, and most of those that an actor can. Not worked out here: 14, 18, 2B, 30, 66, 9D, A5, BC, CC and D6, which an actor can have by the game's own table, and those that only other references have. The table also names 49, C8, C9 and E8 for an actor, but the writer writes nothing for them.
+
+`[file]`: in 48 of our own save-version-153 saves, a second reader that was written separately gives the same rows, stacks, flags and slots (2,582 rows). In all 1,011 of our saves of that version, the whole inventory reads without an unknown kind.
+
+## The file name's modded mark
+
+Added 2026-12-29. This isn't in the save but in its file name, which the game builds as `<kind><number>_<ID><mark><name>_<play time>_<date and time>_<level>_<universe>_4.sfs` `[code 0x14184EEC0]`. The kind is `Save`, `Autosave`, `Quicksave` or `Exitsave`, the ID is 8 hex digits, and the name is the player's name in hex.
+
+- The mark is `M` when the game counts the session as modded, and `_` when it doesn't. The code can also write an `S` in front of the `M` or in place of the `_`, which none of our saves has. What it stands for isn't known.
+- The session counts as modded `[code 0x1405986C0]` when the player's game is marked as modded, when a console command that turns achievements off was used, or when an active plugin counts as a mod.
+- A plugin counts as a mod `[code 0x1405B4570]` unless it is Starfield.esm, is on the game's list of its own files, is listed in `Starfield.ccc`, or has the header flag of a ship blueprint file. No plugin counts while the game's Creations manager says that every active Creation is achievement friendly (what its value means: `[public doc: SF-AchievementFriendly, GAME.md]`).
+- The game's own list `[code 0x142CC8060]` is `Constellation.esm`, `OldMars.esm`, `ShatteredSpace.esm`, `SFBGS050.esm`, `SFBGS003.esm`, `SFBGS004.esm`, `SFBGS006.esm`, `SFBGS007.esm`, `SFBGS008.esm`, `SFBGS00D.esm` and `SFBGS047.esm`.
+- The game decides again at each save `[code 0x141850AD0]`, so the mark can also go away.
+
+`[file]`: of 1,495 saves in our archive, 496 have the `M`. 22 of those list only the game's own files. Of the 997 without it, 658 list other plugins, so no `M` doesn't mean no mods. Why isn't known: a mod that keeps achievements on could do it.
+
 ## Not in this file
 
 - What the global data entries hold, beyond their layout, the owners named above, entry 4, the lists of entry 6 that are named above, and the script (Papyrus) data up to the running scripts.
-- The data inside records of other types (inventories), a ship's own record (its damage and fuel), and what follows the scale in the record of a placed object.
+- The data inside records of other types, the inventories of anyone but the player (they have the same layout), what follows the inventory in an actor's record, a ship's own record (its damage and fuel), and what follows the scale in the record of a placed object.
 - The 8 bytes of the slot `[1]` section, and what the procedural instance keys hold beyond their kind.
 
 ## Credits
+
+Most of the extra data layouts were first worked out by Agy, an AI assistant that works with us, and then checked here in the game's code. How to look for the modded mark in the code: the notes of [SF-AchievementFriendly](https://github.com/atgrau/SF-AchievementFriendly) (atgrau).
 
 GhidraSQL v0.0.8, and v0.0.9 for the ships (Elias Bachaalany), was used read-only to query the Ghidra project. Engine form-type names and the name of extra data type 0xEF: CommonLibSF. Container and header field names: StarfieldSaveTool (insomnious). The names of the deleted and initially disabled form flags, and where ship part (GBFM) and weapon (WEAP) records keep the values the library reads for ship statistics: xEdit's public definitions. The same for enchantments (ENCH), magic effects (MGEF), form lists (FLST) and game settings (GMST): the public definitions of xEdit and Mutagen. VSVAL and refid scheme for the older games: UESP. The public source of ReSaver Plus pointed us to the game's own list of ships in entry 6; the layout here was read from the game's code.

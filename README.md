@@ -1,6 +1,6 @@
 # sf-save-reader
 
-sf-save-reader reads a Starfield save (`.sfs`) and tells you what is in it: the character, the game version, the plugins (mods) the save depends on, the state of every quest, and the player's ships and outposts. Use it to see what a save remembers about a mod you removed, or to compare two saves. It is also good for keeping a copy of every ship you changed before you go through the Unity, for sharing a ship's layout, and for reading a ship's numbers.
+sf-save-reader reads a Starfield save (`.sfs`) and tells you what is in it: the character, the game version, the plugins (mods) the save depends on, the state of every quest, and the player's items, ships and outposts. Use it to see what a save remembers about a mod you removed, or to compare two saves. It is also good for keeping a copy of every ship you changed before you go through the Unity, for sharing a ship's layout, and for reading a ship's numbers.
 
 It only reads. It never changes, moves or locks a save, and it never uploads anything. C# authors can also use it as a library for tools that check saves.
 
@@ -37,6 +37,8 @@ Playtime        0 days 0 hours 4 minutes
 Saved (UTC)     2026-11-17 22:56:10.878
 Game version    1.16.244.0 (created 1.16.244.0)
 Plugins         169 (114 full, 49 light, 6 medium)
+Not official    157 plugins that don't come with the game, its updates or its DLC
+Modded mark     yes: the M in the file name says that the game counted this session as modded when it saved
   full   Starfield.esm
   full   ShatteredSpace.esm
   full   SFBGS00D.esm
@@ -128,7 +130,7 @@ The program is then `bin\Release\net10.0\sf-save-reader.exe`.
 ## What it reads
 
 - **Every save version:** the container, the header (player name, level, location, play time, game version) and the plugin list (full, medium and light plugins, with each Creation's name).
-- **Save version 153 only (seen from Starfield 1.16.236 on, and in 1.16.244):** the change records, the quest state and the ships. This release reads change records for save version 153 only. For older saves `dump` shows the header and plugin list, `size` shows the sections, and `walk`, `records`, `quests`, `positions`, `ships`, `ship`, `ship-files`, `outposts` and `compare` with `--quests` or `--plugin` refuse the save (exit code 3). Load an old save in the current game and save again to get a version-153 save.
+- **Save version 153 only (seen from Starfield 1.16.236 on, and in 1.16.244):** the change records, the quest state, the ships, the outposts and the player's items. This release reads change records for save version 153 only. For older saves `dump` shows the header and plugin list, `size` shows the sections, and `walk`, `records`, `quests`, `positions`, `ships`, `ship`, `ship-files`, `outposts`, `items` and `compare` with `--quests` or `--plugin` refuse the save (exit code 3). Load an old save in the current game and save again to get a version-153 save.
 - A save version newer than 153 is refused, because its layout may have changed. Look for a newer release then.
 - A quest with no done stage has no current stage: the text output shows `stage -` and the JSON shows `"stage": null`.
 
@@ -138,7 +140,7 @@ The format is written up in [FORMAT.md](FORMAT.md), with where each fact came fr
 
 | Command | What it does |
 |---|---|
-| `dump <save> [--json [--no-records]]` | Container, header, plugin list and section sizes. `--json` adds every change record (version 153); with `--no-records` it leaves them out (`body` is `null`), which takes well under a second on a big save. |
+| `dump <save> [--json [--no-records]]` | Container, header, plugin list and section sizes, and two lines about mods (below). `--json` adds every change record (version 153); with `--no-records` it leaves them out (`body` is `null`), which takes well under a second on a big save. |
 | `walk <save>` | Reads every change record and prints a summary (counts by kind, and whether the walk ended exactly where the save says). |
 | `records <save> [--type N] [--plugin NAME] [--limit N] [--data [DIR]] [--lang CODE] [--json]` | Change records, numbered from 0. `--plugin` keeps one plugin's records; `--type 8` keeps quests. `--limit N` lists the first N; `--limit 0` lists all, as leaving it out does (the same for `positions`). |
 | `quests <save> [--data [DIR]] [--lang CODE] [--filter TEXT] [--details] [--json]` | Quest state. `--details` adds the stage list (`*` = done) and objective states. |
@@ -148,6 +150,7 @@ The format is written up in [FORMAT.md](FORMAT.md), with where each fact came fr
 | `ship <save> --ship NAME\|ID [--data [DIR]] [--lang CODE] [--json]` | One ship: its parts with position, rotation and paint, its weapon groups, and the objects inside. `--data` adds names and statistics, with the jump range, mobility and landing check. |
 | `ship-files <save> <folder> [--ship NAME\|ID] [--data [DIR]] [--lang CODE]` | Writes a ship file (`.ship.json`) for each owned ship that has a part list, or for one ship. It never overwrites a file. |
 | `outposts <save> [--data [DIR]] [--lang CODE] [--json]` | The outpost beacons, and for each one its location, the objects linked to it by cell, and the 5 most common kinds (named with `--data`; `--json` lists every kind). |
+| `items <save> [--data [DIR]] [--lang CODE] [--filter TEXT] [--json]` | The player's credits and items: how many of each, what is equipped, and the favorite slots (named with `--data`). `--filter` keeps the items whose name, form number or plugin holds the text. |
 | `compare <a.sfs> <b.sfs> [--quests [--data [DIR]] [--lang CODE]]` | Header fields, plugins and sections that differ between two saves. With `--quests`, the quests that differ instead. |
 | `compare <a.sfs> <b.sfs> --plugin NAME [--data [DIR]] [--lang CODE]` | The plugin's change records that only one of the two saves has, or that differ. |
 | `compare --good <saves> --bad <saves> --quests \| --plugin NAME [--data [DIR]] [--lang CODE]` | What tells several good saves from several bad ones: quest state, or one plugin's change records. |
@@ -155,7 +158,7 @@ The format is written up in [FORMAT.md](FORMAT.md), with where each fact came fr
 
 Options for every command: `--verbose`, `--log <file>`, `--redact` (below), `--help` and `--version`. `--lang <code>` picks the language of names (default `en`; a value that is not a language code is a usage error). `--no-records` goes only with `dump --json`.
 
-The Example above shows `dump`, `quests` and `walk`. Here are `records`, `positions`, `ships`, `ship`, `ship-files`, `outposts`, `size` and `compare`.
+The Example above shows `dump`, `quests` and `walk`. Here are `records`, `positions`, `ships`, `ship`, `ship-files`, `outposts`, `items`, `size` and `compare`.
 
 ### `records`: one plugin's change records
 
@@ -371,6 +374,39 @@ Note: ...
 
 The counts are a floor: an object is counted when its record names the beacon, and some objects near a beacon don't. The save also doesn't show which planet an outpost is on, or who placed its beacon. Outpost locations that no beacon leads to, such as a quest's, are listed at the end.
 
+### `items`: the player's credits and items
+
+`items` lists what the player carries. This run is on a save of a level-8 character without mods (lines marked `...` were left out):
+
+```
+> sf-save-reader items "Save4_....sfs" --data
+Credits         87,650
+Items           50 different
+        156  002BAE3F Starfield.esm:2BAE3F  1.5kV LZR Cartridge  [AmmoLaserSmall]
+        296  002B5590 Starfield.esm:2B5590  6.5mm CT  [Ammo65mm]
+  ...
+          2  00016758 Starfield.esm:16758  Cutter  [Cutter]  (favorite slot 10)
+          1  00052792 Starfield.esm:52792  Deep Mining Space Helmet  [Spacesuit_Miner_Helmet]  (equipped)
+  ...
+         20  0000ABF9 Starfield.esm:ABF9  Med Pack  [Aid_MedPack]  (favorite slot 9)
+  ...
+Note: ...
+```
+
+- It is the player's whole inventory, so it can hold items that the game's inventory screen doesn't show. What is in containers, in the ship's cargo or with a companion isn't listed.
+- Items of the same kind are one line, also when the game keeps them apart. Two Cutters with different modifications count as 2.
+- An item that was changed or renamed has the name of its record, not the name that the game shows for it. Its modifications aren't listed.
+- The favorite slots are numbered from 0 to 11, as in the save.
+
+### Is the save modded? The two lines in `dump`
+
+A save doesn't say in one place whether it is modded, so `dump` shows two different things:
+
+- **Not official** counts the plugins in the save's list that don't come with the game, its updates or its DLC. This is the line to go by. Creations count too, also Bethesda's own.
+- **Modded mark** is a letter `M` that the game writes into a save's file name, right after the character's 8-digit ID. The game decides at every save. It writes the `M` when a mod is active, when the game being played already counts as modded, or after certain console commands. Creations that are all marked as achievement friendly don't count for it.
+
+The two often differ. In our own saves, many with mods have no `M`, and a few with only the game's own files have one. So "no" doesn't mean that the save is without mods. "Can't tell" means that the file was renamed, or isn't named as the game names a save.
+
 ### `size`: what makes a save big
 
 `size` adds up the parts of the save by size, and reads the change records as `walk` does. This run is on a save of a level-61 character with 62 plugins (lines marked `...` were left out):
@@ -577,7 +613,7 @@ It works with `--good` and `--bad` too: a record is then listed when no good sav
 
 ### Names from the game's plugins: `--data`
 
-With `--data <folder>`, `records`, `quests`, `positions`, `ships`, `ship`, `ship-files`, `outposts` and `compare` with `--quests` or `--plugin` add names, read from the plugins in that folder (localized names from `Strings\` or the plugins' BA2 archives). For its statistics, `ship` also reads the records of ship parts, weapons, enchantments and magic effects, two form lists, and the game settings. `--data` alone (or `--data auto`) looks for the folder in this order:
+With `--data <folder>`, `records`, `quests`, `positions`, `ships`, `ship`, `ship-files`, `outposts`, `items` and `compare` with `--quests` or `--plugin` add names, read from the plugins in that folder (localized names from `Strings\` or the plugins' BA2 archives). For its statistics, `ship` also reads the records of ship parts, weapons, enchantments and magic effects, two form lists, and the game settings. `--data` alone (or `--data auto`) looks for the folder in this order:
 
 1. the `STARFIELD_DATA` environment variable;
 2. every Steam library: `...\steamapps\common\Starfield\Data`;
@@ -602,7 +638,7 @@ sf-save-reader collects nothing and makes no network calls of its own. A save or
 
 A save's file name holds the character ID and the player name (in hex), and the header holds the player name. `--redact` replaces both with `(redacted)` in the output, and the file name with `(save)` in error lines and the log, so you can share the output. The folder of `ship-files` becomes `(folder)`.
 
-It also hides ship names on the screen and in the log, and the location that `dump` and `compare` show, because that is the ship's name in a save made aboard a ship. A ship file still holds its ship's name, and `ship-files` still names each file after its ship. In a `compare` run the save's label stands before the placeholder in error lines and the log, as in `Good 2 (save)`. Plugin names, quest states and the rest of your ship and outpost data stay. So do other paths, such as the `--data` folder in a warning or the log: if yours holds your Windows user name, change it before you share them.
+It also hides ship names on the screen and in the log, and the location that `dump` and `compare` show, because that is the ship's name in a save made aboard a ship. A ship file still holds its ship's name, and `ship-files` still names each file after its ship. In a `compare` run the save's label stands before the placeholder in error lines and the log, as in `Good 2 (save)`. Plugin names, quest states, items and the rest of your ship and outpost data stay. So does the modded mark, but not the ID in front of it. So do other paths, such as the `--data` folder in a warning or the log: if yours holds your Windows user name, change it before you share them.
 
 A warning about a master that is missing names the second folder that was searched without its path. A warning about that second folder itself (a damaged master there, or a folder that can't be listed) holds its full path, also with `--redact`; the log then leaves the path out. The path of `Documents\My Games\Starfield\Data` has your user name, and the path of the game's own Data folder can too. The format has no platform or account ID field that sf-save-reader reads.
 
@@ -614,16 +650,18 @@ A warning about a master that is missing names the second folder that was search
 
 ```
 error: Save12.sfs: save version 143 (game 1.14.74.0) isn't supported; this reader reads save version 153 only
-fix: sf-save-reader 0.10.0 reads change records for save version 153 (seen from Starfield 1.16.236 on) only; ...
+fix: sf-save-reader 0.11.0 reads change records for save version 153 (seen from Starfield 1.16.236 on) only; ...
 ```
 
 For a bug report, run the command again with `--log sf-save-reader.log --redact` and attach the log.
 
-Exit codes: 0 = done; 1 = done with warnings (or some quest or position records didn't decode), or `ship-files` wrote no file; 2 = usage error (an unknown command or option, an option before the save file, a missing value or a bad number, on Windows a file or folder name with a quotation mark, a `--ship` that is given twice or matches no ship or several ships, or a `ship-files` folder or file that is refused); 3 = error (the file can't be read, isn't a save, or its version isn't supported, the ships' part lists are damaged (`ship` and `ship-files`; `ships` warns and ends with 1), the game's list of the player's ships can't be read (`ship-files` without `--ship`; `ships` warns and ends with 1), `ship-files` can't write a file, or `extract` can't write its output file, or can't print its result line after writing it, or a command's screen output can't be written, for example on a full disk). `--help`, `--version` and a run with no arguments, and a command whose error messages or `--log` file are on the full disk too, end with an unhandled error there, not with 3.
+Exit codes: 0 = done; 1 = done with warnings (or some quest or position records didn't decode), or `ship-files` wrote no file; 2 = usage error (an unknown command or option, an option before the save file, a missing value or a bad number, on Windows a file or folder name with a quotation mark, a `--ship` that is given twice or matches no ship or several ships, or a `ship-files` folder or file that is refused); 3 = error (the file can't be read, isn't a save, or its version isn't supported, the ships' part lists are damaged (`ship` and `ship-files`; `ships` warns and ends with 1), the game's list of the player's ships can't be read (`ship-files` without `--ship`; `ships` warns and ends with 1), `ship-files` can't write a file, or `extract` can't write its output file, or can't print its result line after writing it, `items` can't read the player's inventory, or a command's screen output can't be written, for example on a full disk). `--help`, `--version` and a run with no arguments, and a command whose error messages or `--log` file are on the full disk too, end with an unhandled error there, not with 3.
 
 ## JSON output
 
-`dump --json`, `records --json`, `quests --json`, `positions --json`, `size --json`, `ships --json`, `ship --json` and `outposts --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.10.0), `tool` (name and version), `file` and the data (`save` and `body`, `records`, `quests`, `positions`, `size`, `ships` with `otherShipsWithPartList`, `otherShips`, `scriptedParts` and `notes`, `ship` with `notes`, or `outposts` with `otherOutpostLocations` and `notes`). `size` holds the script data under `scriptData` and the key kinds under `proceduralInstances.keyKinds`. A new field may be added without a new schema version; a field that is renamed or removed raises it.
+`dump --json`, `records --json`, `quests --json`, `positions --json`, `size --json`, `ships --json`, `ship --json`, `outposts --json` and `items --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.11.0), `tool` (name and version), `file` and the data (`modded`, `save` and `body`, `records`, `quests`, `positions`, `size`, `ships` with `otherShipsWithPartList`, `otherShips`, `scriptedParts` and `notes`, `ship` with `notes`, `outposts` with `otherOutpostLocations` and `notes`, or `credits` and `items` with `notes`). `size` holds the script data under `scriptData` and the key kinds under `proceduralInstances.keyKinds`. A new field may be added without a new schema version; a field that is renamed or removed raises it.
+
+`modded` has `fileNameMark` (`true`, `false`, or `null` when the file name can't tell) and `pluginsNotOfficial`, the number. Each item in `items --json` has `form`, `formId`, `plugin`, `localId`, `name`, `count`, `equipped` and `favoriteSlots` (empty for none).
 
 Each ship in `ships --json` has `owned` (it is in the game's own list), `inQuestList` (the ship quest lists it; `null` if the quest's list can't be read), `name`, `hasPartList` and `partCount`. `otherShips` lists the ships with a part list that the player doesn't own and that aren't in `ships` (a home ship, a previous home ship or a ship that only the quest lists is there, with `owned` false), with `form`, `formId`, `name` and `partCount`; `otherShipsWithPartList` is their number. If the owned ships can't be read, `ships` is `null` and `otherShips` holds every ship with a part list, the player's own too. If the part lists can't be read, `hasPartList`, `otherShips` and `otherShipsWithPartList` are `null`. In `ship --json`, `owned` and `homeShip` are `null` if the owned ships can't be read. The `ship` object of `ship --json` has `name`, `form`, `formId`, `plugin`, `localId`, `owned`, `homeShip`, `template`, `hasPartList`, `parts`, `weaponGroups`, `interiorCell`, `objects`, `unnamedObjects`, `removedObjects` and `statistics` (`null` without `--data`, without a part list, or when a mod's numbers are too big to add up). An `interiorCell` that is `null` means that what is inside isn't known: `objects` is then empty and the two counts are 0. `statistics` has `shipClass`, the number of `engines`, the number of `partsNotFound`, and `values` with every number by its name. A value is a number, but `reverseSpeed`, `strafeSpeed`, `boostSpeed`, `boostFuel` and `boostRecharge` are always an object with `lowest` and `highest`; the lowest is the ship's number. `crew` is the ship's crew, `cargo` leaves the shielded cargo out, and `totalCargo` has both.
 
@@ -652,12 +690,14 @@ foreach (var r in body.Records.Where(r => r.FormType == 8))
 var game = new GameData(@"C:\...\Starfield\Data") { Log = Console.Error.WriteLine };
 ```
 
-For ships, `OwnedShips.Read` gives the player's ships, `CustomShips.Read` the part lists and interior cells, `ShipObject.In` the objects in a cell, `ShipStats` the statistics, and `ShipFile.Text` a ship file. Set `GameData.LoadOrder` to the save's plugins before `ShipStats`, or the statistics leave out what mods change.
+`Inventory.OfPlayer` gives the player's inventory rows, credits included. `ModdedMark` tells about mods. For ships, `OwnedShips.Read` gives the player's ships, `CustomShips.Read` the part lists and interior cells, `ShipObject.In` the objects in a cell, `ShipStats` the statistics, and `ShipFile.Text` a ship file. Set `GameData.LoadOrder` to the save's plugins before `ShipStats`, or the statistics leave out what mods change.
 
 ## Limits
 
 - Read-only: it opens saves for reading only, shared, and writes only the files you ask for (`--log`, `extract`, `ship-files`).
-- Of what the global data entries hold, only the script (Papyrus) data, the ships' part lists and cells, and the list of the player's ships are read. It doesn't decode inventories or most other record data (see FORMAT.md, "Not in this file").
+- Of what the global data entries hold, only the script (Papyrus) data, the ships' part lists and cells, and the list of the player's ships are read. Of the change records' data, it reads quests, positions, the outposts' links and the player's inventory, not the inventory of anyone else (see FORMAT.md, "Not in this file").
+- `items` needs to know everything that stands in front of the inventory in the save. If it meets something it doesn't know, it names it and lists nothing (exit code 3). All 1,011 of our own version-153 saves are read.
+- The list of official plugins is that of game version 1.16.244. A file that a later update or DLC adds counts as not official until a new release of sf-save-reader.
 - A ship that was never changed in the ship builder has no part list in the save, so `ship` can't list its parts and `ship-files` skips it.
 - Most objects inside a ship can't be named, because their records don't say what they are. They are counted, and a ship file leaves them out.
 - Statistics are values before skills, crew and power settings. The weapon numbers weren't compared with the game's screen. Missiles and torpedoes show no damage, because explosions aren't read. The shots of two EM weapons, EMP-80 and EMP-200, seem to explode too, so they may do more hull and shield damage than shown.
@@ -665,11 +705,11 @@ For ships, `OwnedShips.Read` gives the player's ships, `CustomShips.Read` the pa
 - An equipment module's effect that works only under a condition, such as in combat, isn't in the statistics.
 - A ship file can't be loaded into the game. sf-save-reader writes it and never changes a save.
 - `outposts` counts are a floor, and the save doesn't show which planet an outpost is on.
-- Change records, quests and ships: save version 153 only (above).
+- Change records, quests, ships, outposts and items: save version 153 only (above).
 - A save whose header claims more than 8 times the file's own size in save data is refused as damaged (real saves unpack to under 3.5 times).
 - It doesn't run the game's scripts, so "running" may still be "starting" for a quest that just began (FORMAT.md, "Quest state").
 - `dump --json` on a damaged version-153 save prints the header and plugin list with `body` null and a warning in `save.Warnings`, and ends with exit code 1.
-- With `--data`, `records`, `quests`, `positions`, `ships`, `ship`, `ship-files`, `outposts` and `compare` with `--quests` or `--plugin` print one warning line (exit code 1) naming the plugins of the save that aren't in the Data folder, and show no names for their records. For a ship with a part list, `ship` also counts the other plugins of the save that aren't there, and names up to five, in a note that leaves the exit code alone, because their changes to parts, weapons and the ship builder's rules aren't in the statistics. `positions --placed` says "placed: not found" for each such record.
+- With `--data`, `records`, `quests`, `positions`, `ships`, `ship`, `ship-files`, `outposts`, `items` and `compare` with `--quests` or `--plugin` print one warning line (exit code 1) naming the plugins of the save that aren't in the Data folder, and show no names for their records. For a ship with a part list, `ship` also counts the other plugins of the save that aren't there, and names up to five, in a note that leaves the exit code alone, because their changes to parts, weapons and the ship builder's rules aren't in the statistics. `positions --placed` says "placed: not found" for each such record.
 - Names from a save or a plugin (the player name, plugin and master names, record names) are printed on one line: a control character, line break, bidi mark or zero-width character in a name appears as an escape such as `\n` or `\u202e`, so a crafted name can't fake a line or change your terminal. A sign that an old console code page would turn into a control character, such as a music note, appears as an escape too (`\u266a`). The JSON output keeps them as JSON escapes.
 - With `--data`, a plugin file that is cut off isn't always noticed. A file cut off exactly between two top-level groups, or right after its header, looks whole and gets no warning. Neither does a cut behind the last form the save needs, because reading stops there (`positions --placed` and `ship` read the plugins that can override a reference or a ship part to the end, so they see such a cut in those). A file of full length whose missing part is only zeros can also get no warning.
 - With `--data`, a plugin that lists itself or a loop of plugins as masters gets no warning: sf-save-reader reads each master's header once for its kind and never follows masters, so nothing loops.
