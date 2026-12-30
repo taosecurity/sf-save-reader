@@ -31,6 +31,7 @@ The two new lines of `dump`, for a save with a large mod list:
 
 ### For programs
 
+- `items --json` has `credits`, `items` and `notes`.
 - `dump --json` has the new field `modded`, with `fileNameMark` and `pluginsNotOfficial`.
 
 ### Library

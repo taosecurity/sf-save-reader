@@ -19,7 +19,8 @@ const string Usage = """
 
     commands:
       dump <file.sfs> [--json [--no-records]]
-                                        container, header, plugin list and section sizes (any save version);
+                                        container, header, plugin list and section sizes (any save version), how many
+                                        plugins aren't official, and whether the file name has the game's modded mark;
                                         --json adds every change record for save version 153, unless
                                         --no-records (header and plugin list only, much faster on a big save)
       walk <file.sfs>                   read every change record and print a summary
@@ -790,7 +791,7 @@ int Run()
                 }
                 foreach (var n in ItemNotes()) Console.WriteLine($"Note: {n}");
             }
-            var warnings = g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []).Concat(MissingPlugins(rows.Select(i => i.Item), game)).ToList();
+            var warnings = g.Warnings.Concat(body.Warnings).Concat(game?.Warnings ?? []).Concat(MissingPlugins(items.Select(i => i.Item), game)).ToList();
             foreach (var w in warnings) Console.Error.WriteLine($"warning: {w}");
             return warnings.Count == 0 ? 0 : 1;
         }
@@ -1138,7 +1139,9 @@ string Fix(Exception e)
             "this file is not a Starfield save, or a damaged one; try another save, or copy it again from the game's Saves folder",
         InvalidDataException when m.Contains("newer than this reader") =>
             "look for a newer sf-save-reader release; this one knows saves up to Starfield 1.16.244",
-        InvalidDataException when m.StartsWith("the player's ") && m.Contains("doesn't know") =>
+        InvalidDataException when m.StartsWith("the save has no record of the player") || m.StartsWith("the player's record holds no inventory") =>
+            "items needs a save that holds the player's record and inventory; try another save",
+        InvalidDataException when m.StartsWith("the player's ") =>
             "look for a newer sf-save-reader release, or report the message at https://github.com/taosecurity/sf-save-reader/issues; the other commands still read this save",
         InvalidDataException when m.StartsWith("save version") && m.Contains("isn't supported") =>
             $"{tool} reads change records for save version {string.Join(", ", SaveBody.SupportedSaveVersions)} (seen from Starfield 1.16.236 on) only; `dump` still shows " +
@@ -1603,7 +1606,7 @@ static string[] ShipNotes() =>
 
 /// <summary>What the output of items can't say, printed with every run.</summary>
 static string[] ItemNotes() =>
-    ["the list is the player's whole inventory, so it can hold items that the game's inventory screen doesn't show. An item that has been changed or renamed is listed under the name of its record."];
+    ["the list is the player's whole inventory in the save, which may not be exactly what the game's inventory screen shows. An item that has been changed or renamed is listed under the name of its record."];
 
 /// <summary>What the output of outposts can't say, printed with every run.</summary>
 static string[] OutpostNotes() =>

@@ -117,8 +117,13 @@ public class LeftoverTests(Xunit.Abstractions.ITestOutputHelper output)
             output.WriteLine("NOT TESTED here: needs Linux's /dev/full");
             return;
         }
-        // quests prints only quest records, which the other made-up save doesn't hold.
-        var save = command == "quests" ? QuestCompareTests.Save(QuestCompareTests.Running(0x123, 10)) : PositionTests.Save();
+        // quests prints only quest records and items needs the player, which the other made-up save doesn't hold.
+        var save = command switch
+        {
+            "quests" => QuestCompareTests.Save(QuestCompareTests.Running(0x123, 10)),
+            "items" => InventoryTests.Pockets(),
+            _ => PositionTests.Save(),
+        };
         string path = ToolRunner.WriteSfs(save.Build());
         try
         {

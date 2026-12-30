@@ -418,7 +418,7 @@ The next reference is the record's own form. In a few records the first referenc
 
 **After the block** (and the two i16, where the table has them), in this order:
 
-- with change flag 0x4, the physics state: a version byte; when that is above 3, a u16 count of references and a u16 count of strings (the record's next ones); then a VSVAL size and that many bytes `[code 0x140B75360, 0x141867200]`;
+- with change flag 0x4, the physics state: a version byte; when that is above 3, a u16 count of references and a u16 count of strings, both 0 in the saves we checked; then a VSVAL size and that many bytes `[code 0x140B75360, 0x141867200]`;
 - with 0x1, 6 bytes of form data: u32 form flags, then a u16 `[code 0x1405DF980]`;
 - with 0x10, the **scale**: a float, 1 = normal `[code 0x140B29700]`. Without 0x10 the save holds no scale for the reference.
 
@@ -658,7 +658,7 @@ The links below are pairs in a record's reference list: a Starfield.esm keyword 
 
 Added 2026-12-29. The player is the actor record (save type 1) of form 00000014. Change flag 0x20 or 0x08000000 says that the record holds an inventory. The inventory has no place that the save names: everything in front of it has to be read exactly.
 
-References and strings take no data bytes. "A reference" and "a string" below mean the next entry of the record's reference list or string list, and a missing one is the entry 0.
+References and strings take no data bytes. "A reference" and "a string" below mean the next entry of the record's reference list or string list. A reference that names nothing is there too, as the entry 0.
 
 **The order** `[code 0x140B29700, 0x141916B30, 0x141832F00, 0x141832FD0]`:
 
@@ -745,7 +745,7 @@ Added 2026-12-29. This isn't in the save but in its file name, which the game bu
 - The session counts as modded `[code 0x1405986C0]` when the player's game is marked as modded, when a console command that turns achievements off was used, or when an active plugin counts as a mod.
 - A plugin counts as a mod `[code 0x1405B4570]` unless it is Starfield.esm, is on the game's list of its own files, is listed in `Starfield.ccc`, or has the header flag of a ship blueprint file. No plugin counts while the game's Creations manager says that every active Creation is achievement friendly (what its value means: `[public doc: SF-AchievementFriendly, GAME.md]`).
 - The game's own list `[code 0x142CC8060]` is `Constellation.esm`, `OldMars.esm`, `ShatteredSpace.esm`, `SFBGS050.esm`, `SFBGS003.esm`, `SFBGS004.esm`, `SFBGS006.esm`, `SFBGS007.esm`, `SFBGS008.esm`, `SFBGS00D.esm` and `SFBGS047.esm`.
-- The game decides again at each save `[code 0x141850AD0]`, so the mark can also go away.
+- The game works this out again each time it saves `[code 0x14184EEC0]`. Whether a save keeps the mark of the player's game isn't known.
 
 `[file]`: of 1,495 saves in our archive, 496 have the `M`. 22 of those list only the game's own files. Of the 997 without it, 658 list other plugins, so no `M` doesn't mean no mods. Why isn't known: a mod that keeps achievements on could do it.
 
@@ -757,6 +757,6 @@ Added 2026-12-29. This isn't in the save but in its file name, which the game bu
 
 ## Credits
 
-Most of the extra data layouts were first worked out by Agy, an AI assistant that works with us, and then checked here in the game's code. How to look for the modded mark in the code: the notes of [SF-AchievementFriendly](https://github.com/atgrau/SF-AchievementFriendly) (atgrau).
+ReSaver Plus (its own reader for records with extra data) was the starting point for the list of extra data kinds. The layouts here were read in the game's code. How to look for the modded mark in the code: the notes of [SF-AchievementFriendly](https://github.com/atgrau/SF-AchievementFriendly) (atgrau).
 
 GhidraSQL v0.0.8, and v0.0.9 for the ships (Elias Bachaalany), was used read-only to query the Ghidra project. Engine form-type names and the name of extra data type 0xEF: CommonLibSF. Container and header field names: StarfieldSaveTool (insomnious). The names of the deleted and initially disabled form flags, and where ship part (GBFM) and weapon (WEAP) records keep the values the library reads for ship statistics: xEdit's public definitions. The same for enchantments (ENCH), magic effects (MGEF), form lists (FLST) and game settings (GMST): the public definitions of xEdit and Mutagen. VSVAL and refid scheme for the older games: UESP. The public source of ReSaver Plus pointed us to the game's own list of ships in entry 6; the layout here was read from the game's code.

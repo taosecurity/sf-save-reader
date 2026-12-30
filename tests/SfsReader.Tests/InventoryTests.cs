@@ -6,7 +6,7 @@ namespace SfsReader.Tests;
 /// byte is invented; only the form numbers of the player and of credits are the game's.</summary>
 public class InventoryTests(Xunit.Abstractions.ITestOutputHelper output)
 {
-    const uint HoldsItems = 0x20, Credits = 0xF, Knife = 0x900, Medicine = 0x901, Hat = 0x902;
+    const uint HoldsItems = 0x20, Credits = 0xF, Knife = 0x900, Medicine = 0x901, Hat = 0x902, OfAMod = 0x01000777;
 
     /// <summary>A record under construction: its data, its references (0 = none) and how many strings it names.</summary>
     sealed class Rec
@@ -41,7 +41,8 @@ public class InventoryTests(Xunit.Abstractions.ITestOutputHelper output)
         public byte[] Bytes(uint changeFlags, uint form = 0x14)
         {
             var w = new Writer().U8(0x3A).Ref(1, form).U32(changeFlags).Vsval((uint)Refs.Count).Vsval((uint)Strings).Vsval((uint)Data.Length);
-            foreach (uint r in Refs) w.Ref(r == 0 ? 0u : 1u, r);
+            // A form of another plugin goes through the save's form-ID array, where the tests put it first.
+            foreach (uint r in Refs) w.Ref(r is 0 or OfAMod ? 0u : 1u, r == OfAMod ? 1 : r);
             for (int i = 0; i < Strings; i++) w.U16(0);
             return w.Bytes(Data.ToArray()).ToArray();
         }
@@ -66,7 +67,7 @@ public class InventoryTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     /// <summary>Credits in two stacks, a knife in two rows, a favorite and a hat; another actor stands in front.</summary>
-    static FakeSave Pockets() => Save(
+    internal static FakeSave Pockets() => Save(
         new Rec().Head().Rows(1).Row(Hat, 0, 0xFE, 99).Bytes(HoldsItems, form: 0x850),
         new Rec().Head().Rows(5).Row(Hat, 1, 0xFE, 1).Row(Credits, 0, 0xFE, 1500, 20).Row(Knife, 0, 0xFE, 1, 1).Row(Knife, 1, 3, 1)
             .Row(Medicine, 0x20, 11, 12).Bytes(HoldsItems));
@@ -264,9 +265,44 @@ public class InventoryTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Contains("fix: look for a newer sf-save-reader release", err);
     }
 
+    /// <summary>A mod adds an item that the reader can't name when the mod isn't in the Data folder. A filter by name can't find it,
+    /// so the warning has to come all the same.</summary>
+    [Fact]
+    public void Data_names_the_items_and_a_filter_does_not_hide_a_missing_plugin()
+    {
+        string dir = Directory.CreateTempSubdirectory("sfs-items-").FullName;
+        try
+        {
+            GameDataTests.WritePlugin(dir, "Starfield.esm", 0x1, [], GameDataTests.Group("MISC",
+                GameDataTests.Record("MISC", Knife, [.. GameDataTests.Sub("EDID", GameDataTests.Z("MadeUpKnife")), .. GameDataTests.Sub("FULL", GameDataTests.Z("Zebra Knife"))]),
+                GameDataTests.Record("MISC", Hat, [.. GameDataTests.Sub("EDID", GameDataTests.Z("MadeUpHat")), .. GameDataTests.Sub("FULL", GameDataTests.Z("Apple Hat"))])));
+            var save = Save(new Rec().Head().Rows(3).Row(Knife, 0, 0xFE, 2).Row(Hat, 0, 0xFE, 1).Row(OfAMod, 0, 0xFE, 4).Bytes(HoldsItems));
+            save.FormIds = [OfAMod];
+            var (code, text, err) = Run(save, "--data", dir);
+            Assert.Equal(1, code);
+            Assert.Contains("1 record(s) belong to 1 plugin(s) that aren't in", err);
+            string[] lines = [.. text.Split('\n').Select(l => l.TrimEnd('\r'))];
+            Assert.Equal(
+            [
+                "          4  01000777 Made-Up-Full.esm:777",
+                "          1  00000902 Starfield.esm:902  Apple Hat  [MadeUpHat]",
+                "          2  00000900 Starfield.esm:900  Zebra Knife  [MadeUpKnife]",
+            ], lines[2..5]);
+
+            (code, text, err) = Run(save, "--data", dir, "--filter", "zebra");
+            Assert.Equal(1, code);
+            Assert.Contains("1 shown of 3 different", text);
+            Assert.Contains("Zebra Knife", text);
+            Assert.DoesNotContain("Apple Hat", text);
+            Assert.Contains("Made-Up-Full.esm (1)", err);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     [Fact]
     public void A_reader_that_is_lost_says_so()
     {
+        Assert.Contains("fix: look for a newer sf-save-reader release", Run(Save(new Rec().Head().Rows(1).Row(Knife, 0, 12, 1).Bytes(HoldsItems))).Err);
         Assert.Contains("favorite slot 12", Refused(new Rec().Head().Rows(1).Row(Knife, 0, 12, 1).Bytes(HoldsItems)));
         var other = new Rec().Head();
         other.Refs[0] = 0x15;
@@ -280,7 +316,9 @@ public class InventoryTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void A_save_without_the_player_or_an_inventory_is_refused()
     {
-        Assert.Contains("no record of the player", Refused(new Rec().Head().Rows(0).Bytes(HoldsItems, form: 0x850)));
+        var none = new Rec().Head().Rows(0).Bytes(HoldsItems, form: 0x850);
+        Assert.Contains("no record of the player", Refused(none));
+        Assert.Contains("fix: items needs a save that holds the player's record", Run(Save(none)).Err);
         Assert.Contains("holds no inventory", Refused(new Rec().Head().Rows(0).Bytes(0x0)));
     }
 }

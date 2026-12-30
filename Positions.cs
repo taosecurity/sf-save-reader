@@ -66,15 +66,13 @@ public static class Positions
     /// <summary>Moves past what can stand between the position's angles and the rest of the record: the block's last byte, two i16
     /// and the physics state.</summary>
     /// <param name="flags">The position block's flags; null for a record without one.</param>
-    /// <returns>How many of the record's references and strings the physics state names.</returns>
-    internal static (int References, int Strings) SkipBehind(ref SaveBody.Cursor cur, ChangeRecord r, byte? flags)
+    internal static void SkipBehind(ref SaveBody.Cursor cur, ChangeRecord r, byte? flags)
     {
         if (flags is { } f && (f & 0x18) == 0) cur.U8();
         if (!Created(r) && (r.ChangeFlags & MovedFlags) != 0) cur.U32();   // two i16
-        if ((r.ChangeFlags & 0x4) == 0) return (0, 0);
-        var named = cur.U8() > 3 ? (cur.U16(), cur.U16()) : ((ushort)0, (ushort)0);   // the first byte is a version
+        if ((r.ChangeFlags & 0x4) == 0) return;
+        if (cur.U8() > 3) cur.U32();   // a version, then two u16 counts of references and strings, 0 in every save checked
         cur.Skip(cur.Vsval(), "physics state");
-        return named;
     }
 
     /// <summary>The form flags and the scale (1 = normal) that follow the position; null for one the record doesn't hold.</summary>

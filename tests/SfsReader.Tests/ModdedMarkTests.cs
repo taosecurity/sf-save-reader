@@ -42,11 +42,11 @@ public class ModdedMarkTests(Xunit.Abstractions.ITestOutputHelper output)
         {
             var (_, text, _) = ToolRunner.Run(output, "dump", path, "--redact");
             Assert.Contains(line, text);
-            Assert.Contains("Not official    ", text);
+            Assert.Contains("Not official    4 plugins that don't come with", text);   // all but Starfield.esm
             Assert.DoesNotContain("0A1B2C3D", text);
             var modded = JsonDocument.Parse(ToolRunner.Run(output, "dump", path, "--json", "--no-records").Out).RootElement.GetProperty("modded");
             Assert.Equal(mark, modded.GetProperty("fileNameMark").Deserialize<bool?>());
-            Assert.True(modded.GetProperty("pluginsNotOfficial").GetInt32() >= 0);
+            Assert.Equal(4, modded.GetProperty("pluginsNotOfficial").GetInt32());
         }
         finally { Directory.Delete(dir, true); }
     }

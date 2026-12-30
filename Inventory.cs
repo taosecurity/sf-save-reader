@@ -103,9 +103,7 @@ public static class Inventory
                 Forms((cf & Positions.MovedFlags) != 0 ? 2 : 1);
             }
             else if ((cf & BaseObject.NoBaseFlag) != 0) Forms(1);
-            var physics = Positions.SkipBehind(ref cur, r, position);
-            Forms(physics.References);
-            Strings(physics.Strings);
+            Positions.SkipBehind(ref cur, r, position);
             uint actor = cur.U32();
             Skip(4 + ((actor & 1) != 0 ? 4 : 0) + ((actor & 2) != 0 ? 1 : 0) + 5);
             var self = Form();

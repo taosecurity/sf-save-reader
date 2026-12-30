@@ -6,8 +6,8 @@ namespace SfsReader;
 /// writes into the file name, and the plugins that aren't official.</summary>
 public static partial class ModdedMark
 {
-    /// <summary>The game's own list of its files (1.16.244): the base game, its updates and its DLC, and the ship files of these.
-    /// Creations aren't on it, Bethesda's own included.</summary>
+    /// <summary>The base game, its updates and its DLC (1.16.244): Starfield.esm, the 11 files of the game's own list, and the two
+    /// ship files that come with them. Creations aren't here, Bethesda's own included.</summary>
     static readonly HashSet<string> Official = new(StringComparer.OrdinalIgnoreCase)
     {
         "Starfield.esm", "Constellation.esm", "OldMars.esm", "ShatteredSpace.esm", "SFBGS050.esm",

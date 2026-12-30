@@ -376,7 +376,7 @@ The counts are a floor: an object is counted when its record names the beacon, a
 
 ### `items`: the player's credits and items
 
-`items` lists what the player carries. This run is on a save of a level-8 character without mods (lines marked `...` were left out):
+`items` lists what the player carries. This run is on a save of a level-8 character with one mod, which adds none of these items (lines marked `...` were left out):
 
 ```
 > sf-save-reader items "Save4_....sfs" --data
@@ -393,17 +393,17 @@ Items           50 different
 Note: ...
 ```
 
-- It is the player's whole inventory, so it can hold items that the game's inventory screen doesn't show. What is in containers, in the ship's cargo or with a companion isn't listed.
+- It is the player's whole inventory in the save, which may not be exactly what the game's inventory screen shows. What is in containers, in the ship's cargo or with a companion isn't listed.
 - Items of the same kind are one line, also when the game keeps them apart. Two Cutters with different modifications count as 2.
 - An item that was changed or renamed has the name of its record, not the name that the game shows for it. Its modifications aren't listed.
 - The favorite slots are numbered from 0 to 11, as in the save.
 
 ### Is the save modded? The two lines in `dump`
 
-A save doesn't say in one place whether it is modded, so `dump` shows two different things:
+sf-save-reader knows no single mark in a save that says whether it is modded, so `dump` shows two different things:
 
 - **Not official** counts the plugins in the save's list that don't come with the game, its updates or its DLC. This is the line to go by. Creations count too, also Bethesda's own.
-- **Modded mark** is a letter `M` that the game writes into a save's file name, right after the character's 8-digit ID. The game decides at every save. It writes the `M` when a mod is active, when the game being played already counts as modded, or after certain console commands. Creations that are all marked as achievement friendly don't count for it.
+- **Modded mark** is a letter `M` that the game writes into a save's file name, right after the character's 8-digit ID. The game works this out each time it saves. It writes the `M` when a mod is active, when the game being played already counts as modded, or after certain console commands. Creations that are all marked as achievement friendly don't count for it.
 
 The two often differ. In our own saves, many with mods have no `M`, and a few with only the game's own files have one. So "no" doesn't mean that the save is without mods. "Can't tell" means that the file was renamed, or isn't named as the game names a save.
 
