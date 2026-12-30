@@ -42,7 +42,7 @@ It prints its results to the console. Nothing else is written unless you ask:
   holds everything in the save, including the player's name, so treat it like the save itself.
 
 The output and the log name the save file, the player's name, the plugins in the save and your quest, location, ship and outpost
-data, and with `items` your credits and everything you carry. The log also lists the paths it used, so it can include your Windows user name. They also show the names of your ships, and of other people's ships that have a part list, unless you use `--redact`. Read them before you share them,
+data. The output of `items` also shows your credits and everything you carry; the log holds only how many items there are. The log also lists the paths it used, so it can include your Windows user name. They also show the names of your ships, and of other people's ships that have a part list, unless you use `--redact`. Read them before you share them,
 also with `--redact`: it hides the folder of `ship-files`, and the `--data` folder in the note below, but no other folder path.
 A note of `ship` about plugins of the save that aren't there names the `--data` folder, also in `--json`.
 A warning about a master that is missing names the `--data` folder, and the second folder that was searched without

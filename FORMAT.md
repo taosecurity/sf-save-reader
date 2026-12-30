@@ -418,7 +418,7 @@ The next reference is the record's own form. In a few records the first referenc
 
 **After the block** (and the two i16, where the table has them), in this order:
 
-- with change flag 0x4, the physics state: a version byte; when that is above 3, a u16 count of references and a u16 count of strings, both 0 in the saves we checked; then a VSVAL size and that many bytes `[code 0x140B75360, 0x141867200]`;
+- with change flag 0x4, the physics state: a version byte; when that is above 3, a u16 count of references and a u16 count of strings (the record's next ones; both counts are 0 in the saves we checked); then a VSVAL size and that many bytes `[code 0x140B75360, 0x141867200]`;
 - with 0x1, 6 bytes of form data: u32 form flags, then a u16 `[code 0x1405DF980]`;
 - with 0x10, the **scale**: a float, 1 = normal `[code 0x140B29700]`. Without 0x10 the save holds no scale for the reference.
 
