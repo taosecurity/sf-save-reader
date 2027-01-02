@@ -336,7 +336,7 @@ A ship file is a small UTF-8 JSON file. Positions are in the ship's own space, a
 |---|---|
 | `shipFile` | The version of the layout, now 1. |
 | `name` | The ship's name, as the player typed it. In this and every other text in the file, an apostrophe, a sign such as `&`, or a letter outside English is written as a JSON escape, such as `\u0027`. |
-| `designer` | A credit that a person can type in. sf-save-reader writes `null`. |
+| `designer` | A credit that a person can type in. The commands write `null`. |
 | `madeBy` | The tool and version that wrote the file. |
 | `gameVersion` | The game version of the save. |
 | `template` | The record the ship was made from, or `null`. |
@@ -659,7 +659,7 @@ Exit codes: 0 = done; 1 = done with warnings (or some quest or position records 
 
 ## JSON output
 
-`dump --json`, `records --json`, `quests --json`, `positions --json`, `size --json`, `ships --json`, `ship --json`, `outposts --json` and `items --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.12.0), `tool` (name and version), `file` and the data (`modded`, `save` and `body`, `records`, `quests`, `positions`, `size`, `ships` with `otherShipsWithPartList`, `otherShips`, `scriptedParts` and `notes`, `ship` with `notes`, `outposts` with `otherOutpostLocations` and `notes`, or `credits` and `items` with `notes`). `size` holds the script data under `scriptData` and the key kinds under `proceduralInstances.keyKinds`. A new field may be added without a new schema version; a field that is renamed or removed raises it.
+`dump --json`, `records --json`, `quests --json`, `positions --json`, `size --json`, `ships --json`, `ship --json`, `outposts --json` and `items --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.13.0), `tool` (name and version), `file` and the data (`modded`, `save` and `body`, `records`, `quests`, `positions`, `size`, `ships` with `otherShipsWithPartList`, `otherShips`, `scriptedParts` and `notes`, `ship` with `notes`, `outposts` with `otherOutpostLocations` and `notes`, or `credits` and `items` with `notes`). `size` holds the script data under `scriptData` and the key kinds under `proceduralInstances.keyKinds`. A new field may be added without a new schema version; a field that is renamed or removed raises it.
 
 `modded` has `fileNameMark` (`true`, `false`, or `null` when the file name can't tell) and `pluginsNotOfficial`, the number. Each item in `items --json` has `form`, `formId`, `plugin`, `localId`, `name`, `count`, `equipped` and `favoriteSlots` (empty for none).
 
@@ -698,7 +698,7 @@ A ship that was never changed in the ship builder has no part list in the save. 
 var owned = OwnedShips.Read(container.Inner, save, body, []);
 var lists = CustomShips.Read(container.Inner, save, body);
 game.LoadOrder = save.Plugins.Select(p => (p.Name, p.Kind)).ToList();
-var bought = owned.Where(o => lists.Find(o.Form.FormId) == null).Select(o => (o.Form, o.Base ?? o.Form)).ToList();
+var bought = owned.Where(o => o.Owned && lists.Find(o.Form.FormId) == null).Select(o => (o.Form, o.Base ?? o.Form)).ToList();
 foreach (var r in game.ShipsFromRecords(bought))
     Console.WriteLine(r.Ship != null ? $"{r.Ship.Name}: {r.Ship.Parts.Count} parts" : $"{r.Record}: {r.Why}");
 ```
@@ -712,7 +712,7 @@ These are the parts in the plugin now, not something that the save says. The com
 - `items` needs to know everything that stands in front of the inventory in the save. If it meets something it doesn't know, it names it and lists nothing (exit code 3). All 1,011 of our own version-153 saves are read.
 - The list of official plugins is that of game version 1.16.244. A file that a later update or DLC adds counts as not official until a new release of sf-save-reader.
 - A ship that was never changed in the ship builder has no part list in the save, so `ship` can't list its parts and `ship-files` skips it. The library can read them from the ship's record (see "Using it as a library").
-- A ship that the game picked at random from a list gets no parts from the library: the save names the list's ship, not the one that was picked. Some ships get parts without paint (`PaintUnsure`), because their record doesn't say which paint scheme they wear.
+- A ship that the game picked at random from a list gets no parts from the library: the save names the list's ship, not the one that was picked. Some ships get parts without paint (`PaintUnsure`), because their record doesn't settle which paint scheme they wear.
 - Most objects inside a ship can't be named, because their records don't say what they are. They are counted, and a ship file leaves them out.
 - Statistics are values before skills, crew and power settings. The weapon numbers weren't compared with the game's screen. Missiles and torpedoes show no damage, because explosions aren't read. The shots of two EM weapons, EMP-80 and EMP-200, seem to explode too, so they may do more hull and shield damage than shown.
 - With engines of different kinds, the lowest of each rating counts. The game's program says so, but no ship with different engines was compared with the game's screen.

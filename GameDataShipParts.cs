@@ -19,6 +19,8 @@ public sealed record ShipPaint(string Scheme, uint ColorMask, IReadOnlyList<floa
 public sealed record ShipBase(IReadOnlyList<ShipBasePart> Parts, IReadOnlyList<uint> Weapons, FormKey? PartsFrom, FormKey? NameFrom, string Scheme, bool Damaged)
 {
     public const uint NoWeapon = 0xFFFFFFFF;
+    /// <summary>The name of the winning copy. Looked up only when asked for, since it can be in a file of strings.</summary>
+    internal Func<string>? Name { get; init; }
 }
 
 /// <summary>Why a ship's record gives no parts.</summary>
@@ -39,12 +41,13 @@ public enum NoShipParts
 }
 
 /// <summary>A ship as its record in a plugin has it, which is what the player bought.</summary>
-/// <param name="Ship">The ship in the form of one from the save's own part lists; null when there are no parts. Its name is the record's.</param>
+/// <param name="Ship">The ship in the form of one from the save's own part lists; null when there are no parts. Its name is the record's, and can be empty.</param>
 /// <param name="Why">Why there are no parts; null when there are.</param>
 /// <param name="Record">The record that holds the parts, or the one where the search ended; empty for <see cref="NoShipParts.NotNamed"/>.</param>
 /// <param name="PaintUnsure">The ship's paint can't be told: no part has the scheme that the ship should wear, or another record
 /// in the chain names a scheme. The parts are then given without paint.</param>
-/// <param name="ChangedBy">The plugin whose override of <paramref name="Record"/> wins; empty for none.</param>
+/// <param name="ChangedBy">The plugin whose override of <paramref name="Record"/> wins; empty for none. It isn't always a mod:
+/// the game's own BlueprintShips-Starfield.esm overrides most of the game's ships.</param>
 /// <param name="MayAlsoWin">Other plugins whose override may win instead (<see cref="ShipRecord.MayAlsoWin"/>).</param>
 public sealed record RecordShip(CustomShip? Ship, NoShipParts? Why, FormKey Record, bool PaintUnsure, string ChangedBy, IReadOnlyList<string> MayAlsoWin);
 
@@ -65,9 +68,8 @@ public sealed partial class GameData
 
         var parts = Follow(first, s => s.PartsFrom);
         var names = Follow(first, s => s.NameFrom).Select(c => c[^1]).ToArray();
-        LoadMany(names.Select(Ref));
         return [.. ships.Select((s, i) => s.From.IsNull || s.From.IsCreated ? new(null, NoShipParts.NotNamed, default, false, "", [])
-            : FromRecord(s.Ship, parts[i], Get(Ref(names[i]))?.Name ?? ""))];
+            : FromRecord(s.Ship, parts[i], ShipRecordOf(names[i])?.Ship?.Name?.Invoke() ?? ""))];
     }
 
     /// <summary>From each record to the one that it points to, and on to the last one. Every step reads each plugin once. A
@@ -114,16 +116,18 @@ public sealed partial class GameData
         return new(new(self, Ref(chain[0]), groups, list, name), null, key, unsure, record.ChangedBy, record.MayAlsoWin);
     }
 
-    /// <summary>A plugin's form as the save with this <see cref="LoadOrder"/> numbers it. For a plugin that the order lacks, the form ID is only the form number.</summary>
+    /// <summary>A plugin's form as the save with this <see cref="LoadOrder"/> numbers it and spells its plugin. For a plugin that the order lacks, the form ID is only the form number.</summary>
     FormRef Ref(FormKey key)
     {
         uint id = key.LocalId;
+        string plugin = key.Plugin;
         if (LoadOrder?.FirstOrDefault(p => p.Name.Equals(key.Plugin, StringComparison.OrdinalIgnoreCase)) is { Kind: { } kind, Name: { } name })
         {
+            plugin = name;
             uint index = (uint)LoadOrder.Where(p => p.Kind == kind).TakeWhile(p => p.Name != name).Count();
             id |= kind switch { "light" => 0xFE000000 | index << 12, "medium" => 0xFD000000 | index << 16, _ => index << 24 };
         }
-        return new() { FormId = id, Plugin = key.Plugin, LocalId = key.LocalId };
+        return new() { FormId = id, Plugin = plugin, LocalId = key.LocalId };
     }
 
     /// <summary>The fields of a ship that one copy of its record holds; null for one that it leaves out.</summary>
@@ -134,6 +138,7 @@ public sealed partial class GameData
 
         public List<ShipBasePart>? Parts { get; private set; }
         public FormKey? PartsFrom { get; private set; }
+        public Func<string>? Name { get; set; }
         readonly List<List<ShipPaint>> rows = [];
         uint[]? weapons;
         FormKey? nameFrom;
@@ -178,13 +183,13 @@ public sealed partial class GameData
         /// <summary>This copy over an earlier one: a component that this one leaves out comes from the other, whole.</summary>
         public ShipBaseFields Over(ShipBaseFields b)
         {
-            var r = new ShipBaseFields { Parts = Parts ?? b.Parts, weapons = weapons ?? b.weapons, damaged = damaged || Parts == null && b.damaged };
+            var r = new ShipBaseFields { Parts = Parts ?? b.Parts, Name = Name ?? b.Name, weapons = weapons ?? b.weapons, damaged = damaged || Parts == null && b.damaged };
             r.rows.AddRange(Parts != null ? rows : b.rows);
             var s = hasSources ? this : b;
             (r.PartsFrom, r.nameFrom, r.scheme, r.hasSources) = (s.PartsFrom, s.nameFrom, s.scheme, s.hasSources);
             return r;
         }
 
-        public ShipBase ToBase() => new([.. (Parts ?? []).Select((p, i) => i < rows.Count ? p with { Paints = rows[i] } : p)], weapons ?? [], PartsFrom, nameFrom, scheme ?? "", damaged);
+        public ShipBase ToBase() => new([.. (Parts ?? []).Select((p, i) => i < rows.Count ? p with { Paints = rows[i] } : p)], weapons ?? [], PartsFrom, nameFrom, scheme ?? "", damaged) { Name = Name };
     }
 }

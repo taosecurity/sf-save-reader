@@ -85,7 +85,7 @@ A plugin entry is:
 - which plugins are official in versions 120 to 139: StarfieldSaveTool names `Starfield.esm`, `Constellation.esm`, `OldMars.esm`, `BlueprintShips-Starfield.esm`, `SFBGS003.esm`, `SFBGS006.esm`, `SFBGS007.esm` and `SFBGS008.esm` `[public doc: StarfieldSaveTool]`, `[file]`. The game (1.16.244) also takes `ShatteredSpace.esm`, `SFBGS050.esm`, `SFBGS004.esm`, `SFBGS00D.esm`, `SFBGS047.esm`, `TestData.esm`, `BlueprintShips`, `BlueprintShips-TestData.esm`, and a name whose part after its first `-` is one of the DLC or update files, such as `BlueprintShips-SFBGS050.esm` `[code 0x140425850]`. Both rules give the same answer on all 10 version-122 saves we have. StarfieldSaveTool's rule was checked on a version-122 save with mods (3 mods, 4 mod plugins): with this rule the list ends exactly where the plugin-info size says, and the location table after it reads cleanly. Without it, the first mod plugin's block is read as the next plugin's name, which gave the old misread of 4,101 plugins. The mod plugins' blocks there hold an empty Creation name and ID and a 6-byte flags string.
 - below save version 120: the file name only.
 
-sf-save-reader 0.12.0 still reads the medium list from version 109 and the Creation block from version 122, so it can list the plugins of a save of version 108, 120 or 121 wrongly.
+sf-save-reader 0.13.0 still reads the medium list from version 109 and the Creation block from version 122, so it can list the plugins of a save of version 108, 120 or 121 wrongly.
 
 The location table starts at (offset after the padding u16) + plugin-info size `[file]`.
 
@@ -532,9 +532,9 @@ So list 2 can't stand in for the list of owned ships. Whether the ship builder i
 
 Added 2027-01-02. This is a plugin's record, not a part of a save: the parts of a ship that list 2 doesn't have. The numbers are from Starfield.esm of game version 1.16.244, which has 1,522 such records `[file]`.
 
-**From the save to the record.** A ship created during play names its GBFM form as its base object. For a ship that a plugin placed, go from the placed reference (REFR) to its base.
+**From the save to the record.** A ship created during play usually names its GBFM form as its base object. For a ship that a plugin placed, go from the placed reference (REFR) to its base.
 
-A GBFM record holds components, each between a BFCB (its name) and a BFCE. Three of them matter here:
+A GBFM record holds components, each between a BFCB (its name) and a BFCE. Three of them hold the parts, weapon groups and paint:
 
 | Component | Subrecord | Field |
 |---|---|---|
@@ -547,8 +547,9 @@ A GBFM record holds components, each between a BFCB (its name) and a BFCE. Three
 | | EXBS | the name of the ship's paint scheme; it can be empty |
 
 - **Part numbers can have gaps**, other than in list 2. To compare the weapon groups with a save's, turn each number into the part's place in the list.
-- **The parts can be another record's.** In 1,097 of the records, Blueprint_Component comes from another form, and the weapon groups from the same one. The ship's own list is then an old copy with other parts. The chain can have up to 4 records. For 316 ships it ends in a list (LVLB) from which the game picks a ship at random. The name (TESFullName_Component) can come from another record in the same way.
+- **The parts can be another record's.** In 1,097 of the records, Blueprint_Component comes from another form, and the weapon groups from the same one. The ship's own list is then an old copy, in most records with other parts. The chain can have up to 4 records. For 316 ships it ends in a list (LVLB) from which the game picks a ship at random. The name (FULL in TESFullName_Component) can come from another record in the same way.
 - **Paint.** One ship whose EXBS names a scheme and one where it is empty were compared with the game's own part list in a save. The first wore the scheme that it names, the second DEFAULT. 78 ships have paints and no scheme that can be told like this.
+- **Overrides.** The game's own BlueprintShips-Starfield.esm overrides 356 of these records, with the same parts, weapon groups and worn paint.
 
 `[file]`: for these two ships and one more from a plugin, every part that is in both lists has the same place and rotation, apart from one shift of the whole ship of up to 0.6.
 

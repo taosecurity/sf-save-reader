@@ -21,7 +21,7 @@ public sealed class ShipRecordTests : IDisposable
     static byte[] Paints(params (string Scheme, float[] Colors, uint Mask)[] paints) =>
         [.. Sub("BODC", U32((uint)paints.Length)), .. paints.SelectMany(p => (byte[])[.. Sub("BODS", Z(p.Scheme)), .. Sub("BODV", [.. Floats(p.Colors), .. U32(p.Mask)])])];
 
-    /// <summary>The list of parts: the part 0x710 twice, with the numbers 4 and 9.</summary>
+    /// <summary>The list of parts: the parts 0x710 and 0x711, with the numbers 4 and 9.</summary>
     static byte[] Parts(params byte[][] paints) =>
         Component("Blueprint_Component", [Sub("BUO4", [.. PartRow(0x710, 1, 4), .. PartRow(0x711, 7, 9)]), .. paints]);
     static byte[] Weapons(uint a, uint b, uint c) => Component("BGSSpaceshipWeaponBindings_Component", Sub("SHWB", [.. U32(a), .. U32(b), .. U32(c)]));
@@ -143,22 +143,27 @@ public sealed class ShipRecordTests : IDisposable
         RecordShip With(params string[] order) => Read(new GameData(dir) { LoadOrder = [.. order.Select(p => (p, "full"))] }, 0x800);
 
         var fewer = With(Game, "Fewer.esm");
-        Assert.Equal((1, "Fewer.esm"), (fewer.Ship!.Parts.Count, fewer.ChangedBy));
+        Assert.Equal((1, "Fewer.esm", "Changed Hauler"), (fewer.Ship!.Parts.Count, fewer.ChangedBy, fewer.Ship.Name));
         Assert.Equal([0, null, null], fewer.Ship.WeaponGroups);   // the part that group 3 names is gone
         var repaint = With(Game, "Repaint.esm");
-        Assert.Equal((2, "Repaint.esm", 1u), (repaint.Ship!.Parts.Count, repaint.ChangedBy, repaint.Ship.Parts[0].ColorMask));
+        Assert.Equal((2, "Repaint.esm", 1u, "Made-Up Hauler"), (repaint.Ship!.Parts.Count, repaint.ChangedBy, repaint.Ship.Parts[0].ColorMask, repaint.Ship.Name));
         Assert.Equal([1, null, 0], repaint.Ship.WeaponGroups);
         Assert.Equal(2, Read(0x800).Ship!.Parts.Count);           // without a load order there are no overrides
     }
 
     [Fact]
-    public void Form_IDs_are_numbered_as_in_the_save()
+    public void Form_IDs_are_numbered_and_plugins_spelled_as_in_the_save()
     {
         WriteGame();
         WritePlugin(dir, "Ships.esm", 0x101, [Game], Group("GBFM", Ship(0x01000801, Parts())));
         var game = new GameData(dir) { LoadOrder = [("Starfield.esm", "full"), ("Other.esm", "light"), ("ships.esm", "light")] };
         var s = Read(game, 0x801, "Ships.esm").Ship!;
         Assert.Equal((0xFE001801u, 0x710u), (s.Template.FormId, s.Parts[0].Form.FormId));
+        Assert.Equal(("ships.esm", Game), (s.Template.Plugin, s.Parts[0].Form.Plugin));
+        game = new GameData(dir) { LoadOrder = [("Starfield.esm", "full"), ("Other.esm", "medium"), ("Ships.esm", "medium")] };
+        Assert.Equal(0xFD010801u, Read(game, 0x801, "Ships.esm").Ship!.Template.FormId);
+        game = new GameData(dir) { LoadOrder = [("Starfield.esm", "full"), ("Ships.esm", "full")] };
+        Assert.Equal(0x01000801u, Read(game, 0x801, "Ships.esm").Ship!.Template.FormId);
     }
 
     [Theory, InlineData(null), InlineData("unknown")]

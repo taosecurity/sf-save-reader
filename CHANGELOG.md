@@ -18,8 +18,9 @@ The README's example for bought ships ("Using it as a library"), on a save with 
 
 ### Checked
 
-- Of the 1,522 ships in the game's own plugin, 1,206 give their parts, and 316 are picked at random from a list. 78 of the 1,206 come without paint, because the record doesn't say which scheme the ship wears.
+- Of the 1,522 ships in the game's own plugin, 1,206 give their parts, and 316 are picked at random from a list. 209 of the 1,206 have no paint in their record, and 78 more come without it because the record doesn't settle which scheme the ship wears. 87 have no name.
 - Eleven ships of our own were compared with the ship files that their plugin was built from: every part, place, color and weapon group is the same.
+- With a mod that replaces ships of the game, the 36 ships that it changes come with the mod's names and parts.
 
 ## 0.12.0 (2027-01-02)
 

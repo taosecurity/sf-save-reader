@@ -62,7 +62,7 @@ public sealed record ShipRecord(string Signature, IReadOnlyDictionary<FormKey, f
     public bool Always { get; init; } = true;
     /// <summary>What a magic effect (MGEF) changes; null for another record, or one this reader can't read.</summary>
     public MagicEffect? Magic { get; init; }
-    /// <summary>What a GBFM record holds as a whole ship; a ship part's has no parts. Null for another record.</summary>
+    /// <summary>What a GBFM record holds as a whole ship. A ship part's is null or has no parts; null for another record.</summary>
     public ShipBase? Ship { get; init; }
 }
 
@@ -275,7 +275,7 @@ public sealed partial class GameData
     /// <summary>Record layout: public plugin docs (xEdit, Mutagen). A GBFM record is a run of components: BFCB holds the
     /// component's name and BFCE closes it. The weapon fields sit at fixed places in the WEAP subrecords, and those of a
     /// magic effect in its DATA subrecord. In an enchantment, EFID starts an effect and the subrecords after it belong to it.</summary>
-    static ShipFields FieldsOf(string plugin, PluginInfo info, string sig, byte[] d)
+    ShipFields FieldsOf(string plugin, PluginInfo info, string sig, byte[] d)
     {
         Dictionary<FormKey, float>? values = null;
         Dictionary<FormKey, FormKey>? links = null;
@@ -302,7 +302,13 @@ public sealed partial class GameData
         {
             if (type == "BFCB") component = ZString(d, at, len);
             else if (type == "BFCE") component = "";
-            if (sig == "GBFM" && ShipBaseFields.Components.Contains(component)) (ship ??= new()).Read(component, type, d, at, len, Key);
+            if (sig == "GBFM" && type == "FULL" && component == "TESFullName_Component")
+            {
+                string text = info.Localized ? "" : ZString(d, at, len);
+                uint id = info.Localized && len >= 4 ? BitConverter.ToUInt32(d, at) : 0;
+                (ship ??= new()).Name = () => WithoutTag(id != 0 ? Lookup(plugin, id) : text);
+            }
+            else if (sig == "GBFM" && ShipBaseFields.Components.Contains(component)) (ship ??= new()).Read(component, type, d, at, len, Key);
             else if (type is "BFCB" or "BFCE") continue;
             else if (type == "PRPS" && component == "BGSPropertySheet_Component")
             {
