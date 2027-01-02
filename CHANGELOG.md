@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.13.0 (not released yet)
+## 0.13.0 (2027-01-02)
 
 ### Library
 
@@ -8,6 +8,13 @@
 - **When there are no parts, it says why** (`NoShipParts`): the save names no record, the plugin or the record is missing, the game picked the ship at random from a list, or the record has no parts or is damaged.
 - `ShipFile.Text` takes a designer for the ship file. `ShipRecord.Ship` has what a ship's record holds.
 - The commands are the same as in 0.12.0.
+
+### Example
+
+The README's example for bought ships ("Using it as a library"), on a save with two of them:
+
+    Frontier: 20 parts
+    Watchdog: 17 parts
 
 ### Checked
 

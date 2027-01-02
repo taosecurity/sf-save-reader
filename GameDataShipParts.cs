@@ -57,7 +57,7 @@ public sealed partial class GameData
     public IReadOnlyList<RecordShip> ShipsFromRecords(IReadOnlyList<(FormRef Ship, FormRef From)> ships)
     {
         var first = ships.Select(s => new FormKey(s.From.Plugin ?? "", s.From.LocalId)).ToArray();
-        LoadShipRecords(first);
+        LoadShipRecords(first, WholeShipTypes);
         // What isn't a ship record can be a placed ship.
         LoadMany(ships.Select(s => s.From).Where((_, i) => ShipRecordOf(first[i]) == null));
         for (int i = 0; i < first.Length; i++)
@@ -77,7 +77,7 @@ public sealed partial class GameData
         var chains = from.Select(k => new List<FormKey> { k }).ToArray();
         for (var open = chains.ToList(); open.Count > 0;)
         {
-            LoadShipRecords(open.Select(c => c[^1]));
+            LoadShipRecords(open.Select(c => c[^1]), WholeShipTypes);
             open = open.Where(c =>
             {
                 if (ShipRecordOf(c[^1])?.Ship is not { } ship || next(ship) is not { } then) return false;

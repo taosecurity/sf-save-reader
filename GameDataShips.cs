@@ -70,15 +70,17 @@ public sealed partial class GameData
 {
     readonly Dictionary<FormKey, ShipRecord?> shipRecords = [];
 
-    static readonly HashSet<string> ShipTypes = ["GBFM", "WEAP", "ENCH", "MGEF", "FLST", "COBJ", "LVLB"], MenuTypes = ["COBJ", "FLST"], SettingTypes = ["GMST"];
+    static readonly HashSet<string> ShipTypes = ["GBFM", "WEAP", "ENCH", "MGEF", "FLST", "COBJ"], WholeShipTypes = ["GBFM", "LVLB"], MenuTypes = ["COBJ", "FLST"], SettingTypes = ["GMST"];
 
     /// <summary>The fields of a ship part's, a weapon's or another such record after <see cref="LoadShipRecords"/>; null when it wasn't found.</summary>
     public ShipRecord? ShipRecordOf(FormKey key) => shipRecords.GetValueOrDefault(key);
 
     /// <summary>Reads these ship parts (GBFM), weapons (WEAP), enchantments (ENCH), magic effects (MGEF), form lists
-    /// (FLST), constructible objects (COBJ) and lists of ships (LVLB, only that they are there): each plugin's own record, then the winning override of the plugins in <see cref="LoadOrder"/> that are in
+    /// (FLST) and constructible objects (COBJ): each plugin's own record, then the winning override of the plugins in <see cref="LoadOrder"/> that are in
     /// the Data folder, by the rule of <see cref="ResolveOverrides"/>. Only those groups of a plugin are read.</summary>
-    public void LoadShipRecords(IEnumerable<FormKey> keys)
+    public void LoadShipRecords(IEnumerable<FormKey> keys) => LoadShipRecords(keys, ShipTypes);
+
+    void LoadShipRecords(IEnumerable<FormKey> keys, HashSet<string> types)
     {
         var want = keys.Where(k => !shipRecords.ContainsKey(k) && HasPlugin(k.Plugin)).ToHashSet();
         if (want.Count == 0) return;
@@ -98,7 +100,7 @@ public sealed partial class GameData
                 var masters = overrides.Masters[p.ToLowerInvariant()] = ReadHeader(PluginPath(p)).Masters.Select(m => m.ToLowerInvariant()).ToHashSet();
                 if (!origins.Contains(p) && !origins.Overlaps(masters) || Info(p) is not { } info) continue;
                 scanned++;
-                ScanGroups(p, info, ShipTypes, want.Contains, (sig, key, flags, plain) =>
+                ScanGroups(p, info, types, want.Contains, (sig, key, flags, plain) =>
                 {
                     if (!copies.TryGetValue(key, out var list)) copies[key] = list = [];
                     list.Add((p, (flags & 0x4000) != 0, FieldsOf(p, info, sig, plain)));
