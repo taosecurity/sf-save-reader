@@ -2,6 +2,23 @@
 
 Backfilled on 2026-12-04 from our review notes; each review ran on the date in its heading.
 
+## Release review of 0.12.0 (2027-01-02)
+
+- Both reviews covered the whole release diff, e5117ec to f26cb17: `/code-review high`, set to show older bugs and nits too, and `/security-review`. Rounds 2 and 3 checked only the fixes, up to 648ee16.
+- Three rounds. The code review had 9, 2 and 0 findings, 3, 2 and 0 of them blocking. The security review had 1, 1 and 0, 1 of them blocking in round 1. No vulnerability.
+- Fixed on the way:
+  - PRIVACY.md and README.md said that `ship --data` reads two form lists. It now reads form lists and constructible objects.
+  - Two grav drives of a mod counted as one when the mod had added them to one of the game's own lists, and no part of the ship was the game's. Round 2 found the same with the menu entry in a third plugin. Both have a test.
+  - A sentence in CHANGELOG.md wasn't true for a ship with two parts outside the menu.
+- Left as they are, all seen only on made-up input:
+  - The note about overrides doesn't name a plugin that changes only the ship builder's menu (README.md says so).
+  - Engines are still told by their thrust.
+  - A list inside a list isn't followed. None of 176 installed plugins has a constructible object that makes one.
+- Checked on the game's data and a real mod: the 1,522 ships in Starfield.esm give the same class, jump range, mobility and landing check as in 0.11.0. With TN's Hab Tweaks 1.2, 0.11.0 gave 89 of them two or three grav drives and lost the class of 74. 0.12.0 does neither. The check against 74 ships of public lists gives the results of 0.9.0.
+- Checked on four real saves: six commands print the same as 0.11.0.
+- Not checked: DarkStar, and the jump range on the game's own screen with TN's Hab Tweaks.
+- `/simplify` was skipped: the release changes under 300 lines of code.
+
 ## Release review of 0.11.0 (2026-12-29)
 
 - Both reviews covered the whole release diff, 949a85d to 2c7915b: `/code-review high`, set to show older bugs and nits too, and `/security-review`.
