@@ -1,11 +1,39 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 (2027-01-02)
 
-### Fixed
+### Fixes
 
-- **A hab that adds grav jump thrust isn't a second grav drive.** The jump range of a ship with such a hab, for example from TN's Hab Tweaks, was 0 light years. Grav drives and reactors are now told by their category in the ship builder's menu, as the game does it. This can also correct the class of a ship whose hab adds reactor power.
+- **A hab that adds grav jump thrust isn't a second grav drive.** With a mod such as TN's Hab Tweaks, `ship --data` gave a ship with an engineering hab two or more grav drives and a jump range of 0 light years. Grav drives are now told by their category in the ship builder's menu, as in the game. What the hab adds to the thrust still counts.
+- **A hab that adds reactor power isn't the reactor.** Such a hab could hide the class of the ship and the limit for low mobility. The reactor is now told by its category too.
 - **Names have no `<ID=...>` in front.** The Creation Kit can leave such a tag in a mod's names, and DarkStar's ship parts have it. The game doesn't show it, and now sf-save-reader doesn't either.
+
+### Example
+
+One of the game's own ships, a Stroud Vanquisher, in a made-up save with TN's Hab Tweaks 1.2, shortened:
+
+    > sf-save-reader ship MadeUp.sfs --ship Vanquisher --data
+    ...
+        class                      C
+    ...
+        jump range                 23 light years
+        mobility                   60 of 100 (below 45 is low for class C)
+
+Before, these lines were:
+
+        class                      the reactor has none
+    ...
+        jump range                 0 light years in the ship builder, because the ship has 2 grav drives
+        mobility                   60 of 100
+
+### Checked
+
+- The 1,522 ships in the game's own plugin give the same class, jump range, mobility and landing check as in 0.11.0. With TN's Hab Tweaks, 0.11.0 gave 89 of them a second or third grav drive, and 0.12.0 gives none.
+- The names were tested with made-up plugins only. We don't have DarkStar.
+
+### Library
+
+- New: `ShipStats.PartsIn` with the categories for reactors, grav drives, engines and shields, `GameData.LoadBuilderCategories`, and `ShipRecord.Makes`.
 
 ## 0.11.0 (2026-12-29)
 

@@ -85,7 +85,7 @@ A plugin entry is:
 - which plugins are official in versions 120 to 139: StarfieldSaveTool names `Starfield.esm`, `Constellation.esm`, `OldMars.esm`, `BlueprintShips-Starfield.esm`, `SFBGS003.esm`, `SFBGS006.esm`, `SFBGS007.esm` and `SFBGS008.esm` `[public doc: StarfieldSaveTool]`, `[file]`. The game (1.16.244) also takes `ShatteredSpace.esm`, `SFBGS050.esm`, `SFBGS004.esm`, `SFBGS00D.esm`, `SFBGS047.esm`, `TestData.esm`, `BlueprintShips`, `BlueprintShips-TestData.esm`, and a name whose part after its first `-` is one of the DLC or update files, such as `BlueprintShips-SFBGS050.esm` `[code 0x140425850]`. Both rules give the same answer on all 10 version-122 saves we have. StarfieldSaveTool's rule was checked on a version-122 save with mods (3 mods, 4 mod plugins): with this rule the list ends exactly where the plugin-info size says, and the location table after it reads cleanly. Without it, the first mod plugin's block is read as the next plugin's name, which gave the old misread of 4,101 plugins. The mod plugins' blocks there hold an empty Creation name and ID and a 6-byte flags string.
 - below save version 120: the file name only.
 
-sf-save-reader 0.11.0 still reads the medium list from version 109 and the Creation block from version 122, so it can list the plugins of a save of version 108, 120 or 121 wrongly.
+sf-save-reader 0.12.0 still reads the medium list from version 109 and the Creation block from version 122, so it can list the plugins of a save of version 108, 120 or 121 wrongly.
 
 The location table starts at (offset after the padding u16) + plugin-info size `[file]`.
 

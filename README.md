@@ -650,7 +650,7 @@ A warning about a master that is missing names the second folder that was search
 
 ```
 error: Save12.sfs: save version 143 (game 1.14.74.0) isn't supported; this reader reads save version 153 only
-fix: sf-save-reader 0.11.0 reads change records for save version 153 (seen from Starfield 1.16.236 on) only; ...
+fix: sf-save-reader 0.12.0 reads change records for save version 153 (seen from Starfield 1.16.236 on) only; ...
 ```
 
 For a bug report, run the command again with `--log sf-save-reader.log --redact` and attach the log.
@@ -659,7 +659,7 @@ Exit codes: 0 = done; 1 = done with warnings (or some quest or position records 
 
 ## JSON output
 
-`dump --json`, `records --json`, `quests --json`, `positions --json`, `size --json`, `ships --json`, `ship --json`, `outposts --json` and `items --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.11.0), `tool` (name and version), `file` and the data (`modded`, `save` and `body`, `records`, `quests`, `positions`, `size`, `ships` with `otherShipsWithPartList`, `otherShips`, `scriptedParts` and `notes`, `ship` with `notes`, `outposts` with `otherOutpostLocations` and `notes`, or `credits` and `items` with `notes`). `size` holds the script data under `scriptData` and the key kinds under `proceduralInstances.keyKinds`. A new field may be added without a new schema version; a field that is renamed or removed raises it.
+`dump --json`, `records --json`, `quests --json`, `positions --json`, `size --json`, `ships --json`, `ship --json`, `outposts --json` and `items --json` write one JSON object with `schemaVersion` (1 in sf-save-reader 0.12.0), `tool` (name and version), `file` and the data (`modded`, `save` and `body`, `records`, `quests`, `positions`, `size`, `ships` with `otherShipsWithPartList`, `otherShips`, `scriptedParts` and `notes`, `ship` with `notes`, `outposts` with `otherOutpostLocations` and `notes`, or `credits` and `items` with `notes`). `size` holds the script data under `scriptData` and the key kinds under `proceduralInstances.keyKinds`. A new field may be added without a new schema version; a field that is renamed or removed raises it.
 
 `modded` has `fileNameMark` (`true`, `false`, or `null` when the file name can't tell) and `pluginsNotOfficial`, the number. Each item in `items --json` has `form`, `formId`, `plugin`, `localId`, `name`, `count`, `equipped` and `favoriteSlots` (empty for none).
 
