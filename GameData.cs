@@ -721,7 +721,7 @@ public sealed partial class GameData(string dataDir, string language = "en", str
         return Encoding.UTF8.GetString(d, at, (end < 0 ? at + len : end) - at);
     }
 
-    /// <summary>A name as the game shows it. The Creation Kit can leave a tag with the text's number in front of a name, such as
+    /// <summary>A name as the game shows it. A mod's name can have a tag in front, such as
     /// "&lt;ID=000048F3&gt;". The game looks for the first four characters and then leaves out 13, and so does this.</summary>
     internal static string WithoutTag(string name) => name.Length >= 13 && name.StartsWith("<ID=", StringComparison.Ordinal) ? name[13..] : name;
 

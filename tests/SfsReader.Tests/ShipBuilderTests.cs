@@ -204,6 +204,17 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     [Fact]
+    public void A_mods_parts_in_a_list_of_the_game_have_the_lists_category()
+    {
+        // As a real patch adds reactors to the game's list of variants. What makes the list is in Starfield.esm only, and no part of the ship is.
+        WritePlugin(dir, "Starfield.esm", 0x1, [], Group("GBFM", Part(0x710, "Drive", [], [(Grav, 20)])), Group("FLST", FormList(0x720, 0x710)), Group("COBJ", MenuEntry(0x730, 0x720, DriveMenu)));
+        WritePlugin(dir, "MadeUpDrives.esm", 0x1, ["Starfield.esm"],
+            Group("GBFM", Part(0x01000901, "Mod Drive", [], [(Grav, 20), (Mass, 1000)])), Group("FLST", FormList(0x720, 0x710, 0x01000901)));
+        var game = new GameData(dir) { LoadOrder = [("Starfield.esm", "full"), ("MadeUpDrives.esm", "full")] };
+        Assert.Equal(2, new ShipStats(ShipStatTests.Ship([null, null, null], ("MadeUpDrives.esm", 0x901), ("MadeUpDrives.esm", 0x901)), game).Jump!.GravDrives);
+    }
+
+    [Fact]
     public void A_later_plugin_can_move_a_part_to_another_category()
     {
         WritePlugin(dir, "Starfield.esm", 0x1, [], Group("GBFM", Part(0x710, "Drive", [], [(Grav, 20), (Mass, 1000)])), Group("COBJ", MenuEntry(0x730, 0x710, DriveMenu)));

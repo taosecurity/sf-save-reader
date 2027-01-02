@@ -4,9 +4,9 @@
 
 ### Fixes
 
-- **A hab that adds grav jump thrust isn't a second grav drive.** With a mod such as TN's Hab Tweaks, `ship --data` gave a ship with an engineering hab two or more grav drives and a jump range of 0 light years. Grav drives are now told by their category in the ship builder's menu, as in the game. What the hab adds to the thrust still counts.
-- **A hab that adds reactor power isn't the reactor.** Such a hab could hide the class of the ship and the limit for low mobility. The reactor is now told by its category too.
-- **Names have no `<ID=...>` in front.** The Creation Kit can leave such a tag in a mod's names, and DarkStar's ship parts have it. The game doesn't show it, and now sf-save-reader doesn't either.
+- **A hab that adds grav jump thrust isn't a second grav drive.** With a mod such as TN's Hab Tweaks, `ship --data` gave a ship with an engineering hab two or more grav drives and a jump range of 0 light years. Grav drives are now told by their category in the ship builder's menu, as in the game. What the hab adds to the thrust still counts. When no part of the ship is in that category, its grav jump thrust counts as one drive, as before.
+- **A hab that adds reactor power isn't the reactor.** Such a hab could hide the class of the ship and the limit for low mobility. The reactor is now told by its category too. Only when no part of the ship is in it, the part with the most reactor power counts as the reactor.
+- **Names have no `<ID=...>` in front.** Some mods have such a tag in their names, DarkStar's ship parts among them. The game doesn't show it, and now sf-save-reader doesn't either.
 
 ### Example
 

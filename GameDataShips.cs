@@ -135,15 +135,23 @@ public sealed partial class GameData
     {
         var makers = new List<(FormKey Key, FormKey Makes)>();
         var lists = new HashSet<FormKey>();
+        var scanned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var origins = parts.Select(k => k.Plugin).ToHashSet(StringComparer.OrdinalIgnoreCase);
         // Any copy of a record can bring a part in. Which copy counts is decided below, by LoadShipRecords.
         foreach (var p in (LoadOrder ?? []).Select(x => x.Name).Concat(origins).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            if (!HasPlugin(p)) continue;
+            // A plugin names a part only when the part is its own or its master's.
+            Scan(p, () => origins.Contains(p) || origins.Overlaps(ReadHeader(PluginPath(p)).Masters));
+        }
+        // A mod can add its part to a list of another plugin, and what makes that list is in the list's own plugin.
+        foreach (var p in lists.Select(k => k.Plugin).ToList()) Scan(p, () => true);
+        void Scan(string p, Func<bool> names)
+        {
+            if (scanned.Contains(p) || !HasPlugin(p)) return;
             try
             {
-                // A plugin names a part only when the part is its own or its master's.
-                if (!origins.Contains(p) && !origins.Overlaps(ReadHeader(PluginPath(p)).Masters) || Info(p) is not { } info) continue;
+                if (!names() || Info(p) is not { } info) return;
+                scanned.Add(p);
                 ScanGroups(p, info, MenuTypes, _ => true, (sig, key, _, plain) =>
                 {
                     var fields = FieldsOf(p, info, sig, plain);
