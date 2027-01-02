@@ -482,7 +482,7 @@ public sealed partial class GameData(string dataDir, string language = "en", str
                                       BitConverter.ToSingle(data, at + 12), BitConverter.ToSingle(data, at + 16), BitConverter.ToSingle(data, at + 20));
         }
         var owner = baseId == 0 ? null : Owner(plugin, info, baseId);
-        return (edid, name, owner?.Plugin ?? "", owner?.Local ?? 0, where);
+        return (edid, WithoutTag(name), owner?.Plugin ?? "", owner?.Local ?? 0, where);
     }
 
     /// <summary>The record's data, decompressed when its flags say so; null (with a warning when it is damaged) when it
@@ -720,6 +720,10 @@ public sealed partial class GameData(string dataDir, string language = "en", str
         int end = Array.IndexOf(d, (byte)0, at, len);
         return Encoding.UTF8.GetString(d, at, (end < 0 ? at + len : end) - at);
     }
+
+    /// <summary>A name as the game shows it. The Creation Kit can leave a tag with the text's number in front of a name, such as
+    /// "&lt;ID=000048F3&gt;". The game looks for the first four characters and then leaves out 13, and so does this.</summary>
+    internal static string WithoutTag(string name) => name.Length >= 13 && name.StartsWith("<ID=", StringComparison.Ordinal) ? name[13..] : name;
 
     // ---- localized strings ----
 

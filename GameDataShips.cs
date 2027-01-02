@@ -39,7 +39,7 @@ public sealed record MagicEffect(bool Plain, FormKey? Value, FormKey? Group, boo
 public sealed record GameSetting(float Value, string Plugin, IReadOnlyList<string> MayAlsoWin);
 
 /// <summary>The fields of a record that a ship's statistics need: a ship part (GBFM), a weapon (WEAP), and what they and
-/// the ship builder's rules point to (ENCH, MGEF, FLST).</summary>
+/// the ship builder's rules point to (ENCH, MGEF, FLST), and what puts a part into the ship builder's menu (COBJ).</summary>
 /// <param name="Values">The property sheet: actor value and number.</param>
 /// <param name="Links">The linked forms by their keyword.</param>
 /// <param name="Unusable">It has a number that this reader can't use: one that names a curve table, or isn't finite (damage).</param>
@@ -51,8 +51,10 @@ public sealed record ShipRecord(string Signature, IReadOnlyDictionary<FormKey, f
     public string ChangedBy { get; init; } = "";
     /// <summary>Other plugins whose override may win instead (<see cref="PluginRecord.PlacedMayAlsoWin"/>).</summary>
     public IReadOnlyList<string> MayAlsoWin { get; init; } = [];
-    /// <summary>The forms of a form list (FLST).</summary>
+    /// <summary>The forms of a form list (FLST), or the recipe filters of a constructible object (COBJ).</summary>
     public IReadOnlyList<FormKey> Forms { get; init; } = [];
+    /// <summary>What a constructible object (COBJ) makes: a part, or a list of parts that are variants of one another.</summary>
+    public FormKey? Makes { get; init; }
     /// <summary>The effects of an enchantment (ENCH).</summary>
     public IReadOnlyList<EnchantmentEffect> Effects { get; init; } = [];
     /// <summary>False for an enchantment (ENCH) that something sets off or that works on something else than the ship, and for a
@@ -66,13 +68,13 @@ public sealed partial class GameData
 {
     readonly Dictionary<FormKey, ShipRecord?> shipRecords = [];
 
-    static readonly HashSet<string> ShipTypes = ["GBFM", "WEAP", "ENCH", "MGEF", "FLST"], SettingTypes = ["GMST"];
+    static readonly HashSet<string> ShipTypes = ["GBFM", "WEAP", "ENCH", "MGEF", "FLST", "COBJ"], MenuTypes = ["COBJ", "FLST"], SettingTypes = ["GMST"];
 
     /// <summary>The fields of a ship part's, a weapon's or another such record after <see cref="LoadShipRecords"/>; null when it wasn't found.</summary>
     public ShipRecord? ShipRecordOf(FormKey key) => shipRecords.GetValueOrDefault(key);
 
-    /// <summary>Reads these ship parts (GBFM), weapons (WEAP), enchantments (ENCH), magic effects (MGEF) and form lists
-    /// (FLST): each plugin's own record, then the winning override of the plugins in <see cref="LoadOrder"/> that are in
+    /// <summary>Reads these ship parts (GBFM), weapons (WEAP), enchantments (ENCH), magic effects (MGEF), form lists
+    /// (FLST) and constructible objects (COBJ): each plugin's own record, then the winning override of the plugins in <see cref="LoadOrder"/> that are in
     /// the Data folder, by the rule of <see cref="ResolveOverrides"/>. Only those groups of a plugin are read.</summary>
     public void LoadShipRecords(IEnumerable<FormKey> keys)
     {
@@ -127,6 +129,37 @@ public sealed partial class GameData
         static bool IsOwn(string plugin, FormKey key) => plugin.Equals(key.Plugin, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>The categories these parts have in the ship builder's menu: the first recipe filter of each record (COBJ) that
+    /// makes the part, by itself or in a list of variants. A part that nothing makes isn't in the result.</summary>
+    public ILookup<FormKey, FormKey> LoadBuilderCategories(IReadOnlySet<FormKey> parts)
+    {
+        var makers = new List<(FormKey Key, FormKey Makes)>();
+        var lists = new HashSet<FormKey>();
+        var origins = parts.Select(k => k.Plugin).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Any copy of a record can bring a part in. Which copy counts is decided below, by LoadShipRecords.
+        foreach (var p in (LoadOrder ?? []).Select(x => x.Name).Concat(origins).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!HasPlugin(p)) continue;
+            try
+            {
+                // A plugin names a part only when the part is its own or its master's.
+                if (!origins.Contains(p) && !origins.Overlaps(ReadHeader(PluginPath(p)).Masters) || Info(p) is not { } info) continue;
+                ScanGroups(p, info, MenuTypes, _ => true, (sig, key, _, plain) =>
+                {
+                    var fields = FieldsOf(p, info, sig, plain);
+                    if (fields.Makes is { } made) makers.Add((key, made));
+                    else if (sig == "FLST" && fields.Forms?.Any(parts.Contains) == true) lists.Add(key);
+                });
+            }
+            catch (Exception e) when (IsDamage(e)) { Warn($"{p}: can't read all of its records for the ship builder's menu ({e.Message})"); }
+        }
+        var wanted = makers.Where(m => parts.Contains(m.Makes) || lists.Contains(m.Makes)).Select(m => m.Key).ToHashSet();
+        LoadShipRecords(wanted.Concat(lists));
+        return wanted.Select(ShipRecordOf).OfType<ShipRecord>().Where(r => r.Makes != null && r.Forms.Count > 0)
+            .SelectMany(r => (lists.Contains(r.Makes!.Value) ? ShipRecordOf(r.Makes.Value)?.Forms ?? [] : [r.Makes.Value]).Where(parts.Contains).Select(part => (part, Category: r.Forms[0])))
+            .Distinct().ToLookup(x => x.part, x => x.Category);
+    }
+
     /// <summary>The game settings (GMST) with these names. The game knows a setting by its
     /// name, so a plugin can also change one with a record of its own; the winner is the one the plugins of
     /// <see cref="LoadOrder"/> decide, as for an override. A setting that no plugin holds is left out.</summary>
@@ -170,13 +203,13 @@ public sealed partial class GameData
     /// <summary>The fields one copy of a record holds; null for one it leaves out.</summary>
     sealed record ShipFields(string Signature, Dictionary<FormKey, float>? Values, Dictionary<FormKey, FormKey>? Links, HashSet<FormKey>? Keywords,
                              bool Unusable, WeaponNumbers Weapon, Dictionary<FormKey, uint>? DamageTypes,
-                             List<FormKey>? Forms, List<EnchantmentEffect>? Effects, MagicEffect? Magic, bool? Always)
+                             List<FormKey>? Forms, FormKey? Makes, List<EnchantmentEffect>? Effects, MagicEffect? Magic, bool? Always)
     {
         public ShipFields Over(ShipFields b) => this with
         {
             Values = Values ?? b.Values, Unusable = Unusable || Values == null && b.Unusable, Always = Always ?? b.Always,
             Links = Links ?? b.Links, Keywords = Keywords ?? b.Keywords, DamageTypes = DamageTypes ?? b.DamageTypes,
-            Forms = Forms ?? b.Forms, Effects = Effects ?? b.Effects, Magic = Magic ?? b.Magic,
+            Forms = Forms ?? b.Forms, Makes = Makes ?? b.Makes, Effects = Effects ?? b.Effects, Magic = Magic ?? b.Magic,
             Weapon = new WeaponNumbers(Weapon.Damage ?? b.Weapon.Damage, Weapon.MinRange ?? b.Weapon.MinRange, Weapon.MaxRange ?? b.Weapon.MaxRange,
                 Weapon.OutOfRangeMult ?? b.Weapon.OutOfRangeMult, Weapon.CritMult ?? b.Weapon.CritMult, Weapon.Magazine ?? b.Weapon.Magazine,
                 Weapon.FiringType ?? b.Weapon.FiringType, Weapon.BurstCount ?? b.Weapon.BurstCount, Weapon.ShotsPerSecond ?? b.Weapon.ShotsPerSecond,
@@ -185,7 +218,7 @@ public sealed partial class GameData
         };
 
         public ShipRecord ToRecord() => new(Signature, Values ?? [], Links ?? [], Keywords ?? [], Unusable,
-            Weapon with { DamageTypes = DamageTypes ?? [] }) { Forms = Forms ?? [], Effects = Effects ?? [], Magic = Magic, Always = Always ?? true };
+            Weapon with { DamageTypes = DamageTypes ?? [] }) { Forms = Forms ?? [], Makes = Makes, Effects = Effects ?? [], Magic = Magic, Always = Always ?? true };
     }
 
     /// <summary>One pass over the plugin's top-level groups of these record types: hands over each wanted record, its own
@@ -235,6 +268,7 @@ public sealed partial class GameData
         HashSet<FormKey>? keywords = null;
         Dictionary<FormKey, uint>? types = null;
         List<FormKey>? forms = null;
+        FormKey? makes = null;
         List<EnchantmentEffect>? effects = null;
         MagicEffect? magic = null;
         var w = new WeaponNumbers(null, null, null, null, null, null, null, null, null, null, null, null, new Dictionary<FormKey, uint>());
@@ -275,6 +309,12 @@ public sealed partial class GameData
                 for (int p = at; p + 4 <= at + len; p += 4) if (Key(p) is { } k) keywords.Add(k);
             }
             else if (sig == "FLST" && type == "LNAM" && len >= 4) { if (Key(at) is { } form) (forms ??= []).Add(form); }
+            else if (sig == "COBJ" && type == "CNAM" && len >= 4) makes = Key(at);
+            else if (sig == "COBJ" && type == "FNAM")
+            {
+                forms ??= [];
+                for (int p = at; p + 4 <= at + len; p += 4) if (Key(p) is { } filter) forms.Add(filter);
+            }
             else if (sig == "ENCH" && type == "ENIT" && len >= 14) always = d[at + 8] == 0 && d[at + 13] == 0;      // cast type constant, target self
             else if (sig == "ENCH" && type == "EFID" && len >= 4) (effects ??= []).Add(new(Key(at) ?? default, 0, false, true));
             else if (sig == "ENCH" && effects != null)
@@ -307,6 +347,6 @@ public sealed partial class GameData
                 w = w with { FiringType = d[at], BurstCount = d[at + 1], ShotsPerSecond = F(at + 21), BurstDelay = F(at + 41) };
             else if (type == "QNAM" && len >= 12) w = w with { RechargeTime = F(at + 4), RechargeDelay = F(at + 8) };
         }
-        return new ShipFields(sig, values, links, keywords, unusable, w, types, forms, effects, magic, always);
+        return new ShipFields(sig, values, links, keywords, unusable, w, types, forms, makes, effects, magic, always);
     }
 }

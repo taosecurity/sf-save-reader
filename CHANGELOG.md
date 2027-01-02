@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **A hab that adds grav jump thrust isn't a second grav drive.** The jump range of a ship with such a hab, for example from TN's Hab Tweaks, was 0 light years. Grav drives and reactors are now told by their category in the ship builder's menu, as the game does it. This can also correct the class of a ship whose hab adds reactor power.
+- **Names have no `<ID=...>` in front.** The Creation Kit can leave such a tag in a mod's names, and DarkStar's ship parts have it. The game doesn't show it, and now sf-save-reader doesn't either.
+
 ## 0.11.0 (2026-12-29)
 
 ### What's new

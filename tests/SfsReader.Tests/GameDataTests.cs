@@ -247,6 +247,16 @@ public sealed class GameDataTests(Xunit.Abstractions.ITestOutputHelper output) :
 
     // ---- names ----
 
+    [Theory]
+    [InlineData("<ID=000048F3>DarkStar.MPb-Mark-V Obliterator", "DarkStar.MPb-Mark-V Obliterator")]
+    [InlineData("<ID=000048", "<ID=000048")]                 // too short to hold the tag
+    [InlineData("A <ID=000048F3> Gun", "A <ID=000048F3> Gun")]
+    public void The_tag_in_front_of_a_name_is_left_out_as_the_game_does(string inPlugin, string shown)
+    {
+        Plugin("Tagged.esm", 0x1, ["MadeUpMaster.esm"], Group("GBFM", Record("GBFM", 0x01000900, [.. Sub("EDID", Z("TaggedGun")), .. Sub("FULL", Z(inPlugin))])));
+        Assert.Equal(shown, new GameData(dir).Get("Tagged.esm", 0x900)!.Name);
+    }
+
     [Fact]
     public void Compressed_record_and_plain_name()
     {

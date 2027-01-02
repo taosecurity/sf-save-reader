@@ -124,11 +124,16 @@ public sealed class ShipStats
         new("Movement", "landerThrust", "lander thrust", LanderRating),
     ];
 
+    /// <summary>Categories of the ship builder's menu (<see cref="PartsIn"/>). The game tells a reactor or a grav drive by them: a
+    /// mod's hab can add to the reactor power or the grav jump thrust without being one.</summary>
+    public const uint ReactorCategory = 0x29C475, GravDriveCategory = 0x29C474, EngineCategory = 0x29C46D, ShieldCategory = 0x29C476;
+
     /// <summary>The class keywords, lowest first.</summary>
     static readonly (string Class, uint Keyword)[] Classes = [("A", 0x26FE57), ("B", 0x26FE56), ("C", 0x26FE55), ("M", 0x26FE54)];
 
     readonly List<(ShipPart Part, ShipRecord Record)> parts = [];
     readonly HashSet<FormKey> summed, lowest;
+    readonly ILookup<FormKey, FormKey> categories;
 
     /// <summary>The reactor's class (A, B, C or M), which is the ship's in the game; null when it has none. Without a reactor,
     /// the highest class of the parts, or null when none has one.</summary>
@@ -159,6 +164,9 @@ public sealed class ShipStats
 
     static FormKey KeyOf(ShipPart p) => new(p.Form.Plugin, p.Form.LocalId);
 
+    /// <summary>The parts that are in this category of the ship builder's menu, in the ship's order.</summary>
+    public IReadOnlyList<ShipPart> PartsIn(uint category) => parts.Select(p => p.Part).Where(p => categories[KeyOf(p)].Contains(new(Game, category))).ToList();
+
     /// <summary>Reads the parts' and their weapons' records from the game's plugins and works out the statistics.</summary>
     public ShipStats(CustomShip ship, GameData game)
     {
@@ -170,7 +178,10 @@ public sealed class ShipStats
             if (game.ShipRecordOf(KeyOf(p)) is { } r) parts.Add((p, r)); else notFound.Add(p);
         NotFound = notFound;
         string? ClassOf(IEnumerable<ShipRecord> records) => Classes.LastOrDefault(c => records.Any(r => r.Keywords.Contains(new(Game, c.Keyword)))).Class;
-        var reactor = parts.Select(p => p.Record).Where(r => Number(r, ReactorPower) > 0).Take(1).ToList();
+        categories = game.LoadBuilderCategories(ship.Parts.Select(KeyOf).ToHashSet());
+        // The game takes the first reactor of the menu. A ship of another owner can have one that the menu doesn't offer.
+        var reactor = PartsIn(ReactorCategory).Take(1).Select(p => game.ShipRecordOf(KeyOf(p))!).ToList();
+        if (reactor.Count == 0) reactor = parts.Select(p => p.Record).Where(r => Number(r, ReactorPower) > 0).OrderByDescending(r => Number(r, ReactorPower)).Take(1).ToList();
         HasReactor = reactor.Count > 0;
         Class = ClassOf(HasReactor ? reactor : parts.Select(p => p.Record));
         Engines = parts.Count(IsEngine);
@@ -217,7 +228,8 @@ public sealed class ShipStats
         bool Known(string number, string? why) => why == null || !missing.TryAdd(number, why);
         float partsMass = Sum(Mass), mass = (float)WithModules(Mass, partsMass);
         if (Known("jumpRange", incomplete ?? NotCounted(Mass, GravJumpThrust)))
-            Jump = builder.Jump(parts.Count(p => p.Record.Values.ContainsKey(new(Game, GravJumpThrust))), Sum(GravJumpThrust), partsMass, mass);
+            // A drive that the menu doesn't offer jumps too, but the game doesn't count it when it looks for a second one.
+            Jump = builder.Jump(Math.Max(PartsIn(GravDriveCategory).Count, Sum(GravJumpThrust) > 0 ? 1 : 0), Sum(GravJumpThrust), partsMass, mass);
         if (Known("mobility", incomplete ?? NotCounted(Mass) ?? (parts.Any(TurnsByItself) ? "an engine has turning rates of its own, which this reader doesn't work out" : null)))
             Mobility = builder.TurnRate(TurningForce(), mass, HasReactor ? Class : null);
         if (Known("landing", incomplete)) Landing = builder.Lands(Sum(LanderRating), partsMass);

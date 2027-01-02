@@ -100,6 +100,12 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
 
     static byte[] FormList(uint id, params uint[] forms) => Record("FLST", id, [.. Sub("EDID", Z("MadeUpList")), .. forms.SelectMany(f => Sub("LNAM", U32(f)))]);
 
+    const uint DriveMenu = 0x29C474, ReactorMenu = 0x29C475, HabMenu = 0x29C471, OtherFilter = 0x29C4FF;
+
+    /// <summary>What puts a part, or a list of variants, into the ship builder's menu. The first filter is its category.</summary>
+    static byte[] MenuEntry(uint id, uint makes, params uint[] filters) =>
+        Record("COBJ", id, [.. Sub("EDID", Z("MadeUpEntry")), .. Sub("CNAM", U32(makes)), .. Sub("FNAM", filters.SelectMany(U32).ToArray())]);
+
     const string Modules = "MadeUpModules.esm";
 
     /// <summary>A plugin with one module part per enchantment (parts 0x02000901, 0x02000902 and so on, forms of its own).</summary>
@@ -177,8 +183,43 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(new(1, 17, 17, false), s.Jump);
         Assert.Equal(new(11, 45, true), s.Mobility);                 // 1000 times 4.9, not 4, turns at 0.309
         Assert.Equal((2.5, false), (s.Landing!.Rating, s.Landing.Enough));
-        Assert.Equal(2, Stats([0x711, 0x711]).Jump!.GravDrives);
         Assert.Empty(s.Missing);
+    }
+
+    [Fact]
+    public void A_mods_hab_that_adds_grav_jump_thrust_is_not_a_second_grav_drive()
+    {
+        // As TN's Hab Tweaks does it: the drive is in the menu's category for drives, and the hab only adds to the thrust.
+        WritePlugin(dir, "Starfield.esm", 0x1, [],
+            Group("GBFM", Part(0x710, "Drive Fore", [], [(Grav, 20), (Mass, 500)]), Part(0x711, "Drive Aft", [], [(Grav, 20), (Mass, 500)]), Part(0x712, "Engineering Hab", [], [(Mass, 500)]),
+                Part(0x713, "Old Ship's Drive", [], [(Grav, 20), (Mass, 500)])),
+            Group("FLST", FormList(0x720, 0x710, 0x711)), Group("COBJ", MenuEntry(0x730, 0x720, DriveMenu, OtherFilter), MenuEntry(0x731, 0x712, HabMenu, DriveMenu)));
+        WritePlugin(dir, "MadeUpHabs.esm", 0x1, ["Starfield.esm"], Group("GBFM", Part(0x712, "Engineering Hab", [], [(Grav, 2), (Mass, 500)])));
+        List<(string, string)> order = [("Starfield.esm", "full"), ("MadeUpHabs.esm", "full")];
+        Assert.Equal(new(1, 19, 19, false), Stats(order, [0x712, 0x710]).Jump);       // the hab's thrust counts: without it, 17
+        Assert.Equal(new(2, null, 0, false), Stats(order, [0x712, 0x710, 0x711]).Jump);
+        Assert.Equal(new(1, 19, 19, false), Stats(order, [0x712, 0x713]).Jump);       // a drive that the menu doesn't offer
+        Assert.Equal(new(0, 0, 0, false), Stats([0x712]).Jump);
+        Assert.Equal([1], Stats(order, [0x712, 0x710]).PartsIn(ShipStats.GravDriveCategory).Select(p => p.Id));
+    }
+
+    [Fact]
+    public void A_later_plugin_can_move_a_part_to_another_category()
+    {
+        WritePlugin(dir, "Starfield.esm", 0x1, [], Group("GBFM", Part(0x710, "Drive", [], [(Grav, 20), (Mass, 1000)])), Group("COBJ", MenuEntry(0x730, 0x710, DriveMenu)));
+        WritePlugin(dir, "MadeUpMenu.esm", 0x1, ["Starfield.esm"], Group("COBJ", MenuEntry(0x730, 0x710, HabMenu)));
+        Assert.Equal(2, Stats([0x710, 0x710]).Jump!.GravDrives);
+        Assert.Empty(Stats([("Starfield.esm", "full"), ("MadeUpMenu.esm", "full")], [0x710, 0x710]).PartsIn(ShipStats.GravDriveCategory));
+    }
+
+    [Fact]
+    public void The_class_is_not_that_of_a_mods_hab_that_adds_reactor_power()
+    {
+        byte[][] parts = [Part(0x710, "Computer Core", [], [(Reactor, 2)]), Part(0x711, "Reactor", [ClassC], [(Reactor, 30)]), Part(0x712, "Big Core", [ClassA], [(Reactor, 40)])];
+        WritePlugin(dir, "Starfield.esm", 0x1, [], Group("GBFM", parts), Group("COBJ", MenuEntry(0x730, 0x710, HabMenu), MenuEntry(0x731, 0x711, ReactorMenu)));
+        Assert.Equal("C", Stats([0x710, 0x712, 0x711]).Class);
+        Game(parts);                                                                  // a reactor that the menu doesn't offer
+        Assert.Equal("C", Stats([0x710, 0x711]).Class);
     }
 
     [Fact]
@@ -557,7 +598,8 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
         // The mass is 0.005 over what the gear can carry, too little for the decimals shown.
         Override((Mass, 220.505f));
         Assert.Contains("    landing gear               not enough: rating 2, just over 2 needed\n", Run().Out);
-        Override((Grav, 15));
+        WritePlugin(dir, "MadeUpLight1.esm", 0x101, ["Starfield.esm"], Group("GBFM", Part(0x710, "Made-Up Cockpit", [], [(Grav, 15)])),
+            Group("COBJ", MenuEntry(0x01000830, 0x710, DriveMenu), MenuEntry(0x01000831, 0x717, DriveMenu)));
         Assert.Contains("    jump range                 0 light years in the ship builder, because the ship has 2 grav drives\n", Run().Out);
     }
 
