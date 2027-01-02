@@ -2,6 +2,24 @@
 
 Backfilled on 2026-12-04 from our review notes; each review ran on the date in its heading.
 
+## Release review of 0.13.0 (2027-01-02)
+
+- Both reviews covered the whole release diff from v0.12.0: `/code-review high`, set to show older bugs and nits too, up to 95422d4, and `/security-review` up to f369d95. Round 2 of the code review checked only the fixes, up to f369d95.
+- The code review had 11 and 0 findings, 3 and 0 of them blocking. The security review had none. A review by hand before it had 7 small notes.
+- Fixed on the way:
+  - A ship that a mod renames kept its old name.
+  - The README's example also listed ships that the player doesn't own.
+  - A code comment and six sentences in the documents weren't true.
+- Left as they are, seen only on made-up input or in the code:
+  - The warning about a damaged plugin speaks of the ship's statistics also when only its parts were asked for.
+  - A program that first asks `LoadShipRecords` for a random list then gets `NoParts` in place of `RandomList`.
+  - There is no limit on the length of a chain of records. The longest one in the game has 4.
+- Checked on the game's data: its 1,522 ships give 1,206 with parts and 316 random ones, also with the game's own BlueprintShips-Starfield.esm, which overrides most of them.
+- Checked on real mods: 11 ships of our own are the same as the files that they were built from, and the 36 ships that a replacer mod changes come with its names and parts.
+- Checked on real saves: where the save has a part list of its own and the ship wasn't rebuilt, every part is in the same place. 20 runs of four commands on four saves print the same as 0.12.0.
+- Not checked: whether the game shows a name for the 87 ships whose record gives none.
+- `/simplify` was skipped: the release changes under 300 lines of code, tests left out.
+
 ## Release review of 0.12.0 (2027-01-02)
 
 - Both reviews covered the whole release diff, e5117ec to f26cb17: `/code-review high`, set to show older bugs and nits too, and `/security-review`. Rounds 2 and 3 checked only the fixes, up to 648ee16.
