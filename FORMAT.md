@@ -521,12 +521,36 @@ The values are taken from the ship as it is when the game is saved `[code 0x1412
 | The ship is | What it means |
 |---|---|
 | owned and in list 2 | The save holds its name, parts and colors. |
-| owned and not in list 2 | The save holds no part list for it. It has the parts of its template, which are in the plugin. |
+| owned and not in list 2 | The save holds no part list for it. It has the parts of its template, which are in the plugin (see "Ships in a plugin"). |
 | in list 2 and not owned | A ship with a part list of its own that the player doesn't own when the game is saved. Why it is there isn't known. |
 
 So list 2 can't stand in for the list of owned ships. Whether the ship builder is the only thing that puts a ship in list 2 isn't proven.
 
 `[file]`: in the 534 saves, 526 of the ships in alias 18 of `SQ_PlayerShip` are in list 2, 1,898 aren't, and 228 ships in list 2 aren't in alias 18. (Counted before we knew the game's own list.) Ships created during play and ships a plugin placed can both be in it. Wherever the record of a ship in list 2 names a base object, it is the template that list 2 names (638 of 638).
+
+## Ships in a plugin
+
+Added 2027-01-02. This is a plugin's record, not a part of a save: the parts of a ship that list 2 doesn't have. The numbers are from Starfield.esm of game version 1.16.244, which has 1,522 such records `[file]`.
+
+**From the save to the record.** A ship created during play names its GBFM form as its base object. For a ship that a plugin placed, go from the placed reference (REFR) to its base.
+
+A GBFM record holds components, each between a BFCB (its name) and a BFCE. Three of them matter here:
+
+| Component | Subrecord | Field |
+|---|---|---|
+| Blueprint_Component | BUO4 | the parts, 36 bytes each: u32 form, 4 bytes not known (not always 0), 3 x f32 position, 3 x f32 rotation in radians, u32 part number |
+| | BODC | starts the paints of the next part; there is one for each part, in the same order |
+| | BODS | the name of a paint scheme, such as DEFAULT |
+| | BODV | that scheme's 9 x f32 colors and u32 mask, as in list 2 |
+| BGSSpaceshipWeaponBindings_Component | SHWB | 3 x u32: the part number of each weapon group, or 0xFFFFFFFF for none |
+| BGSExternalComponentDataSource_Component | EXCN, EXCI | pairs: the name of a component, and the form that it comes from instead |
+| | EXBS | the name of the ship's paint scheme; it can be empty |
+
+- **Part numbers can have gaps**, other than in list 2. To compare the weapon groups with a save's, turn each number into the part's place in the list.
+- **The parts can be another record's.** In 1,097 of the records, Blueprint_Component comes from another form, and the weapon groups from the same one. The ship's own list is then an old copy with other parts. The chain can have up to 4 records. For 316 ships it ends in a list (LVLB) from which the game picks a ship at random. The name (TESFullName_Component) can come from another record in the same way.
+- **Paint.** One ship whose EXBS names a scheme and one where it is empty were compared with the game's own part list in a save. The first wore the scheme that it names, the second DEFAULT. 78 ships have paints and no scheme that can be told like this.
+
+`[file]`: for these two ships and one more from a plugin, every part that is in both lists has the same place and rotation, apart from one shift of the whole ship of up to 0.6.
 
 ## From a ship to its interior (global data type 6)
 

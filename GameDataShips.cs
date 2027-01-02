@@ -62,19 +62,21 @@ public sealed record ShipRecord(string Signature, IReadOnlyDictionary<FormKey, f
     public bool Always { get; init; } = true;
     /// <summary>What a magic effect (MGEF) changes; null for another record, or one this reader can't read.</summary>
     public MagicEffect? Magic { get; init; }
+    /// <summary>What a GBFM record holds as a whole ship; a ship part's has no parts. Null for another record.</summary>
+    public ShipBase? Ship { get; init; }
 }
 
 public sealed partial class GameData
 {
     readonly Dictionary<FormKey, ShipRecord?> shipRecords = [];
 
-    static readonly HashSet<string> ShipTypes = ["GBFM", "WEAP", "ENCH", "MGEF", "FLST", "COBJ"], MenuTypes = ["COBJ", "FLST"], SettingTypes = ["GMST"];
+    static readonly HashSet<string> ShipTypes = ["GBFM", "WEAP", "ENCH", "MGEF", "FLST", "COBJ", "LVLB"], MenuTypes = ["COBJ", "FLST"], SettingTypes = ["GMST"];
 
     /// <summary>The fields of a ship part's, a weapon's or another such record after <see cref="LoadShipRecords"/>; null when it wasn't found.</summary>
     public ShipRecord? ShipRecordOf(FormKey key) => shipRecords.GetValueOrDefault(key);
 
     /// <summary>Reads these ship parts (GBFM), weapons (WEAP), enchantments (ENCH), magic effects (MGEF), form lists
-    /// (FLST) and constructible objects (COBJ): each plugin's own record, then the winning override of the plugins in <see cref="LoadOrder"/> that are in
+    /// (FLST), constructible objects (COBJ) and lists of ships (LVLB, only that they are there): each plugin's own record, then the winning override of the plugins in <see cref="LoadOrder"/> that are in
     /// the Data folder, by the rule of <see cref="ResolveOverrides"/>. Only those groups of a plugin are read.</summary>
     public void LoadShipRecords(IEnumerable<FormKey> keys)
     {
@@ -211,13 +213,15 @@ public sealed partial class GameData
     /// <summary>The fields one copy of a record holds; null for one it leaves out.</summary>
     sealed record ShipFields(string Signature, Dictionary<FormKey, float>? Values, Dictionary<FormKey, FormKey>? Links, HashSet<FormKey>? Keywords,
                              bool Unusable, WeaponNumbers Weapon, Dictionary<FormKey, uint>? DamageTypes,
-                             List<FormKey>? Forms, FormKey? Makes, List<EnchantmentEffect>? Effects, MagicEffect? Magic, bool? Always)
+                             List<FormKey>? Forms, FormKey? Makes, List<EnchantmentEffect>? Effects, MagicEffect? Magic, bool? Always,
+                             ShipBaseFields? Ship)
     {
         public ShipFields Over(ShipFields b) => this with
         {
             Values = Values ?? b.Values, Unusable = Unusable || Values == null && b.Unusable, Always = Always ?? b.Always,
             Links = Links ?? b.Links, Keywords = Keywords ?? b.Keywords, DamageTypes = DamageTypes ?? b.DamageTypes,
             Forms = Forms ?? b.Forms, Makes = Makes ?? b.Makes, Effects = Effects ?? b.Effects, Magic = Magic ?? b.Magic,
+            Ship = Ship == null ? b.Ship : b.Ship == null ? Ship : Ship.Over(b.Ship),
             Weapon = new WeaponNumbers(Weapon.Damage ?? b.Weapon.Damage, Weapon.MinRange ?? b.Weapon.MinRange, Weapon.MaxRange ?? b.Weapon.MaxRange,
                 Weapon.OutOfRangeMult ?? b.Weapon.OutOfRangeMult, Weapon.CritMult ?? b.Weapon.CritMult, Weapon.Magazine ?? b.Weapon.Magazine,
                 Weapon.FiringType ?? b.Weapon.FiringType, Weapon.BurstCount ?? b.Weapon.BurstCount, Weapon.ShotsPerSecond ?? b.Weapon.ShotsPerSecond,
@@ -226,7 +230,7 @@ public sealed partial class GameData
         };
 
         public ShipRecord ToRecord() => new(Signature, Values ?? [], Links ?? [], Keywords ?? [], Unusable,
-            Weapon with { DamageTypes = DamageTypes ?? [] }) { Forms = Forms ?? [], Makes = Makes, Effects = Effects ?? [], Magic = Magic, Always = Always ?? true };
+            Weapon with { DamageTypes = DamageTypes ?? [] }) { Forms = Forms ?? [], Makes = Makes, Effects = Effects ?? [], Magic = Magic, Always = Always ?? true, Ship = Ship?.ToBase() };
     }
 
     /// <summary>One pass over the plugin's top-level groups of these record types: hands over each wanted record, its own
@@ -282,6 +286,7 @@ public sealed partial class GameData
         var w = new WeaponNumbers(null, null, null, null, null, null, null, null, null, null, null, null, new Dictionary<FormKey, uint>());
         bool unusable = false;
         bool? always = null;
+        ShipBaseFields? ship = null;
         string component = "";
         FormKey? keyword = null;
         FormKey? Key(int at) => Owner(plugin, info, BitConverter.ToUInt32(d, at)) is { } o ? new FormKey(o.Plugin, o.Local) : null;
@@ -295,6 +300,8 @@ public sealed partial class GameData
         {
             if (type == "BFCB") component = ZString(d, at, len);
             else if (type == "BFCE") component = "";
+            if (sig == "GBFM" && ShipBaseFields.Components.Contains(component)) (ship ??= new()).Read(component, type, d, at, len, Key);
+            else if (type is "BFCB" or "BFCE") continue;
             else if (type == "PRPS" && component == "BGSPropertySheet_Component")
             {
                 values ??= [];
@@ -355,6 +362,6 @@ public sealed partial class GameData
                 w = w with { FiringType = d[at], BurstCount = d[at + 1], ShotsPerSecond = F(at + 21), BurstDelay = F(at + 41) };
             else if (type == "QNAM" && len >= 12) w = w with { RechargeTime = F(at + 4), RechargeDelay = F(at + 8) };
         }
-        return new ShipFields(sig, values, links, keywords, unusable, w, types, forms, makes, effects, magic, always);
+        return new ShipFields(sig, values, links, keywords, unusable, w, types, forms, makes, effects, magic, always, ship);
     }
 }

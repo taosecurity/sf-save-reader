@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.13.0 (not released yet)
+
+### Library
+
+- **The parts of a ship that was never changed in the ship builder.** The save has no part list for a ship that was bought and left as it was. The new `GameData.ShipsFromRecords` reads its parts, paint, weapon groups and name from its record in the plugin, with the changes that other mods make to it. The result is a `CustomShip`, so `ShipStats` and `ShipFile` work with it.
+- **When there are no parts, it says why** (`NoShipParts`): the save names no record, the plugin or the record is missing, the game picked the ship at random from a list, or the record has no parts or is damaged.
+- `ShipFile.Text` takes a designer for the ship file. `ShipRecord.Ship` has what a ship's record holds.
+- The commands are the same as in 0.12.0.
+
+### Checked
+
+- Of the 1,522 ships in the game's own plugin, 1,206 give their parts, and 316 are picked at random from a list. 78 of the 1,206 come without paint, because the record doesn't say which scheme the ship wears.
+- Eleven ships of our own were compared with the ship files that their plugin was built from: every part, place, color and weapon group is the same.
+
 ## 0.12.0 (2027-01-02)
 
 ### Fixes

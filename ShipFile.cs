@@ -29,12 +29,13 @@ public static class ShipFile
 
     /// <summary>The ship file's text.</summary>
     /// <param name="name">A form's name in the game, or null; null when no names were asked for.</param>
-    public static string Text(CustomShip ship, IReadOnlyList<ShipObject> decorations, string gameVersion, string madeBy, Func<FormRef, string?>? name)
+    /// <param name="designer">Who designed the ship, when it isn't known to be the player.</param>
+    public static string Text(CustomShip ship, IReadOnlyList<ShipObject> decorations, string gameVersion, string madeBy, Func<FormRef, string?>? name, string? designer = null)
     {
         static string Key(FormRef f) => $"{f.LocalId:X6}:{f.Plugin}";
         return JsonSerializer.Serialize(new
         {
-            shipFile = Version, name = ship.Name, designer = (string?)null, madeBy, gameVersion,
+            shipFile = Version, name = ship.Name, designer, madeBy, gameVersion,
             template = InPlugin(ship.Template) ? Key(ship.Template) : null,
             weaponGroups = ship.WeaponGroups,
             parts = ship.Parts.Select(p => new

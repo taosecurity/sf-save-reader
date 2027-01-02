@@ -650,7 +650,7 @@ A warning about a master that is missing names the second folder that was search
 
 ```
 error: Save12.sfs: save version 143 (game 1.14.74.0) isn't supported; this reader reads save version 153 only
-fix: sf-save-reader 0.12.0 reads change records for save version 153 (seen from Starfield 1.16.236 on) only; ...
+fix: sf-save-reader 0.13.0 reads change records for save version 153 (seen from Starfield 1.16.236 on) only; ...
 ```
 
 For a bug report, run the command again with `--log sf-save-reader.log --redact` and attach the log.
@@ -692,13 +692,27 @@ var game = new GameData(@"C:\...\Starfield\Data") { Log = Console.Error.WriteLin
 
 `Inventory.OfPlayer` gives the player's inventory rows, credits included. `ModdedMark` tells about mods. For ships, `OwnedShips.Read` gives the player's ships, `CustomShips.Read` the part lists and interior cells, `ShipObject.In` the objects in a cell, `ShipStats` the statistics, and `ShipFile.Text` a ship file. Set `GameData.LoadOrder` to the save's plugins before `ShipStats`, or the statistics leave out what mods change.
 
+A ship that was never changed in the ship builder has no part list in the save. `GameData.ShipsFromRecords` gives the parts, paint and weapon groups that its record in the plugin has, or says why there are none (`NoShipParts`):
+
+```csharp
+var owned = OwnedShips.Read(container.Inner, save, body, []);
+var lists = CustomShips.Read(container.Inner, save, body);
+game.LoadOrder = save.Plugins.Select(p => (p.Name, p.Kind)).ToList();
+var bought = owned.Where(o => lists.Find(o.Form.FormId) == null).Select(o => (o.Form, o.Base ?? o.Form)).ToList();
+foreach (var r in game.ShipsFromRecords(bought))
+    Console.WriteLine(r.Ship != null ? $"{r.Ship.Name}: {r.Ship.Parts.Count} parts" : $"{r.Record}: {r.Why}");
+```
+
+These are the parts in the plugin now, not something that the save says. The commands `ship` and `ship-files` don't use this.
+
 ## Limits
 
 - Read-only: it opens saves for reading only, shared, and writes only the files you ask for (`--log`, `extract`, `ship-files`).
 - Of what the global data entries hold, only the script (Papyrus) data, the ships' part lists and cells, and the list of the player's ships are read. Of the change records' data, it reads quests, positions, the outposts' links and the player's inventory, not the inventory of anyone else (see FORMAT.md, "Not in this file").
 - `items` needs to know everything that stands in front of the inventory in the save. If it meets something it doesn't know, it names it and lists nothing (exit code 3). All 1,011 of our own version-153 saves are read.
 - The list of official plugins is that of game version 1.16.244. A file that a later update or DLC adds counts as not official until a new release of sf-save-reader.
-- A ship that was never changed in the ship builder has no part list in the save, so `ship` can't list its parts and `ship-files` skips it.
+- A ship that was never changed in the ship builder has no part list in the save, so `ship` can't list its parts and `ship-files` skips it. The library can read them from the ship's record (see "Using it as a library").
+- A ship that the game picked at random from a list gets no parts from the library: the save names the list's ship, not the one that was picked. Some ships get parts without paint (`PaintUnsure`), because their record doesn't say which paint scheme they wear.
 - Most objects inside a ship can't be named, because their records don't say what they are. They are counted, and a ship file leaves them out.
 - Statistics are values before skills, crew and power settings. The weapon numbers weren't compared with the game's screen. Missiles and torpedoes show no damage, because explosions aren't read. The shots of two EM weapons, EMP-80 and EMP-200, seem to explode too, so they may do more hull and shield damage than shown.
 - With engines of different kinds, the lowest of each rating counts. The game's program says so, but no ship with different engines was compared with the game's screen.
