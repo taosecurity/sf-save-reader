@@ -203,14 +203,19 @@ public sealed class ShipBuilderTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal([1], Stats(order, [0x712, 0x710]).PartsIn(ShipStats.GravDriveCategory).Select(p => p.Id));
     }
 
-    [Fact]
-    public void A_mods_parts_in_a_list_of_the_game_have_the_lists_category()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_mods_parts_in_a_list_of_the_game_have_the_lists_category(bool thirdPlugin)
     {
-        // As a real patch adds reactors to the game's list of variants. What makes the list is in Starfield.esm only, and no part of the ship is.
-        WritePlugin(dir, "Starfield.esm", 0x1, [], Group("GBFM", Part(0x710, "Drive", [], [(Grav, 20)])), Group("FLST", FormList(0x720, 0x710)), Group("COBJ", MenuEntry(0x730, 0x720, DriveMenu)));
+        // As a real patch adds reactors to the game's list of variants. No part of the ship is from Starfield.esm, and what makes the
+        // list is in Starfield.esm or in a third plugin, which doesn't know the mod.
+        WritePlugin(dir, "Starfield.esm", 0x1, [], Group("GBFM", Part(0x710, "Drive", [], [(Grav, 20)])), Group("FLST", FormList(0x720, 0x710)),
+            Group("COBJ", MenuEntry(0x730, thirdPlugin ? 0x7FFu : 0x720, DriveMenu)));
+        WritePlugin(dir, "MadeUpMenu.esm", 0x1, ["Starfield.esm"], Group("COBJ", MenuEntry(0x01000930, thirdPlugin ? 0x720u : 0x7FF, DriveMenu)));
         WritePlugin(dir, "MadeUpDrives.esm", 0x1, ["Starfield.esm"],
             Group("GBFM", Part(0x01000901, "Mod Drive", [], [(Grav, 20), (Mass, 1000)])), Group("FLST", FormList(0x720, 0x710, 0x01000901)));
-        var game = new GameData(dir) { LoadOrder = [("Starfield.esm", "full"), ("MadeUpDrives.esm", "full")] };
+        var game = new GameData(dir) { LoadOrder = [("Starfield.esm", "full"), ("MadeUpDrives.esm", "full"), ("MadeUpMenu.esm", "full")] };
         Assert.Equal(2, new ShipStats(ShipStatTests.Ship([null, null, null], ("MadeUpDrives.esm", 0x901), ("MadeUpDrives.esm", 0x901)), game).Jump!.GravDrives);
     }
 

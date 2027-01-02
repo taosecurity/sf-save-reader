@@ -137,29 +137,29 @@ public sealed partial class GameData
         var lists = new HashSet<FormKey>();
         var scanned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var origins = parts.Select(k => k.Plugin).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // A plugin names a form only when the form is its own or its master's. So the lists with a part are in the plugins that
+        // can name the part, and what makes such a list is in those that can name the list: it can be another mod's or the game's.
+        ScanThoseNaming(origins);
+        ScanThoseNaming(lists.Select(k => k.Plugin).ToHashSet(StringComparer.OrdinalIgnoreCase));
         // Any copy of a record can bring a part in. Which copy counts is decided below, by LoadShipRecords.
-        foreach (var p in (LoadOrder ?? []).Select(x => x.Name).Concat(origins).Distinct(StringComparer.OrdinalIgnoreCase))
+        void ScanThoseNaming(HashSet<string> owners)
         {
-            // A plugin names a part only when the part is its own or its master's.
-            Scan(p, () => origins.Contains(p) || origins.Overlaps(ReadHeader(PluginPath(p)).Masters));
-        }
-        // A mod can add its part to a list of another plugin, and what makes that list is in the list's own plugin.
-        foreach (var p in lists.Select(k => k.Plugin).ToList()) Scan(p, () => true);
-        void Scan(string p, Func<bool> names)
-        {
-            if (scanned.Contains(p) || !HasPlugin(p)) return;
-            try
+            foreach (var p in (LoadOrder ?? []).Select(x => x.Name).Concat(owners).Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                if (!names() || Info(p) is not { } info) return;
-                scanned.Add(p);
-                ScanGroups(p, info, MenuTypes, _ => true, (sig, key, _, plain) =>
+                if (scanned.Contains(p) || !HasPlugin(p)) continue;
+                try
                 {
-                    var fields = FieldsOf(p, info, sig, plain);
-                    if (fields.Makes is { } made) makers.Add((key, made));
-                    else if (sig == "FLST" && fields.Forms?.Any(parts.Contains) == true) lists.Add(key);
-                });
+                    if (!owners.Contains(p) && !owners.Overlaps(ReadHeader(PluginPath(p)).Masters) || Info(p) is not { } info) continue;
+                    scanned.Add(p);
+                    ScanGroups(p, info, MenuTypes, _ => true, (sig, key, _, plain) =>
+                    {
+                        var fields = FieldsOf(p, info, sig, plain);
+                        if (fields.Makes is { } made) makers.Add((key, made));
+                        else if (sig == "FLST" && fields.Forms?.Any(parts.Contains) == true) lists.Add(key);
+                    });
+                }
+                catch (Exception e) when (IsDamage(e)) { scanned.Add(p); Warn($"{p}: can't read all of its records for the ship builder's menu ({e.Message})"); }
             }
-            catch (Exception e) when (IsDamage(e)) { Warn($"{p}: can't read all of its records for the ship builder's menu ({e.Message})"); }
         }
         var wanted = makers.Where(m => parts.Contains(m.Makes) || lists.Contains(m.Makes)).Select(m => m.Key).ToHashSet();
         LoadShipRecords(wanted.Concat(lists));
